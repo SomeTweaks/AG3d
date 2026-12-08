@@ -1133,8 +1133,7 @@ void Factory::Build(Building& b, const BuildingParams& p) {
             b.theme_ = ShopTheme::Bank;
             break;
         }
-        case DistrictStyle::WaterfrontWarehouse:
-        default: {
+        case DistrictStyle::WaterfrontWarehouse: {
             const float hallH = 6.0f;
             Tier hall = makeTier(-width * 0.5f, width * 0.5f,
                                  -depth * 0.5f, depth * 0.5f, 0.0f, floors,
