@@ -143,5 +143,5 @@
       }
     }
   },
-  "model": "nvidia/stepfun-ai/step-5-preview#max"
+  "model": "nvidia/minimaxai/minimax-m3.1-flash#thinking"
 }

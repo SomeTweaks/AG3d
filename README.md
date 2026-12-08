@@ -14,10 +14,10 @@ work in progress, and I'm adding and changing things as I go.
 ## What it has so far
 
 -   Custom C++ engine loop
--   3D rendering pipeline
+-   [x] 3D rendering pipeline
 -   Basic physics and projectile systems
--   `PhysicsVehicles` --- experimental vehicle physics
--   `PhysicsWater` --- experimental water physics
+-   [x] `PhysicsVehicles` --- experimental vehicle physics
+-   [x] `PhysicsWater` --- experimental water physics
 -   ImGui-based editor with a viewport and parameter inspector
 -   Procedural generation systems in development
 
@@ -52,15 +52,15 @@ I can take a custom engine written in C++.
 
 ## Roadmap
 
--   Core engine loop
--   3D rendering pipeline
--   Basic physics and projectiles
--   `PhysicsVehicles`
--   `PhysicsWater`
--   ImGui editor viewport
--   Parameter inspector
--   More procedural mesh generation
--   Draw-call optimization
+-   [x] Core engine loop
+-   [x] 3D rendering pipeline
+-   [x] Basic physics and projectiles
+-   [x] `PhysicsVehicles`
+-   [x] `PhysicsWater`
+-   [x] ImGui editor viewport
+-   [x] Parameter inspector
+-   [ ] More procedural mesh generation
+-   [ ] Draw-call optimization
 
 ## Building
 

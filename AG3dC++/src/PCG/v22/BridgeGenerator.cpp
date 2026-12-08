@@ -344,32 +344,37 @@ BridgeResult BridgeGenerator::Generate(const BridgeParams& paramsIn) {
                     EmitQuad(m, (eA + eB) * 0.5f + Vector3{0.0f, rh, 0.0f},
                              latAvg * rth, fwd, railingCol, rth, segLen);
                 }
-                // LOD0 posting: proud dark quads every ~4 m of arc.
-                if (lod == 0) {
-                    for (std::size_t k = 0; k < n; ++k) {
-                        const int phase0 = static_cast<int>(st[k].arc / 4.0f);
-                        const int phase1 = (k == 0)
-                                               ? phase0
-                                               : static_cast<int>(st[k - 1].arc / 4.0f);
-                        if (k != 0 && phase0 == phase1) continue;
-                        const Station& S = st[k];
-                        const float hJitter =
-                            1.0f + 0.1f * HashToFloat01(HashCombine(p.seed,
-                                                                    static_cast<std::uint32_t>(k) * 7u + 1u));
-                        const Vector3 edge = S.centre - S.lateral * hw;
-                        EmitQuad(m, edge + Vector3{0.0f, rh * 0.5f * hJitter, 0.0f} -
-                                        S.lateral * 0.03f,
-                                 Vector3{0.0f, rh * hJitter, 0.0f},
-                                 Normalize(fwd, {0.0f, 0.0f, 1.0f}) * 0.16f,
-                                 cableCol, 0.16f, rh * hJitter);
-                        const Vector3 edgeR = S.centre + S.lateral * hw;
-                        EmitQuad(m, edgeR + Vector3{0.0f, rh * 0.5f * hJitter, 0.0f} +
-                                        S.lateral * 0.03f,
-                                 Normalize(fwd, {0.0f, 0.0f, 1.0f}) * 0.16f,
-                                 Vector3{0.0f, rh * hJitter, 0.0f},
-                                 cableCol, 0.16f, rh * hJitter);
-                    }
-                }
+            }
+        }
+
+        // LOD0 railing posts: proud dark quads every ~4 m of arc (emitted once
+        // per station, outside the segment loop).
+        if (p.railings && lod == 0) {
+            for (std::size_t k = 0; k < n; ++k) {
+                const int phase0 = static_cast<int>(st[k].arc / 4.0f);
+                const int phase1 = (k == 0)
+                                       ? phase0
+                                       : static_cast<int>(st[k - 1].arc / 4.0f);
+                if (k != 0 && phase0 == phase1) continue;
+                const Station& S = st[k];
+                const Vector3 fwdK = (k + 1 < n) ? st[k + 1].centre - S.centre
+                                                 : S.centre - st[k - 1].centre;
+                const Vector3 fwdU = Normalize(fwdK, {0.0f, 0.0f, 1.0f}) * 0.16f;
+                const float hJitter =
+                    1.0f + 0.1f * HashToFloat01(HashCombine(
+                                      p.seed, static_cast<std::uint32_t>(k) * 7u + 1u));
+                const Vector3 edge = S.centre - S.lateral * hw;
+                EmitQuad(m, edge + Vector3{0.0f, kBridgeRailingHeight * 0.5f * hJitter,
+                                           0.0f} -
+                                S.lateral * 0.03f,
+                         Vector3{0.0f, kBridgeRailingHeight * hJitter, 0.0f}, fwdU,
+                         cableCol, 0.16f, kBridgeRailingHeight * hJitter);
+                const Vector3 edgeR = S.centre + S.lateral * hw;
+                EmitQuad(m, edgeR + Vector3{0.0f, kBridgeRailingHeight * 0.5f * hJitter,
+                                            0.0f} +
+                                S.lateral * 0.03f,
+                         fwdU, Vector3{0.0f, kBridgeRailingHeight * hJitter, 0.0f},
+                         cableCol, 0.16f, kBridgeRailingHeight * hJitter);
             }
         }
 

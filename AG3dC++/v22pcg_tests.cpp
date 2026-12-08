@@ -550,6 +550,7 @@ int main() {
             Require(!lsRes.lod[lod].Empty());
             ValidateMesh(lsRes.lod[lod]);
         }
+    }
 
     // -------------------------------------------------------------------------
     //  C. StreetFurniture

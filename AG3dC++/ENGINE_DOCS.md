@@ -219,8 +219,33 @@ immutable.
   and the headless editor run now also asserts a zero exit code, the
   `AG3D_QUIT_AFTER reached` / main-loop-exited / clean-shutdown log markers, and
   no `editor_crash.txt` (stale crash files are removed before the run).
-- Insert the PCG developer's landed v22 items here.
-- Insert the render developer's landed v22 items here.
+- Fixed the shutdown heap corruption (`0xC0000374`): `whiteTexture` in
+  `EditorApp.cpp` was a second owning pointer over a `textureCache`-owned
+  object (double-free in `Impl::Shutdown()`). It is now a non-owning alias;
+  the misleading "WaitForGpu fixes heap corruption" comment in `EditorMain.cpp`
+  was corrected. Added defensive guards: mip-footprint bounds vs upload size,
+  `frameIndex < kFrameCount`, sand-particle vertex clamp.
+- Editor per-frame perf: cached grass texture path and per-entity albedo
+  handles, hoisted overlay scratch vectors to reusable members,
+  `AG3D_QUIT_AFTER` parsed once at startup.
+- Shaders round 2 (`src\Shaders`): single-pass ACES tonemap (no double gamma),
+  HBAO-lite SSAO, CAS sharpening with min/max clamp, vignette + temporal grain,
+  moon disc at night; sky aerosol/ozone/Mie + 4-octave stars + golden-hour
+  clouds; water Beer-Lambert + GGX sun glint + rain ripples/foam + wetness;
+  buildings micro-grain normals, interior-mapping night lights + flicker;
+  roads mirror puddles scaled by wetness; terrain grass SSS; foliage wrapped
+  SSS. All entry points dxc-verified (SM 5.0).
+- New shader sets (dxc-verified, integration checklists in `docs\`):
+  `src\Shaders\v22fx\` (particles/explosion/rain/muzzle flash),
+  `src\Shaders\v22rh\` (ReHuman skin/hair/eye/cloth v2),
+  `src\Shaders\v22ui\` (OverlayV2 editor gizmos/brushes/boundary).
+- New PCG modules: `src\PCG\v22\` (interior plans, bridges/overpasses, street
+  furniture), `src\PCG\v22b\` (district theming + style profiles MiamiVice /
+  GTA6Leonida / NightCity; 860/860 checks pass).
+- New deterministic audio core `src\Audio\v22\` (oscillators, ADSR, biquads,
+  Schroeder reverb, occlusion muffling, engine RPM pitch, gunshots, footsteps).
+- New tests/tooling: `v22_feature_tests.cpp`, `v22pcgd_tests.cpp`,
+  `tools\v22\` (compile/bench/shader-matrix), `tools\v22d\`, `docs\` notes.
 
 ## Version
 ag3dc++ v2026.12 - Deterministic C++20 Game Engine Framework

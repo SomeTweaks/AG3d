@@ -1,5 +1,5 @@
-#include "src/World/Streaming/SpatialOctree.h"
-#include "src/World/Streaming/WorldStreamer.h"
+#include "World/Streaming/SpatialOctree.h"
+#include "World/Streaming/WorldStreamer.h"
 
 #include <algorithm>
 #include <cmath>

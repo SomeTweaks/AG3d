@@ -245,6 +245,25 @@ add_library(Spline STATIC
 )
 target_include_directories(Spline PUBLIC src/Core/Math)
 
+# --- v22 new modules (deterministic, renderer-free) ---
+add_library(PCGv22 STATIC
+    src/PCG/v22/InteriorGenerator.cpp
+    src/PCG/v22/BridgeGenerator.cpp
+    src/PCG/v22/StreetFurniture.cpp
+)
+target_include_directories(PCGv22 PUBLIC src)
+
+add_library(PCGv22b STATIC
+    src/PCG/v22b/DistrictTheming.cpp
+    src/PCG/v22b/CityStyleProfile.cpp
+)
+target_include_directories(PCGv22b PUBLIC src)
+
+add_library(AudioV22 STATIC
+    src/Audio/v22/AudioV22.cpp
+)
+target_include_directories(AudioV22 PUBLIC src)
+
 if(BUILD_TESTING)
     add_executable(city_road_grid_tests CityRoadGridGenerator_tests.cpp)
     target_link_libraries(city_road_grid_tests PRIVATE CityRoadGridGenerator)
@@ -297,6 +316,15 @@ if(BUILD_TESTING)
     add_executable(rehuman_tests ReHuman_tests.cpp)
     target_link_libraries(rehuman_tests PRIVATE ReHuman)
     add_test(NAME rehuman_tests COMMAND rehuman_tests)
+
+    add_executable(v22_feature_tests v22_feature_tests.cpp)
+    target_include_directories(v22_feature_tests PRIVATE src)
+    target_link_libraries(v22_feature_tests PRIVATE SceneSerializer ProjectSerializer BuildingGenerator)
+    add_test(NAME v22_feature_tests COMMAND v22_feature_tests)
+
+    add_executable(v22pcgd_tests v22pcgd_tests.cpp)
+    target_link_libraries(v22pcgd_tests PRIVATE PCGv22b)
+    add_test(NAME v22pcgd_tests COMMAND v22pcgd_tests)
 endif()
 
 if(WIN32)
