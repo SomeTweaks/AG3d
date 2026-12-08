@@ -17,6 +17,10 @@ namespace {
 // compile-time, so the derived parameterisation is reproducible.
 constexpr int kLengthSamples = 256;
 
+// Catmull-Rom needs three control points to be well defined (clamped
+// endpoints). With fewer the runner interpolates the centreline itself.
+constexpr std::size_t kMinPointsForCatmullRom = 3;
+
 // Guard so a degenerate/empty spline can never produce a division by zero.
 constexpr float kMinSplineLength = 1.0f;
 
@@ -315,16 +319,27 @@ float MissionRunner::SplineLength() const noexcept {
     if (!m_lengthDirty) {
         return m_splineLength;
     }
-    if (m_spline.SegmentCount() == 0) {
+    const std::vector<Vector3>& points = m_definition.splinePoints;
+    if (points.size() < 2) {
         return 0.0f;
     }
+    if (points.size() < kMinPointsForCatmullRom) {
+        // Straight centreline (see EvaluateAt: the 2-point spline path in
+        // SpatialSpline is not safe to sample).
+        const float length = Distance(points.front(), points.back());
+        return (std::isfinite(length) && length > 0.0f) ? length : 0.0f;
+    }
+
     float length = 0.0f;
-    Vector3 previous = m_spline.Evaluate(0.0f);
+    Vector3 previous = EvaluateAt(0.0f);
     for (int i = 1; i <= kLengthSamples; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(kLengthSamples);
-        const Vector3 current = m_spline.Evaluate(t);
-        length += Distance(previous, current);
-        previous = current;
+        const Vector3 current = EvaluateAt(t);
+        const float step = Distance(previous, current);
+        if (std::isfinite(step)) {
+            length += step;
+            previous = current;
+        }
     }
     return (std::isfinite(length) && length > 0.0f) ? length : 0.0f;
 }

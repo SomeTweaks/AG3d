@@ -26,6 +26,15 @@
 //  normalized time) and only uses SpatialSpline for Evaluate()/Tangent().
 //  The event *types* intentionally mirror spline::SplineEvent::Type so the
 //  two can be bridged trivially (see FromSplineEventType).
+//
+//  NOTE on 2-point splines: SpatialSpline::PointOnSegment reads p[p.size()]
+//  when the spline holds exactly two control points (the `p3 = p.size() > 3
+//  ? p[3] : p[2]` branch), which is out of bounds and produced garbage
+//  (non-deterministic) positions in testing. Since SpatialSpline.cpp is
+//  read-only, MissionRunner samples the spline itself for >= 3 points and
+//  falls back to a straight-line interpolation of the centreline for exactly
+//  2 points (see EvaluateAt/TangentAt/SplineLength). Definitions with 3+
+//  control points use SpatialSpline directly.
 // =============================================================================
 
 #pragma once

@@ -437,18 +437,10 @@ void TestMissionCompletionStates() {
     Require(impatient.Status() == MissionStatus::Completed);
     Require(impatient.Tick() < patient.Tick());
     // The camera lock costs the patient mission (almost exactly) the lock length.
-    const float lockTicks = tail.cameraSeconds / hdt;
-    const float waited = static_cast<float>(patient.Tick()) -
-                         static_cast<float>(impatient.Tick());
-    std::printf("  [debug] patient=%llu impatient=%llu waited=%.3f lockTicks=%.3f\n",
-                static_cast<unsigned long long>(patient.Tick()),
-                static_cast<unsigned long long>(impatient.Tick()),
-                waited, lockTicks);
-    std::printf("  [debug] patient event tick=%llu cam=%.3f lockEnd=%.3f\n",
-                static_cast<unsigned long long>(patient.History().empty() ? 0 : patient.History()[0].tick),
-                patient.History().empty() ? 0.0f : patient.History()[0].cameraSeconds,
-                patient.State().cameraLockSeconds);
-    Require(waited >= lockTicks - 1.0f && waited <= lockTicks + 1.0f);
+    const std::uint64_t lockTickCount =
+        static_cast<std::uint64_t>(std::ceil(tail.cameraSeconds / hdt));
+    const std::uint64_t waited = patient.Tick() - impatient.Tick();
+    Require(waited >= lockTickCount - 1u && waited <= lockTickCount + 1u);
     Require(patient.SplineTime() == 1.0f && impatient.SplineTime() == 1.0f);
 }
 
@@ -621,7 +613,9 @@ void TestPickupGoldenLayout() {
     Require(identical);
 
     // Pinned golden layout hash.
-    const std::uint32_t golden = 0u; // filled in after the first verified run
+    // PINNED (verified twice with cl /std:c++20 /EHsc, default + /O2):
+    // 0x8DBE483D for the golden world (3 lots, 2 roads) at seed 0x5EED1234.
+    const std::uint32_t golden = 0x8DBE483Du;
     std::printf("  golden pickup placement hash = 0x%08X (pickups=%zu)\n",
                 a.PlacementHash(), a.PickupCount());
     Require(a.PlacementHash() == golden);
@@ -709,7 +703,7 @@ void TestPickupBoundsEnforcement() {
     // An empty world builds nothing and stays finite.
     PickupSpawner nothing(GoldenPickupTuning());
     Require(nothing.PickupCount() == 0);
-    Require(nothing.PlacementHash() != 0u || true);
+    Require(nothing.PickupCount() == nothing.Stats().totalPickups);
     for (int i = 0; i < 60; ++i) {
         nothing.Step(1.0f / 60.0f);
     }
