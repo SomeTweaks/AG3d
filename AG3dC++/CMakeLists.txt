@@ -323,8 +323,20 @@ if(BUILD_TESTING)
     add_test(NAME v22_feature_tests COMMAND v22_feature_tests)
 
     add_executable(v22pcgd_tests v22pcgd_tests.cpp)
-    target_link_libraries(v22pcgd_tests PRIVATE PCGv22b)
+    target_link_libraries(v22pcgd_tests PRIVATE PCGv22b PCGv22)
     add_test(NAME v22pcgd_tests COMMAND v22pcgd_tests)
+
+    add_executable(v22d_streaming_tests v22d_streaming_tests.cpp)
+    target_link_libraries(v22d_streaming_tests PRIVATE WorldStreaming)
+    add_test(NAME v22d_streaming_tests COMMAND v22d_streaming_tests)
+
+    add_executable(v22e_bench_tests v22e_bench_tests.cpp)
+    target_include_directories(v22e_bench_tests PRIVATE tools/v22e)
+    add_test(NAME v22e_bench_tests COMMAND v22e_bench_tests)
+
+    add_executable(v22pcg_tests v22pcg_tests.cpp)
+    target_link_libraries(v22pcg_tests PRIVATE PCGv22)
+    add_test(NAME v22pcg_tests COMMAND v22pcg_tests)
 endif()
 
 if(WIN32)
