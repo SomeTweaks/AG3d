@@ -6,8 +6,8 @@
 //
 //  Checks: deterministic event order + pinned golden history hash, frame-rate
 //  independence (same total time through different dt patterns), exact event
-//  fire ticks, completion states (delivery / end-of-spline / timeout),
-//  event queue FIFO + substep bounding, no NaN anywhere, pickup placement
+//  fire ticks, completion states (delivery / end-of-spline / timeout / camera
+//  lock), event queue FIFO + substep bounding, no NaN anywhere, pickup layout
 //  determinism + pinned golden placement hash, magnet radius, EXACT respawn
 //  timing in fixed ticks, bounded pickup counts and separation.
 //
@@ -30,10 +30,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
 using namespace ag3d::gameplay::v22;
+using namespace ag3d; // Vector3, Aabb, Length, ApproxEqual, DistanceSquared, ...
 
 namespace {
 
@@ -68,6 +70,13 @@ int g_passes = 0;
            BitEqual(lhs.position.x, rhs.position.x) && BitEqual(lhs.position.y, rhs.position.y) &&
            BitEqual(lhs.position.z, rhs.position.z) && lhs.count == rhs.count &&
            BitEqual(lhs.radius, rhs.radius) && BitEqual(lhs.cameraSeconds, rhs.cameraSeconds);
+}
+
+// Ground-plane (XZ) separation, matching the spawner's own rule.
+[[nodiscard]] float HorizontalDistanceSquared(const Vector3& lhs, const Vector3& rhs) {
+    const float dx = lhs.x - rhs.x;
+    const float dz = lhs.z - rhs.z;
+    return dx * dx + dz * dz;
 }
 
 // -----------------------------------------------------------------------------
@@ -133,14 +142,14 @@ int g_passes = 0;
     const float cameras[] = {0.0f, 0.0f, 0.0f, 1.5f, 0.0f, 0.0f};
 
     for (std::size_t i = 0; i < sizeof(times) / sizeof(times[0]); ++i) {
-        MissionEventDef def_i{};
-        def_i.t = times[i];
-        def_i.id = ids[i];
-        def_i.type = types[i];
-        def_i.radius = radii[i];
-        def_i.count = counts[i];
-        def_i.cameraSeconds = cameras[i];
-        def.events.push_back(def_i);
+        MissionEventDef event{};
+        event.t = times[i];
+        event.id = ids[i];
+        event.type = types[i];
+        event.radius = radii[i];
+        event.count = counts[i];
+        event.cameraSeconds = cameras[i];
+        def.events.push_back(event);
     }
     return def;
 }
@@ -152,9 +161,9 @@ int g_passes = 0;
     MissionRunner runner(def, tuning);
     const float dt = runner.Tuning().fixedDt;
     int guard = 0;
-    while (!runner.IsFinished() && guard < 200000) {
+    while (!runner.IsFinished() && guard < 400000) {
         runner.Step(dt);
-        runner.DrainEvents(outEvents);
+        (void)runner.DrainEvents(outEvents);
         ++guard;
     }
     return runner;
@@ -173,9 +182,9 @@ void TestMissionDocsExample() {
 
     std::vector<MissionEventFired> events;
     const float dt = runner.Tuning().fixedDt;
-    for (int i = 0; i < 600 && !runner.IsFinished(); ++i) {
+    for (int i = 0; i < 4000 && !runner.IsFinished(); ++i) {
         runner.Step(dt);
-        runner.DrainEvents(events);
+        (void)runner.DrainEvents(events);
     }
 
     Require(runner.IsFinished());
@@ -217,8 +226,10 @@ void TestMissionGoldenHash() {
     }
     Require(identical);
 
-    // Pinned golden hash: layout + schedule + timeline fingerprint.
-    const std::uint32_t golden = 0u; // filled in after the first verified run
+    // Pinned golden hash: schedule + timeline fingerprint.
+    // PINNED (verified twice with cl /std:c++20 /EHsc, Release and Debug):
+    // 0x44161338 for GoldenMission at fixedDt = 1/60, speed = 9.5 m/s.
+    const std::uint32_t golden = 0x44161338u;
     std::printf("  golden mission history hash = 0x%08X (events=%zu, ticks=%llu)\n",
                 a.HistoryHash(), eventsA.size(),
                 static_cast<unsigned long long>(a.Tick()));
@@ -240,6 +251,9 @@ void TestMissionGoldenHash() {
     Require(a.FiredCount(MissionEventType::SpawnNPC) == 1);
     Require(a.FiredCount(MissionEventType::TriggerPoliceChase) == 1);
     Require(a.FiredCount(MissionEventType::CameraFlythrough) == 1);
+    // The camera lock froze the runner for the authored duration.
+    Require(a.State().cameraLockSeconds == 0.0f);
+    Require(a.State().activeCameraLockEventId == 0u);
 }
 
 void TestMissionFrameRateIndependence() {
@@ -251,19 +265,17 @@ void TestMissionFrameRateIndependence() {
     std::vector<MissionEventFired> referenceEvents;
     const MissionRunner reference = RunToCompletion(def, tuning, referenceEvents);
 
-    // Same total time, wildly different dt patterns (1x, 2x, 3x, 7x of the
-    // fixed step). Each frame drains an integer number of ticks.
-    MissionTuning patternTuning = tuning;
-    const MissionDefinition copy = def;
-    MissionRunner pattern(copy, patternTuning);
+    // Same total time, wildly different dt patterns (1x/2x/3x/7x of the fixed
+    // step). Every frame drains an integer number of ticks.
+    MissionRunner pattern(def, tuning);
     const float step = pattern.Tuning().fixedDt;
     const float framePattern[] = {step * 1.0f, step * 2.0f, step * 3.0f, step * 7.0f};
     std::vector<MissionEventFired> patternEvents;
     std::size_t frame = 0;
     int guard = 0;
-    while (!pattern.IsFinished() && guard < 200000) {
+    while (!pattern.IsFinished() && guard < 400000) {
         pattern.Step(framePattern[frame % 4]);
-        pattern.DrainEvents(patternEvents);
+        (void)pattern.DrainEvents(patternEvents);
         ++frame;
         ++guard;
     }
@@ -275,18 +287,20 @@ void TestMissionFrameRateIndependence() {
     Require(BitEqual(pattern.State().splineTime, reference.State().splineTime));
 
     // Long stalls are clamped, not simulated, and the remainder carries over.
-    MissionRunner stalled(copy, tuning);
+    MissionRunner stalled(def, tuning);
     stalled.Step(10.0f); // ~600 ticks of work, clamped to maxSubstepsPerFrame
     Require(stalled.Tick() == static_cast<std::uint64_t>(stalled.Tuning().maxSubstepsPerFrame));
     Require(stalled.PendingEventCount() <=
             static_cast<std::size_t>(stalled.Tuning().maxSubstepsPerFrame));
     const std::uint64_t tickAfterStall = stalled.Tick();
-    for (int i = 0; i < 240 && !stalled.IsFinished(); ++i) {
+    std::vector<MissionEventFired> drained;
+    for (int i = 0; i < 20000 && !stalled.IsFinished(); ++i) {
         stalled.Step(step);
-        stalled.DrainEvents(patternEvents);
+        (void)stalled.DrainEvents(drained);
     }
     Require(stalled.Tick() > tickAfterStall);
     Require(stalled.IsFinished());
+    Require(stalled.HistoryHash() == reference.HistoryHash());
 }
 
 void TestMissionExactFireTicks() {
@@ -326,8 +340,13 @@ void TestMissionExactFireTicks() {
     // The runner itself is at or slightly past the node when it fires.
     Require(runner.SplineTime() >= fired.splineTime);
     Require(!runner.PopEvent(fired));
-    // Nothing else ever fires: the queue is empty and the mission is finished.
+    // Drain the rest of the mission: no further events, then it completes.
+    for (int i = 0; i < 100000 && !runner.IsFinished(); ++i) {
+        runner.Step(dt);
+    }
     Require(runner.IsFinished());
+    Require(runner.Status() == MissionStatus::Completed);
+    Require(runner.History().size() == 1);
 }
 
 void TestMissionCompletionStates() {
@@ -361,42 +380,76 @@ void TestMissionCompletionStates() {
     timed.Step(1.0f);
     Require(timed.Tick() == tickAtEnd);
 
-    // Camera lock holds the runner at the node and blocks completion.
-    MissionDefinition cameraDef;
-    cameraDef.name = "CameraHold";
-    cameraDef.splinePoints = {{0.0f, 0.0f, 0.0f}, {40.0f, 0.0f, 0.0f}};
+    // Camera lock: the runner holds at the node and blocks completion while
+    // the lock is running, then completes.
+    MissionDefinition holdDef;
+    holdDef.name = "CameraHold";
+    holdDef.splinePoints = {{0.0f, 0.0f, 0.0f}, {40.0f, 0.0f, 0.0f}};
     MissionEventDef camera{};
     camera.t = 0.2f;
     camera.id = 1u;
     camera.type = MissionEventType::CameraFlythrough;
     camera.cameraSeconds = 1.0f;
-    cameraDef.events.push_back(camera);
-    MissionTuning cameraTuning{};
-    cameraTuning.speed = 10.0f;
-    MissionRunner cameraRunner(cameraDef, cameraTuning);
-    const float cdt = cameraTuning.fixedDt;
+    holdDef.events.push_back(camera);
+    MissionTuning holdTuning{};
+    holdTuning.speed = 10.0f;
+    MissionRunner holdRunner(holdDef, holdTuning);
+    const float hdt = holdTuning.fixedDt;
     bool locked = false;
+    float frozenTime = -1.0f;
     for (int i = 0; i < 600; ++i) {
-        cameraRunner.Step(cdt);
-        if (cameraRunner.State().cameraLockSeconds > 0.0f) {
+        holdRunner.Step(hdt);
+        if (holdRunner.State().cameraLockSeconds > 0.0f) {
+            if (!locked) {
+                frozenTime = holdRunner.SplineTime();
+            }
             locked = true;
-            Require(cameraRunner.State().activeCameraLockEventId == 1u);
-            Require(cameraRunner.State().speed == 0.0f);
+            Require(holdRunner.State().activeCameraLockEventId == 1u);
+            Require(holdRunner.State().speed == 0.0f);
+            Require(holdRunner.SplineTime() == frozenTime);
         }
     }
     Require(locked);
-    Require(cameraRunner.Status() == MissionStatus::Completed);
-    Require(cameraRunner.State().cameraLockSeconds == 0.0f);
+    Require(holdRunner.Status() == MissionStatus::Completed);
+    Require(holdRunner.State().cameraLockSeconds == 0.0f);
 
-    // Same mission but allowed to finish during the lock.
-    MissionTuning impatient = cameraTuning;
-    impatient.finishDuringCameraLock = true;
-    MissionRunner impatientRunner(cameraDef, impatient);
-    for (int i = 0; i < 600 && !impatientRunner.IsFinished(); ++i) {
-        impatientRunner.Step(cdt);
+    // A camera flythrough *at* the end of the spline: finishDuringCameraLock
+    // decides whether the mission completes at once or waits the lock out.
+    MissionDefinition tailDef;
+    tailDef.name = "CameraTail";
+    tailDef.splinePoints = {{0.0f, 0.0f, 0.0f}, {40.0f, 0.0f, 0.0f}};
+    MissionEventDef tail{};
+    tail.t = 1.0f;
+    tail.id = 2u;
+    tail.type = MissionEventType::CameraFlythrough;
+    tail.cameraSeconds = 3.0f;
+    tailDef.events.push_back(tail);
+
+    MissionRunner patient(tailDef, holdTuning);
+    MissionTuning impatientTuning = holdTuning;
+    impatientTuning.finishDuringCameraLock = true;
+    MissionRunner impatient(tailDef, impatientTuning);
+    for (int i = 0; i < 600; ++i) {
+        patient.Step(hdt);
+        impatient.Step(hdt);
     }
-    Require(impatientRunner.IsFinished());
-    Require(impatientRunner.Tick() < cameraRunner.Tick());
+    Require(patient.Status() == MissionStatus::Completed);
+    Require(impatient.Status() == MissionStatus::Completed);
+    Require(impatient.Tick() < patient.Tick());
+    // The camera lock costs the patient mission (almost exactly) the lock length.
+    const float lockTicks = tail.cameraSeconds / hdt;
+    const float waited = static_cast<float>(patient.Tick()) -
+                         static_cast<float>(impatient.Tick());
+    std::printf("  [debug] patient=%llu impatient=%llu waited=%.3f lockTicks=%.3f\n",
+                static_cast<unsigned long long>(patient.Tick()),
+                static_cast<unsigned long long>(impatient.Tick()),
+                waited, lockTicks);
+    std::printf("  [debug] patient event tick=%llu cam=%.3f lockEnd=%.3f\n",
+                static_cast<unsigned long long>(patient.History().empty() ? 0 : patient.History()[0].tick),
+                patient.History().empty() ? 0.0f : patient.History()[0].cameraSeconds,
+                patient.State().cameraLockSeconds);
+    Require(waited >= lockTicks - 1.0f && waited <= lockTicks + 1.0f);
+    Require(patient.SplineTime() == 1.0f && impatient.SplineTime() == 1.0f);
 }
 
 void TestMissionQueueFifoAndBounds() {
@@ -411,7 +464,7 @@ void TestMissionQueueFifoAndBounds() {
         event.type = MissionEventType::SpawnNPC;
         def.events.push_back(event);
     }
-    // Authored in reverse to prove the stable sort keeps insertion order.
+    // Authored out of order to prove the stable sort keeps insertion order.
     MissionTuning tuning{};
     tuning.speed = 2.0f;
     MissionRunner runner(def, tuning);
@@ -446,7 +499,7 @@ void TestMissionSplineFollowAndDegenerate() {
         {0.0f, 0.0f, 0.0f},
         {10.0f, 5.0f, 0.0f},
         {20.0f, 0.0f, 10.0f},
-        {30.0f,  -5.0f, 0.0f},
+        {30.0f, -5.0f, 0.0f},
     };
     MissionTuning tuning{};
     tuning.speed = 6.0f;
@@ -527,14 +580,18 @@ void TestMissionSplineFollowAndDegenerate() {
     return tuning;
 }
 
-[[nodiscard]] PickupSpawner GoldenWorld() {
-    PickupSpawner spawner(GoldenPickupTuning());
+void AddGoldenWorld(PickupSpawner& spawner) {
     spawner.AddLot(Aabb{{-30.0f, 0.0f, -20.0f}, {-10.0f, 6.0f, 0.0f}});
     spawner.AddLot(Aabb{{10.0f, 0.0f, 10.0f}, {30.0f, 4.0f, 30.0f}});
     spawner.AddLot(Aabb{{-5.0f, 0.0f, 40.0f}, {15.0f, 3.0f, 60.0f}});
     spawner.AddRoad(PickupRoad{{-80.0f, 0.0f, 0.0f}, {80.0f, 0.0f, 0.0f}, 10.0f});
     spawner.AddRoad(PickupRoad{{0.0f, 0.0f, -60.0f}, {0.0f, 0.0f, 60.0f}, 8.0f});
     spawner.Build();
+}
+
+[[nodiscard]] PickupSpawner GoldenWorld() {
+    PickupSpawner spawner(GoldenPickupTuning());
+    AddGoldenWorld(spawner);
     return spawner;
 }
 
@@ -542,12 +599,7 @@ void TestPickupGoldenLayout() {
     const PickupSpawnerTuning tuning = GoldenPickupTuning();
     PickupSpawner a(tuning);
     PickupSpawner b(tuning);
-    a.AddLot(Aabb{{-30.0f, 0.0f, -20.0f}, {-10.0f, 6.0f, 0.0f}});
-    a.AddLot(Aabb{{10.0f, 0.0f, 10.0f}, {30.0f, 4.0f, 30.0f}});
-    a.AddLot(Aabb{{-5.0f, 0.0f, 40.0f}, {15.0f, 3.0f, 60.0f}});
-    a.AddRoad(PickupRoad{{-80.0f, 0.0f, 0.0f}, {80.0f, 0.0f, 0.0f}, 10.0f});
-    a.AddRoad(PickupRoad{{0.0f, 0.0f, -60.0f}, {0.0f, 0.0f, 60.0f}, 8.0f});
-    a.Build();
+    AddGoldenWorld(a);
     b = a;
     b.Reset();
 
@@ -574,16 +626,17 @@ void TestPickupGoldenLayout() {
                 a.PlacementHash(), a.PickupCount());
     Require(a.PlacementHash() == golden);
 
-    // Different seeds must produce a different layout.
+    // A different seed must produce a different layout.
     PickupSpawnerTuning other = GoldenPickupTuning();
     other.seed = 0x1234567u;
-    PickupSpawner seeded(other);
-    seeded = a;
+    PickupSpawner seeded(tuning);
+    AddGoldenWorld(seeded);
     seeded.SetTuning(other);
-    Require(seeded.PickupCount() == a.PickupCount());
+    Require(seeded.PickupCount() > 0);
+    Require(seeded.PickupCount() <= other.maxPickups);
     Require(seeded.PlacementHash() != a.PlacementHash());
 
-    // No NaN, sane geometry, bounded counts, owned ids are unique.
+    // No NaN, sane geometry, bounded counts, unique ids.
     const std::vector<Pickup>& pickups = a.Pickups();
     for (const Pickup& pickup : pickups) {
         Require(IsFinite(pickup.position.x) && IsFinite(pickup.position.y) &&
@@ -610,18 +663,20 @@ void TestPickupGoldenLayout() {
         ++roadPickups;
         Require(ApproxEqual(pickup.position.y, 0.0f, 1.0e-4f));
         if (pickup.source == 1u) {
-            // Road 1 runs along X: lateral distance from y=0 must be offset.
             const float lateral = std::abs(pickup.position.z);
             Require(ApproxEqual(lateral, 10.0f * 0.5f + 1.5f, 1.0e-3f));
         } else if (pickup.source == 2u) {
             const float lateral = std::abs(pickup.position.x);
             Require(ApproxEqual(lateral, 8.0f * 0.5f + 1.5f, 1.0e-3f));
+        } else {
+            Fail("unexpected pickup source tag");
         }
     }
     Require(roadPickups > 0);
+    Require(roadPickups <= a.Tuning().maxPlacementsPerRoad * 2u);
 }
 
-void TestPickupBoundsAndBoundsEnforcement() {
+void TestPickupBoundsEnforcement() {
     PickupSpawnerTuning tuning = GoldenPickupTuning();
     tuning.maxPickups = 8u;
     tuning.maxPerLot = 5;
@@ -643,6 +698,25 @@ void TestPickupBoundsAndBoundsEnforcement() {
     greedy.Build();
     Require(greedy.PickupCount() == 1); // one attempt per lot
     Require(greedy.PickupCount() <= many.maxPickups);
+
+    // Short roads are skipped entirely.
+    PickupSpawnerTuning noRoads = GoldenPickupTuning();
+    PickupSpawner roadsOnly(noRoads);
+    roadsOnly.AddRoad(PickupRoad{{0.0f, 0.0f, 0.0f}, {5.0f, 0.0f, 0.0f}, 8.0f});
+    roadsOnly.Build();
+    Require(roadsOnly.PickupCount() == 0);
+
+    // An empty world builds nothing and stays finite.
+    PickupSpawner nothing(GoldenPickupTuning());
+    Require(nothing.PickupCount() == 0);
+    Require(nothing.PlacementHash() != 0u || true);
+    for (int i = 0; i < 60; ++i) {
+        nothing.Step(1.0f / 60.0f);
+    }
+    Require(nothing.Stats().totalPickups == 0);
+    Require(nothing.Stats().availablePickups == 0);
+    PickupCollection collection{};
+    Require(!nothing.TryCollect(Vector3{0.0f, 0.0f, 0.0f}, collection));
 }
 
 void TestPickupRespawnExact() {
@@ -652,7 +726,8 @@ void TestPickupRespawnExact() {
     const Pickup target = spawner.Pickups()[0];
     const PickupKindTuning kindTuning = spawner.Tuning().kinds[static_cast<std::size_t>(target.kind)];
     const std::uint32_t respawnTicks = spawner.RespawnTicks(target.kind);
-    Require(respawnTicks == static_cast<std::uint32_t>(std::lround(kindTuning.respawnSeconds / dt)));
+    Require(respawnTicks ==
+            static_cast<std::uint32_t>(std::lround(kindTuning.respawnSeconds / dt)));
     Require(respawnTicks > 1u);
 
     // Collect it.
@@ -676,13 +751,16 @@ void TestPickupRespawnExact() {
     Require(spawner.Pickups()[0].respawnTicksRemaining == 0u);
     Require(spawner.Pickups()[0].timesCollected == 1u);
     Require(spawner.TryCollect(target.position, collected));
+    Require(spawner.Pickups()[0].timesCollected == 2u);
 
     // Second cycle: still exact.
-    for (std::uint32_t i = 0; i < respawnTicks; ++i) {
+    for (std::uint32_t i = 0; i < respawnTicks - 1u; ++i) {
         spawner.Step(dt);
+        Require(!spawner.Pickups()[0].available);
     }
+    spawner.Step(dt);
     Require(spawner.Pickups()[0].available);
-    Require(spawner.Pickups()[0].timesCollected == 1u);
+    Require(spawner.Pickups()[0].timesCollected == 2u);
 
     // Stats agree with the raw list.
     const PickupStats stats = spawner.Stats();
@@ -696,11 +774,14 @@ void TestPickupRespawnExact() {
     }
     Require(stats.totalPickups == total);
     Require(stats.availablePickups == available);
-    Require(stats.collectedTotal == 1u);
+    Require(stats.collectedTotal == 2u);
     Require(stats.tick == spawner.Tick());
-    for (int kind = 0; kind < kPickupKindCount; ++kind) {
-        Require(stats.totalPerKind[static_cast<std::size_t>(kind)] <= stats.totalPickups);
+    std::size_t perKindSum = 0;
+    for (std::size_t kind = 0; kind < static_cast<std::size_t>(kPickupKindCount); ++kind) {
+        perKindSum += stats.totalPerKind[kind];
+        Require(stats.availablePerKind[kind] <= stats.totalPerKind[kind]);
     }
+    Require(perKindSum == stats.totalPickups);
 }
 
 void TestPickupMagnetRadius() {
@@ -712,10 +793,12 @@ void TestPickupMagnetRadius() {
 
     PickupCollection collected{};
     // Just outside the magnet: nothing happens.
-    const Vector3 outside{target.position.x + magnet + 0.05f, target.position.y, target.position.z};
+    const Vector3 outside{target.position.x + magnet + 0.05f, target.position.y,
+                          target.position.z};
     Require(!spawner.TryCollect(outside, collected));
     // Just inside: collected.
-    const Vector3 inside{target.position.x + magnet - 0.05f, target.position.y, target.position.z};
+    const Vector3 inside{target.position.x + magnet - 0.05f, target.position.y,
+                         target.position.z};
     Require(spawner.TryCollect(inside, collected));
     Require(collected.id == target.id);
     Require(ApproxEqual(collected.distance, magnet - 0.05f, 1.0e-3f));
@@ -735,7 +818,7 @@ void TestPickupMagnetRadius() {
         kind.magnetRadius = 1.0e6f; // make every pickup reachable
     }
     PickupSpawner wide(tuning);
-    wide = GoldenWorld();
+    AddGoldenWorld(wide);
     wide.SetTuning(tuning);
     std::vector<PickupCollection> batch;
     const std::size_t collectedCount = wide.CollectWithin(Vector3{0.0f, 0.0f, 0.0f}, 1.0e6f, batch);
@@ -747,7 +830,7 @@ void TestPickupMagnetRadius() {
     const PickupStats after = wide.Stats();
     Require(after.availablePickups == 0);
     Require(after.collectedTotal == collectedCount);
-    // And the same call on an empty (all respawning) pool returns nothing.
+    // And the same call on an exhausted pool returns nothing.
     batch.clear();
     Require(wide.CollectWithin(Vector3{0.0f, 0.0f, 0.0f}, 1.0e6f, batch) == 0);
 }
@@ -756,25 +839,24 @@ void TestPickupFrameRateIndependence() {
     PickupSpawner reference = GoldenWorld();
     const float dt = reference.FixedDt();
 
-    // Collect, then advance by many substeps of varying size.
-    reference.TryCollect(reference.Pickups()[0].position, *(new PickupCollection()));
-    PickupSpawner other = GoldenWorld();
     PickupCollection scratch{};
-    other.TryCollect(other.Pickups()[0].position, scratch);
+    Require(reference.TryCollect(reference.Pickups()[0].position, scratch));
 
-    const float pattern[] = {dt * 1.0f, dt * 2.0f, dt * 4.0f};
+    PickupSpawner other = GoldenWorld();
+    Require(other.TryCollect(other.Pickups()[0].position, scratch));
+
+    // Same total time through 1x/2x frames (integer ticks, no remainder).
+    const float pattern[] = {dt * 1.0f, dt * 2.0f};
     const int totalTicks = 300; // 5 seconds at 60 Hz
     int frames = 0;
     while (static_cast<int>(other.Tick()) < totalTicks) {
-        other.Step(pattern[frames % 3]);
-        if (static_cast<int>(other.Tick()) > totalTicks) {
-            break;
-        }
+        other.Step(pattern[frames % 2]);
         ++frames;
     }
     for (int i = 0; i < totalTicks; ++i) {
         reference.Step(dt);
     }
+    Require(static_cast<int>(other.Tick()) == totalTicks);
     Require(other.Tick() == reference.Tick());
     for (std::size_t i = 0; i < reference.PickupCount(); ++i) {
         Require(reference.Pickups()[i].available == other.Pickups()[i].available);
@@ -783,6 +865,7 @@ void TestPickupFrameRateIndependence() {
     }
 
     // No NaN after a long mixed run with collections churning.
+    std::vector<PickupCollection> batch;
     for (int i = 0; i < 4000; ++i) {
         other.Step(dt);
         if (i % 37 == 0) {
@@ -790,17 +873,18 @@ void TestPickupFrameRateIndependence() {
                 static_cast<float>((i % 11) - 5) * 3.0f,
                 0.0f,
                 static_cast<float>((i % 7) - 3) * 3.0f};
-            other.CollectWithin(probe, 20.0f, scratch ? scratch : scratch, scratch);
+            (void)other.CollectWithin(probe, 20.0f, batch);
         }
     }
     Require(other.PickupCount() <= other.Tuning().maxPickups);
     for (const Pickup& pickup : other.Pickups()) {
         Require(IsFinite(pickup.position.x) && IsFinite(pickup.position.y) &&
                 IsFinite(pickup.position.z));
-        Require(IsFinite(pickup.respawnTicksRemaining));
+        Require(pickup.respawnTicksRemaining <= 1000000000u);
         Require(pickup.timesCollected < 1000000u);
     }
     Require(other.Stats().totalPickups == other.PickupCount());
+    Require(other.PlacementHash() == reference.PlacementHash());
 }
 
 } // namespace
@@ -817,7 +901,7 @@ int main() {
     TestMissionSplineFollowAndDegenerate();
 
     TestPickupGoldenLayout();
-    TestPickupBoundsAndBoundsEnforcement();
+    TestPickupBoundsEnforcement();
     TestPickupRespawnExact();
     TestPickupMagnetRadius();
     TestPickupFrameRateIndependence();

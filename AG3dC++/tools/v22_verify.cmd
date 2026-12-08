@@ -64,54 +64,10 @@ call :fail "ctest: failing suite is not the known ragdoll_tests"
 rem ---- 4. dxc entry points for every shader in src\Shaders -----------------
 rem Enumerated from the HLSL sources: all VS*/PS* function definitions.
 rem PhotorealWeathering.hlsl is a helper library with no entry point.
-echo [4/6] dxc shader entry-point check...
+echo [4/6] dxc shader entry-point check (auto-enumerated via tools\v22\shader_matrix.py)...
 if not exist "%DXCOUT%" mkdir "%DXCOUT%"
-if exist "%JOBS%" del /f /q "%JOBS%"
->> "%JOBS%" echo RoadPBR.hlsl VSMain vs_5_0
->> "%JOBS%" echo RoadPBR.hlsl PSMain ps_5_0
->> "%JOBS%" echo AtmosphereSky.hlsl VSMain vs_5_0
->> "%JOBS%" echo AtmosphereSky.hlsl PSMain ps_5_0
->> "%JOBS%" echo AtmosphereSky.hlsl PSCloud ps_5_0
->> "%JOBS%" echo PostProcess.hlsl VSFullscreen vs_5_0
->> "%JOBS%" echo PostProcess.hlsl PSBright ps_5_0
->> "%JOBS%" echo PostProcess.hlsl PSDownsample ps_5_0
->> "%JOBS%" echo PostProcess.hlsl PSUpsample ps_5_0
->> "%JOBS%" echo PostProcess.hlsl PSComposite ps_5_0
->> "%JOBS%" echo PostProcess.hlsl PSFxaa ps_5_0
->> "%JOBS%" echo ProceduralWater.hlsl VSMain vs_5_0
->> "%JOBS%" echo ProceduralWater.hlsl PSMain ps_5_0
->> "%JOBS%" echo BuildingPBR.hlsl VSMain vs_5_0
->> "%JOBS%" echo BuildingPBR.hlsl PSMain ps_5_0
->> "%JOBS%" echo CloudComposite.hlsl VSMain vs_5_0
->> "%JOBS%" echo CloudComposite.hlsl PSMain ps_5_0
->> "%JOBS%" echo Terrain.hlsl VSMain vs_5_0
->> "%JOBS%" echo Terrain.hlsl VSShadow vs_5_0
->> "%JOBS%" echo Terrain.hlsl PSMain ps_5_0
->> "%JOBS%" echo TreeFoliage.hlsl VSMain vs_5_0
->> "%JOBS%" echo TreeFoliage.hlsl VSShadow vs_5_0
->> "%JOBS%" echo TreeFoliage.hlsl PSMain ps_5_0
->> "%JOBS%" echo TreeFoliage.hlsl PSShadow ps_5_0
->> "%JOBS%" echo Overlay.hlsl VSMain vs_5_0
->> "%JOBS%" echo Overlay.hlsl PSMain ps_5_0
->> "%JOBS%" echo PropPBR.hlsl VSMain vs_5_0
->> "%JOBS%" echo PropPBR.hlsl PSMain ps_5_0
->> "%JOBS%" echo WaterSimulation.hlsl VSMain vs_5_0
->> "%JOBS%" echo WaterSimulation.hlsl PSMain ps_5_0
->> "%JOBS%" echo TerrainSandSimulation.hlsl VSMain vs_5_0
->> "%JOBS%" echo TerrainSandSimulation.hlsl PSMain ps_5_0
->> "%JOBS%" echo ReHumanSkin.hlsl VSMain vs_5_0
->> "%JOBS%" echo ReHumanSkin.hlsl PSMain ps_5_0
->> "%JOBS%" echo ReHumanEye.hlsl VSMain vs_5_0
->> "%JOBS%" echo ReHumanEye.hlsl PSMain ps_5_0
->> "%JOBS%" echo ReHumanHair.hlsl VSMain vs_5_0
->> "%JOBS%" echo ReHumanHair.hlsl PSMain ps_5_0
->> "%JOBS%" echo ReHumanCloth.hlsl VSMain vs_5_0
->> "%JOBS%" echo ReHumanCloth.hlsl PSMain ps_5_0
-for /f "tokens=1,2,3" %%A in ('type "%JOBS%"') do (
-    echo   dxc %%A [%%B, %%C]
-    "%DXC%" -nologo -Ges -T %%C -E %%B -I "%SHADERDIR%" -Fo "%DXCOUT%\%%~nA_%%B.cso" "%SHADERDIR%\%%A"
-    if errorlevel 1 call :fail "dxc %%A [%%B]"
-)
+python "%SRC%\tools\v22\shader_matrix.py" --shader-dir "%SHADERDIR%" --out-dir "%DXCOUT%" --dxc "%DXC%"
+if errorlevel 1 call :fail "shader matrix reported failures (see %DXCOUT%\shader_matrix.log)"
 
 rem ---- 5. Headless editor from Release\v22 --------------------------------
 echo [5/6] Running headless editor from %OUT%...

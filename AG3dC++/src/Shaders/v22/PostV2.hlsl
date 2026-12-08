@@ -1,5 +1,0 @@
-// Full-screen quad vertex shader
-float4 VSFullscreen(uint vertexID : SV_VertexID) {
-    float2 p = float2((vertexID << 1) & 2, vertexID & 2);
-    float4 pos = float4(p * 2.0f - 1.0f, 0.0f, 1.0f);
-    return float4(pos, 0.0f, 1.0f);

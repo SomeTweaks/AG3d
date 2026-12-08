@@ -143,5 +143,5 @@
       }
     }
   },
-  "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b#thinking"
+  "model": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning#max"
 }

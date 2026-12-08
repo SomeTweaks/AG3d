@@ -113,7 +113,7 @@ void MissionRunner::Step(float dt) noexcept {
     const int maxSteps = std::max(1, m_tuning.maxSubstepsPerFrame);
     while (m_accumulator >= m_tuning.fixedDt && steps < maxSteps) {
         m_accumulator -= m_tuning.fixedDt;
-        Tick();
+        StepOnce();
         ++steps;
         if (m_status != MissionStatus::Running) {
             break;
@@ -125,7 +125,7 @@ void MissionRunner::Step(float dt) noexcept {
     }
 }
 
-void MissionRunner::Tick() noexcept {
+void MissionRunner::StepOnce() noexcept {
     ++m_state.tick;
     m_state.elapsedSeconds = static_cast<float>(m_state.tick) * m_tuning.fixedDt;
 

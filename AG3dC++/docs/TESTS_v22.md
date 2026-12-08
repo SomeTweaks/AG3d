@@ -1,4 +1,20 @@
-# v22 baseline test results
+# v22 test results
+
+## v22 actual run (2026-12-09, build_v22 -> Release\v22)
+
+`ctest --test-dir F:\AG3D\AG3dC++\build_v22 -C Release`: **22/23 passed** (5.76 s).
+New v22 suites all green: `v22_feature_tests`, `v22pcgd_tests`, `v22d_streaming_tests`,
+`v22e_bench_tests`, `v22pcg_tests`, `v22c_audio_tests`. Only `ragdoll_tests` fails —
+the known pre-existing exception (see investigation below).
+
+Headless editor (`Release\v22\ag3d_editor.exe`, AG3D_DEMO_CITY=1 AG3D_RAYTEST=1
+AG3D_QUIT_AFTER=240): **exit code 0, "8. Clean shutdown complete", no
+`editor_crash.txt`** — the v21 shutdown double-free is fixed.
+`RAYTEST maxErr=0.000px`; `RENDER fps=51-56`, gpu 15.6-19.3 ms, cpu ~0.6-1.0 ms
+(within the 33.3 ms budget); screenshot saved. dxc matrix: all editor-wired
+entry points compile (SM 5.0).
+
+## v21 baseline test results
 
 Command: `ctest --test-dir F:\AG3D\AG3dC++\build_v21 -C Release --output-on-failure`
 

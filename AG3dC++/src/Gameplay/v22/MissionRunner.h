@@ -227,7 +227,8 @@ private:
     };
 
     void BuildSchedule() noexcept;
-    void Tick() noexcept;
+    // Runs exactly one fixedDt tick (private; Step() is the public entry).
+    void StepOnce() noexcept;
     void FireEvent(ScheduledEvent& event) noexcept;
     void AdvanceAlongSpline(float dt) noexcept;
     void UpdateDerived() noexcept;
@@ -236,6 +237,7 @@ private:
 
     MissionDefinition m_definition{};
     MissionTuning m_tuning{};
+    MissionState m_state{};
     spline::SpatialSpline m_spline{std::vector<Vector3>{}};
     std::vector<ScheduledEvent> m_schedule{};
     std::vector<MissionEventFired> m_queue{};
