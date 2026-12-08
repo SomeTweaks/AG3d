@@ -84,8 +84,19 @@ bool IsDowntownStyle(DistrictStyle style) {
                static_cast<uint8_t>(DistrictStyle::DowntownLimestoneBlock);
 }
 
+// v22 facade archetypes (MiamiArtDeco .. Brutalist), appended after the
+// downtown IDs so serialized style values stay stable.
+bool IsV22Archetype(DistrictStyle style) {
+    return static_cast<uint8_t>(style) >=
+               static_cast<uint8_t>(DistrictStyle::MiamiArtDeco) &&
+           static_cast<uint8_t>(style) <=
+               static_cast<uint8_t>(DistrictStyle::Brutalist);
+}
+
+// The downtown archetypes and the v22 archetypes are pure static geometry:
+// impacts never open holes, spawn debris or change their meshes.
 bool IsNonDestructibleDowntownStyle(DistrictStyle style) {
-    return IsDowntownStyle(style);
+    return IsDowntownStyle(style) || IsV22Archetype(style);
 }
 
 bool UsesDeepLoggias(DistrictStyle style) {
@@ -605,6 +616,10 @@ void Factory::Build(Building& b, const BuildingParams& p) {
     float width = p.footprintWidth > 1.0f
                       ? p.footprintWidth
                       : (IsDowntownStyle(style) ? 34.0f
+                         : IsV22Archetype(style)
+                               ? (style == DistrictStyle::BrickWalkUp ? 18.0f
+                                  : style == DistrictStyle::Brutalist ? 30.0f
+                                                                     : 26.0f)
                          : style == DistrictStyle::ModernBalconyHighRise ? 30.0f
                          : style == DistrictStyle::SteppedCivicCenter ? 44.0f
                          : style == DistrictStyle::WaterfrontWarehouse ? 38.0f
@@ -612,6 +627,10 @@ void Factory::Build(Building& b, const BuildingParams& p) {
     float depth = p.footprintDepth > 1.0f
                       ? p.footprintDepth
                       : (IsDowntownStyle(style) ? 30.0f
+                         : IsV22Archetype(style)
+                               ? (style == DistrictStyle::BrickWalkUp ? 16.0f
+                                  : style == DistrictStyle::Brutalist ? 26.0f
+                                                                     : 22.0f)
                          : style == DistrictStyle::ModernBalconyHighRise ? 24.0f
                          : style == DistrictStyle::SteppedCivicCenter ? 36.0f
                          : style == DistrictStyle::WaterfrontWarehouse ? 22.0f
@@ -622,6 +641,18 @@ void Factory::Build(Building& b, const BuildingParams& p) {
                             ? (style == DistrictStyle::DowntownLimestoneBlock
                                    ? 18 + rng.Range(0, 12)
                                    : 32 + rng.Range(0, 20))
+                            : IsV22Archetype(style)
+                                  ? (style == DistrictStyle::BrickWalkUp
+                                         ? 4 + rng.Range(0, 3)
+                                         : style == DistrictStyle::ArtNouveau
+                                               ? 5 + rng.Range(0, 4)
+                                               : style == DistrictStyle::Brutalist
+                                                     ? 6 + rng.Range(0, 8)
+                                                     : style ==
+                                                               DistrictStyle::
+                                                                   MiamiArtDeco
+                                                           ? 10 + rng.Range(0, 14)
+                                                           : 20 + rng.Range(0, 20))
                             : style == DistrictStyle::ModernBalconyHighRise
                                   ? 10 + rng.Range(0, 31)
                                   : style == DistrictStyle::SteppedCivicCenter

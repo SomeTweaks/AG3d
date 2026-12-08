@@ -79,6 +79,18 @@
             "context": 1000000000,
             "output": 1000000000
           }
+        },
+        "thinkingmachines/inkling-2-small": {
+          "name": "Inkling 2 Small (1B cap, #max)",
+          "limit": { "context": 1000000000, "output": 1000000000 }
+        },
+        "z-ai/glm-5.3-flash": {
+          "name": "GLM 5.3 Flash (1B cap, #thinking)",
+          "limit": { "context": 1000000000, "output": 1000000000 }
+        },
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
+          "name": "Nemotron 3 Nano Omni (1B cap, #max)",
+          "limit": { "context": 1000000000, "output": 1000000000 }
         }
       }
     },
@@ -98,6 +110,14 @@
             "context": 1000000000,
             "output": 1000000000
           }
+        },
+        "nemotron-3.5-super-vl-free": {
+          "name": "Nemotron 3.5 Super VL (NVIDIA model via AnyModel; 1B cap, #xhigh)",
+          "limit": { "context": 1000000000, "output": 1000000000 }
+        },
+        "deepseek-v4.1-flash-free": {
+          "name": "Claude Fable 5.2 (1B cap, #max)",
+          "limit": { "context": 1000000000, "output": 1000000000 }
         },
         "deepseek-v4.1-flash-free": {
           "name": "Claude Fable 5.2"

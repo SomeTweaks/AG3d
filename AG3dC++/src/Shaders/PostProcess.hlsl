@@ -315,22 +315,26 @@ float3 ReconstructViewNormal(float2 uv, float2 texel, float depth)
 }
 
 // ---------------------------------------------------------------------------
-// SSAO (screen space ambient occlusion).
+// SSAO (screen space ambient occlusion) - v22 HBAO-lite.
 //
 // Radius-aware: the world-space kernel radius is projected to a PIXEL radius
 // per pixel via ViewMetersPerPixel, so near geometry gets a tight, detailed
 // kernel and distant geometry a wide one. All offsets derive from the passed
 // texel, so the same code is correct at full or half render resolution.
 //
-// Bilateral: every tap is weighted by how far BEHIND the centre surface the
-// sampled point lies (view-space distance). A foreground pixel at a depth
-// edge ignores the background samples across the edge, so no halo is drawn
-// around foreground silhouettes; genuine occluders (closer samples) keep
-// full weight.
+// Horizon-based: 8 directions x 2 steps march along each direction and take
+// the MAX horizon angle, which is what gives creases and window reveals
+// their depth (plain disc sampling only gives contact shadows).
 //
-// Ten taps on a golden-angle spiral, rotated per pixel by gradient noise
-// derived from the pixel coordinate (resolution independent). Fixed loop
-// bounds and no dynamic indexing keep it SM5.0-safe.
+// Bilateral: every tap is weighted by its signed distance from the centre
+// tangent plane. A foreground pixel at a depth edge ignores the background
+// samples across the edge, so no halo is drawn around foreground silhouettes.
+//
+// Temporally stable without a history buffer: the kernel is rotated per pixel
+// by gradient noise derived from the pixel coordinate (fixed per pixel, so
+// it never crawls), and the AO fades out beyond ~140 m where the depth
+// buffer is too coarse to resolve the kernel. Fixed loop bounds, no dynamic
+// indexing: SM5.0-safe.
 // ---------------------------------------------------------------------------
 float ComputeSSAO(float2 uv, float2 texel, float depth)
 {
