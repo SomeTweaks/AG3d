@@ -60,11 +60,7 @@ I can take a custom engine written in C++.
 -   [x] ImGui editor viewport
 -   [x] Parameter inspector
 -   [ ] More procedural mesh generation
--   [ ] Procedural terrain generation
--   [ ] Memory usage improvements
 -   [ ] Draw-call optimization
--   [ ] Cleaner CMake/build setup
--   [ ] More documentation
 
 ## Building
 
