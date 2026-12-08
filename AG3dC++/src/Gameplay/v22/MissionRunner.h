@@ -229,6 +229,13 @@ private:
     void BuildSchedule() noexcept;
     // Runs exactly one fixedDt tick (private; Step() is the public entry).
     void StepOnce() noexcept;
+    // Spline queries with a defensive fallback: SpatialSpline::Evaluate() is
+    // only trustworthy for >= 3 control points (its 2-point path reads
+    // p[p.size()], i.e. out of bounds, in PointOnSegment). For 2 points we
+    // therefore interpolate the straight centreline ourselves, which keeps the
+    // runner finite and deterministic for every definition.
+    [[nodiscard]] Vector3 EvaluateAt(float t) const noexcept;
+    [[nodiscard]] Vector3 TangentAt(float t) const noexcept;
     void FireEvent(ScheduledEvent& event) noexcept;
     void AdvanceAlongSpline(float dt) noexcept;
     void UpdateDerived() noexcept;

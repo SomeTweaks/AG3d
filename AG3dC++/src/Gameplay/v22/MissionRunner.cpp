@@ -188,10 +188,39 @@ void MissionRunner::AdvanceAlongSpline(float dt) noexcept {
     m_state.distanceFraction = fraction;
 }
 
+Vector3 MissionRunner::EvaluateAt(float t) const noexcept {
+    const std::size_t count = m_definition.splinePoints.size();
+    if (count >= kMinPointsForCatmullRom) {
+        const Vector3 point = m_spline.Evaluate(t);
+        if (IsFinite(point)) {
+            return point;
+        }
+    } else if (count == 2) {
+        return Lerp(m_definition.splinePoints[0], m_definition.splinePoints[1], t);
+    } else if (count == 1) {
+        return m_definition.splinePoints[0];
+    }
+    return Vector3{};
+}
+
+Vector3 MissionRunner::TangentAt(float t) const noexcept {
+    (void)t;
+    const std::size_t count = m_definition.splinePoints.size();
+    if (count >= kMinPointsForCatmullRom) {
+        const Vector3 direction = m_spline.Tangent(t);
+        if (IsFinite(direction) && LengthSquared(direction) > kEpsilon * kEpsilon) {
+            return direction;
+        }
+    } else if (count == 2) {
+        return m_definition.splinePoints[1] - m_definition.splinePoints[0];
+    }
+    return Vector3{0.0f, 0.0f, 1.0f};
+}
+
 void MissionRunner::UpdateDerived() noexcept {
     const float t = std::clamp(m_state.splineTime, 0.0f, 1.0f);
-    m_state.position = m_spline.Evaluate(t);
-    m_state.tangent = Normalize(m_spline.Tangent(t), Vector3{0.0f, 0.0f, 1.0f});
+    m_state.position = EvaluateAt(t);
+    m_state.tangent = Normalize(TangentAt(t), Vector3{0.0f, 0.0f, 1.0f});
     m_state.speed = (m_state.cameraLockSeconds > 0.0f) ? 0.0f : m_tuning.speed;
     m_state.accumulatorSeconds = m_accumulator;
 }
@@ -205,8 +234,8 @@ void MissionRunner::FireEvent(ScheduledEvent& scheduled) noexcept {
     fired.tick = m_state.tick;
     fired.missionTime = m_state.elapsedSeconds;
     fired.splineTime = def.t;
-    fired.position = m_spline.Evaluate(def.t);
-    fired.tangent = Normalize(m_spline.Tangent(def.t), Vector3{0.0f, 0.0f, 1.0f});
+    fired.position = EvaluateAt(def.t);
+    fired.tangent = Normalize(TangentAt(def.t), Vector3{0.0f, 0.0f, 1.0f});
     fired.radius = std::max(0.0f, def.radius);
     fired.count = def.count;
     // A zero camera duration falls back to the tuning default; an explicit
