@@ -241,7 +241,6 @@ private:
     std::vector<MissionEventFired> m_queue{};
     std::vector<MissionEventFired> m_history{};
     std::uint32_t m_historyHash = 0u;
-    bool m_eventsHashed = false;
     MissionStatus m_status = MissionStatus::Running;
     // t of the last fired event; -1 so that events at t == 0 fire on tick 1.
     float m_firedThroughT = -1.0f;
