@@ -163,6 +163,9 @@ struct QualityPreset {
 //
 //  Floats are written with the shortest decimal representation that
 //  round-trips bit-exactly to the same float (deterministic; no locale use).
+//  The name is written sanitized: truncated to kPresetNameCapacity - 1 chars
+//  and cut at the first '=' or control character, so the output is always
+//  one clean "key=value" line per field.
 // -----------------------------------------------------------------------------
 
 [[nodiscard]] std::string SerializeQualityPreset(const QualityPreset& preset);
