@@ -91,6 +91,14 @@
         "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": {
           "name": "Nemotron 3 Nano Omni (1B cap, #max)",
           "limit": { "context": 1000000000, "output": 1000000000 }
+        },
+        "nvidia/nemotron-3.5-bolt-e4b": {
+          "name": "Nemotron 3.5 Bolt (1B cap, #thinking)",
+          "limit": { "context": 1000000000, "output": 1000000000 }
+        },
+        "nvidia/nemotron-3.5-lightning-30b-a3b": {
+          "name": "Nemotron 3.5 Lightning 30B (1B cap, #thinking)",
+          "limit": { "context": 1000000000, "output": 1000000000 }
         }
       }
     },
