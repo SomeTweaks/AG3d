@@ -143,5 +143,5 @@
       }
     }
   },
-  "model": "nvidia/mistralai/mistral-large-4-1t-a52b#high"
+  "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b#high"
 }

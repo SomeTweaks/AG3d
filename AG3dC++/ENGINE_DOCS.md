@@ -174,7 +174,7 @@ Build `AG3dC++\build_v21`, output `Release\v21`; verify with `tools\v21_verify.c
 - Street props data added for the demo street.
 - Post-process AO improvements (only if landed in this build).
 
-Agent lineup: main; `pcg-coder` and `render-tech` on `nvidia/mistralai/mistral-large-4-1t-a52b#high`; `explore` and `general` on `opencode/hy4-flash-free`.
+Tooling: CMake + MSVC 2026, dxc (SM 5.0), ctest; see `tools\v21_verify.cmd`.
 
 Budgets: 33.3 ms/frame (30 FPS) on RDNA 3.5 / Series S; 16.6 ms/frame (60 FPS) on Series X.
 
@@ -188,11 +188,8 @@ tests, ctest with the ragdoll exception if it still fails, dxc entry points for
 every shader in `src\Shaders`, headless editor run, crash-file/clean-exit check,
 mtime compare). Baseline ctest results are recorded in `docs\TESTS_v22.md`.
 
-Agent lineup: `main`; `pcg-coder` and `render-tech` on
-`nvidia/mistralai/mistral-large-4-1t-a52b#high` (1B-token context/output cap in
-`opencode.jsonc` — no client-side compaction, full history kept);
-`explore` and `general` on `opencode/hy4-flash-free#high` (same 1B cap) with
-fallback to `mistral-large-4#high` on rate limit.
+Tooling: CMake + MSVC 2026, dxc (SM 5.0), ctest; CI-style verify via
+`tools\v22_verify.cmd`; model/automation config lives in `opencode.jsonc`.
 
 Budgets: 33.3 ms/frame (30 FPS) on RDNA 3.5 / Series S; 16.6 ms/frame (60 FPS)
 on Series X.
