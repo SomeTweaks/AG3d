@@ -92,10 +92,11 @@ inline constexpr int   kMaxGrassClumps       = 262144;
 inline constexpr std::size_t kPresetNameCapacity = 32;
 
 // -----------------------------------------------------------------------------
-//  Preset data. Plain public fields only; safe to bind to ImGui directly.
+//  Preset data. POD (trivially copyable), plain public fields only; safe to
+//  bind to ImGui directly and bit-compare with memcmp.
 // -----------------------------------------------------------------------------
 struct QualityPreset {
-    std::string name;                 // "Low"/"Medium"/"High"/"SeriesS"/"SeriesX"
+    char  name[kPresetNameCapacity] = "Custom"; // "Low"/"Medium"/"High"/"SeriesS"/"SeriesX"
     float frameBudgetMs = 16.6f;      // 16.6 (60 FPS) or 33.3 (30 FPS) for built-ins
     int   shadowResolution = 1024;    // power of two, [256, 4096]
     int   cloudRaymarchSteps = 16;    // volumetric cloud ray-march steps
@@ -126,7 +127,7 @@ struct QualityPreset {
 [[nodiscard]] std::string_view QualityTierName(QualityTier tier) noexcept;
 
 // Copy of the default preset (Medium). Deterministic; never reads rand()/time().
-[[nodiscard]] QualityPreset DefaultQualityPreset();
+[[nodiscard]] QualityPreset DefaultQualityPreset() noexcept;
 
 // -----------------------------------------------------------------------------
 //  Bounds + helpers.
