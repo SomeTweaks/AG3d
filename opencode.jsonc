@@ -143,5 +143,5 @@
       }
     }
   },
-  "model": "nvidia/nvidia/nemotron-3.5-bolt-e4b#thinking"
+  "model": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b#thinking"
 }

@@ -340,7 +340,7 @@ if(BUILD_TESTING)
 
     add_executable(v22c_audio_tests v22c_audio_tests.cpp)
     target_include_directories(v22c_audio_tests PRIVATE src)
-    target_link_libraries(v22c_audio_tests PRIVATE ag3d_lppe)
+    target_link_libraries(v22c_audio_tests PRIVATE AudioV22)
     add_test(NAME v22c_audio_tests COMMAND v22c_audio_tests)
 endif()
 
