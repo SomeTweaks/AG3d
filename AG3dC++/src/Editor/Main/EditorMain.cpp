@@ -1599,6 +1599,14 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     bool running = true;
     int frameCount = 0;
     int logFlushCounter = 0;
+    // Headless harness: AG3D_QUIT_AFTER=<frames> — parsed once at startup,
+    // not via std::getenv on every frame.
+    long quitAfterLimit = 0;
+    if (const char* quitAfter = std::getenv("AG3D_QUIT_AFTER")) {
+        const long limit = std::atol(quitAfter);
+        if (limit > 0)
+            quitAfterLimit = limit;
+    }
     // CPU breakdown of the frame. The GPU timestamps in the renderer only
     // cover the 3D pass, so these numbers are needed to tell whether a
     // missed frame budget is caused by the GPU or by the CPU side (the
@@ -1678,15 +1686,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
         }
 
         ++frameCount;
-        // Headless harness: AG3D_QUIT_AFTER=<frames> exits cleanly once the
-        // requested number of frames has been presented (screenshot runs,
-        // raycast self-tests).
-        if (const char* quitAfter = std::getenv("AG3D_QUIT_AFTER")) {
-            const long limit = std::atol(quitAfter);
-            if (limit > 0 && frameCount >= limit) {
-                Log("AG3D_QUIT_AFTER reached (%d frames), exiting.", frameCount);
-                running = false;
-            }
+        // Headless harness: exit cleanly once the requested number of frames
+        // has been presented (screenshot runs, raycast self-tests).
+        if (quitAfterLimit > 0 && frameCount >= quitAfterLimit) {
+            Log("AG3D_QUIT_AFTER reached (%d frames), exiting.", frameCount);
+            running = false;
         }
 
         // The log stream is fully buffered so the frame loop never pays for a
