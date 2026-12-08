@@ -1156,6 +1156,254 @@ void Factory::Build(Building& b, const BuildingParams& p) {
             b.theme_ = ShopTheme::Warehouse;
             break;
         }
+        case DistrictStyle::MiamiArtDeco: {
+            // Pastel stepped tower with vertical fins, deco crown.
+            const int podiumFloors = std::min(2, floors - 1);
+            const int pastelHue = rng.Range(0, 5);
+            float pastelWall[3];
+            switch (pastelHue) {
+                case 0: Set3(pastelWall, 0.95f, 0.75f, 0.70f); break; // blush
+                case 1: Set3(pastelWall, 0.70f, 0.90f, 0.85f); break; // mint
+                case 2: Set3(pastelWall, 0.95f, 0.90f, 0.60f); break; // cream
+                case 3: Set3(pastelWall, 0.80f, 0.75f, 0.95f); break; // lavender
+                case 4: Set3(pastelWall, 0.75f, 0.95f, 0.90f); break; // aqua
+                default: Set3(pastelWall, 0.95f, 0.85f, 0.80f); break; // peach
+            }
+            float decoGlass[3] = {0.15f, 0.18f, 0.22f};
+            float goldTrim[3] = {0.75f, 0.60f, 0.25f};
+
+            Tier ground = makeTier(-width * 0.5f, width * 0.5f,
+                                   -depth * 0.5f, depth * 0.5f, 0.0f,
+                                   podiumFloors, kDowntownFloorHeight, true,
+                                   TierShape::Rectangular);
+            ground.surface = SurfaceStyle::Concrete;
+            ground.roof = RoofType::Flat;
+            ground.cornice = true;
+            ground.groundSill = 0.35f;
+            ground.groundHead = 3.55f;
+            ground.awnings = true;
+            Set3(ground.awningTint, 0.85f, 0.35f, 0.30f);
+            Copy3(pastelWall, ground.wallTint);
+            Copy3(decoGlass, ground.glassTint);
+            Copy3(goldTrim, ground.trimTint);
+            b.tiers_.push_back(ground);
+
+            const int remaining = floors - podiumFloors;
+            const int stepCount = std::max(1, remaining / 5);
+            int floorsLeft = remaining;
+            float y = ground.TotalHeight();
+            float scale = 0.92f;
+            for (int step = 0; step < stepCount; ++step) {
+                const int tf = std::max(1, floorsLeft / (stepCount - step));
+                floorsLeft -= tf;
+                const float hw = width * 0.5f * scale;
+                const float hd = depth * 0.5f * scale;
+                Tier t = makeTier(-hw, hw, -hd, hd, y, tf,
+                                  kDowntownFloorHeight, false,
+                                  TierShape::Rectangular);
+                t.surface = SurfaceStyle::Concrete;
+                t.roof = RoofType::Flat;
+                t.cornice = (step == stepCount - 1);
+                t.lean = 0.002f;
+                Copy3(pastelWall, t.wallTint);
+                Copy3(decoGlass, t.glassTint);
+                Copy3(goldTrim, t.trimTint);
+                b.tiers_.push_back(t);
+                y += static_cast<float>(tf) * kDowntownFloorHeight;
+                scale *= 0.88f;
+            }
+            b.theme_ = ShopTheme::Bank;
+            break;
+        }
+        case DistrictStyle::ModernGlassTower: {
+            // Flush glass slab with dark spandrel bands.
+            const int podiumFloors = std::min(2, floors - 1);
+            Tier ground = makeTier(-width * 0.5f, width * 0.5f,
+                                   -depth * 0.5f, depth * 0.5f, 0.0f,
+                                   podiumFloors, kDowntownFloorHeight, true,
+                                   TierShape::Rectangular);
+            ground.surface = SurfaceStyle::Concrete;
+            ground.roof = RoofType::Flat;
+            ground.cornice = true;
+            ground.groundSill = 0.25f;
+            ground.groundHead = 3.65f;
+            Copy3(silverWall, ground.wallTint);
+            Copy3(blueGlass, ground.glassTint);
+            Set3(ground.trimTint, 0.12f, 0.14f, 0.18f);
+            b.tiers_.push_back(ground);
+
+            Tier shaft = makeTier(-width * 0.5f + 0.5f, width * 0.5f - 0.5f,
+                                  -depth * 0.5f + 0.5f, depth * 0.5f - 0.5f,
+                                  ground.TotalHeight(), floors - podiumFloors,
+                                  kDowntownFloorHeight, false,
+                                  TierShape::Rectangular);
+            shaft.surface = SurfaceStyle::GlassCurtain;
+            shaft.roof = RoofType::Flat;
+            Copy3(silverGlass, shaft.wallTint);
+            Copy3(blueGlass, shaft.glassTint);
+            Set3(shaft.trimTint, 0.08f, 0.10f, 0.14f);
+            b.tiers_.push_back(shaft);
+            b.theme_ = ShopTheme::Bank;
+            break;
+        }
+        case DistrictStyle::BrickWalkUp: {
+            // Brick mid-rise, stoop, fire escape, water tank.
+            float brick[3] = {0.48f, 0.28f, 0.20f};
+            float mortar[3] = {0.65f, 0.60f, 0.55f};
+
+            Tier ground = makeTier(-width * 0.5f, width * 0.5f,
+                                   -depth * 0.5f, depth * 0.5f, 0.0f, 1, 3.8f,
+                                   true, TierShape::Rectangular);
+            ground.surface = SurfaceStyle::Brick;
+            ground.roof = RoofType::Flat;
+            ground.cornice = true;
+            ground.groundSill = 0.40f;
+            ground.groundHead = 3.10f;
+            ground.stoop = true;
+            Copy3(brick, ground.wallTint);
+            Copy3(warmGlass, ground.glassTint);
+            Copy3(mortar, ground.trimTint);
+            b.tiers_.push_back(ground);
+
+            const int upper = std::max(1, floors - 1);
+            const int tiers = upper >= 4 ? 2 : 1;
+            int remaining = upper;
+            float y = kGroundFloorHeight;
+            for (int i = 0; i < tiers; ++i) {
+                const int tf = std::max(1, remaining / (tiers - i));
+                remaining -= tf;
+                Tier t = makeTier(-width * 0.5f + 0.3f, width * 0.5f - 0.3f,
+                                  -depth * 0.5f + 0.3f, depth * 0.5f - 0.3f,
+                                  y, tf, 3.6f, false,
+                                  TierShape::Rectangular);
+                t.surface = SurfaceStyle::Brick;
+                t.roof = RoofType::Flat;
+                t.balconyDepth = 0.8f;
+                t.cornice = (i == tiers - 1);
+                Copy3(brick, t.wallTint);
+                Copy3(warmGlass, t.glassTint);
+                Copy3(mortar, t.trimTint);
+                b.tiers_.push_back(t);
+                y += static_cast<float>(tf) * 3.6f;
+            }
+            b.theme_ = rng.Chance(0.5f) ? ShopTheme::BurgerJoint
+                                         : ShopTheme::Mart;
+            break;
+        }
+        case DistrictStyle::ArtNouveau: {
+            // Soft-cornered shell, arched windows, finials.
+            float cream[3] = {0.92f, 0.88f, 0.78f};
+            float verdeGlass[3] = {0.10f, 0.28f, 0.22f};
+            float bronze[3] = {0.55f, 0.38f, 0.22f};
+
+            Tier ground = makeTier(-width * 0.5f, width * 0.5f,
+                                   -depth * 0.5f, depth * 0.5f, 0.0f, 1, 4.0f,
+                                   true, TierShape::RoundedRect);
+            ground.shapePower = 3.5f;
+            ground.surface = SurfaceStyle::Concrete;
+            ground.roof = RoofType::Flat;
+            ground.cornice = true;
+            ground.groundSill = 0.35f;
+            ground.groundHead = 3.30f;
+            ground.awnings = true;
+            Set3(ground.awningTint, 0.60f, 0.30f, 0.45f);
+            Copy3(cream, ground.wallTint);
+            Copy3(verdeGlass, ground.glassTint);
+            Copy3(bronze, ground.trimTint);
+            b.tiers_.push_back(ground);
+
+            const int upper = std::max(1, floors - 1);
+            const int tiers = std::max(1, upper / 4);
+            int remaining = upper;
+            float y = kGroundFloorHeight;
+            for (int i = 0; i < tiers; ++i) {
+                const int tf = std::max(1, remaining / (tiers - i));
+                remaining -= tf;
+                const float hw = width * 0.5f * (0.92f - i * 0.04f);
+                const float hd = depth * 0.5f * (0.92f - i * 0.04f);
+                Tier t = makeTier(-hw, hw, -hd, hd, y, tf, 3.5f, false,
+                                  TierShape::RoundedRect);
+                t.shapePower = 3.5f + rng.NextFloat() * 1.0f;
+                t.surface = SurfaceStyle::Concrete;
+                t.roof = (i == tiers - 1 && rng.Chance(0.3f)) ? RoofType::Gable
+                                                               : RoofType::Flat;
+                if (t.roof == RoofType::Gable) {
+                    t.roofRise = 2.5f + rng.NextFloat() * 1.5f;
+                    t.roofOverhang = 0.6f;
+                }
+                t.cornice = true;
+                t.wrapBalcony = true;
+                t.wrapBalconyDepth = 0.9f;
+                Copy3(cream, t.wallTint);
+                Copy3(verdeGlass, t.glassTint);
+                Copy3(bronze, t.trimTint);
+                b.tiers_.push_back(t);
+                y += static_cast<float>(tf) * 3.5f;
+            }
+            b.theme_ = ShopTheme::Mart;
+            break;
+        }
+        case DistrictStyle::Brutalist: {
+            // Raw concrete, deep reveals, protruding slabs.
+            float rawConcrete[3] = {0.48f, 0.48f, 0.46f};
+            float darkGlass[3] = {0.08f, 0.09f, 0.10f};
+
+            Tier ground = makeTier(-width * 0.5f, width * 0.5f,
+                                   -depth * 0.5f, depth * 0.5f, 0.0f, 1, 4.2f,
+                                   true, TierShape::Rectangular);
+            ground.surface = SurfaceStyle::Concrete;
+            ground.roof = RoofType::Flat;
+            ground.cornice = false;
+            ground.groundSill = 0.50f;
+            ground.groundHead = 3.00f;
+            Copy3(rawConcrete, ground.wallTint);
+            Copy3(darkGlass, ground.glassTint);
+            Set3(ground.trimTint, 0.35f, 0.35f, 0.33f);
+            b.tiers_.push_back(ground);
+
+            const int upper = std::max(1, floors - 1);
+            const int tiers = std::max(1, upper / 5);
+            int remaining = upper;
+            float y = kGroundFloorHeight;
+            for (int i = 0; i < tiers; ++i) {
+                const int tf = std::max(1, remaining / (tiers - i));
+                remaining -= tf;
+                const float inset = 0.5f + i * 0.3f;
+                Tier t = makeTier(-width * 0.5f + inset, width * 0.5f - inset,
+                                  -depth * 0.5f + inset, depth * 0.5f - inset,
+                                  y, tf, 3.8f, false,
+                                  TierShape::Rectangular);
+                t.surface = SurfaceStyle::Concrete;
+                t.roof = RoofType::Flat;
+                t.cornice = false;
+                t.lean = 0.006f; // battered walls
+                Copy3(rawConcrete, t.wallTint);
+                Copy3(darkGlass, t.glassTint);
+                Set3(t.trimTint, 0.30f, 0.30f, 0.28f);
+                b.tiers_.push_back(t);
+                y += static_cast<float>(tf) * 3.8f;
+            }
+            b.theme_ = ShopTheme::Warehouse;
+            break;
+        }
+        default: {
+            // Fallback: WaterfrontWarehouse (should never reach here)
+            const float hallH = 6.0f;
+            Tier hall = makeTier(-width * 0.5f, width * 0.5f,
+                                  -depth * 0.5f, depth * 0.5f, 0.0f, floors,
+                                  hallH, true, TierShape::Rectangular);
+            hall.surface = SurfaceStyle::Corrugated;
+            hall.roof = RoofType::Gable;
+            hall.roofSide = 2;
+            hall.roofRise = 3.5f;
+            hall.roofOverhang = 0.8f;
+            Copy3(slate, hall.wallTint);
+            Copy3(silverGlass, hall.glassTint);
+            Set3(hall.trimTint, 0.28f, 0.29f, 0.31f);
+            b.tiers_.push_back(hall);
+            b.theme_ = ShopTheme::Warehouse;
+            break;
+        }
     }
 
     // Hard silhouette invariant: every upper footprint is a subset of the tier
