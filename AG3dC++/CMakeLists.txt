@@ -337,6 +337,11 @@ if(BUILD_TESTING)
     add_executable(v22pcg_tests v22pcg_tests.cpp)
     target_link_libraries(v22pcg_tests PRIVATE PCGv22)
     add_test(NAME v22pcg_tests COMMAND v22pcg_tests)
+
+    add_executable(v22c_audio_tests v22c_audio_tests.cpp)
+    target_include_directories(v22c_audio_tests PRIVATE src)
+    target_link_libraries(v22c_audio_tests PRIVATE ag3d_lppe)
+    add_test(NAME v22c_audio_tests COMMAND v22c_audio_tests)
 endif()
 
 if(WIN32)

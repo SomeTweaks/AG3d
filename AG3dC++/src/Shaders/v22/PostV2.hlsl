@@ -1,17 +1,10 @@
-// PostV2.hlsl
-// Entry points: VSFullscreen (vs_5_0), PSBright (ps_5_0), PSDownsample (ps_5_0), PSUpsample (ps_5_0), PSComposite (ps_5_0), PSFxaa (ps_5_0), PSOAO (ps_5_0)
-// Post-processing effects: temporal SSAO/HBAO-lite, ACES tone mapping, soft-knee bloom, CAS sharpen, grain, vignette
-#include "../AG3DCommon.hlsli"
-#include "AG3DV22Common.hlsli"
-
-cbuffer Frame : register(b0) {
-    float4x4 gViewProj;
-    float4x4 gWorld;
-    float4x4 gView;
-    float4x4 gInvViewProj;
-    float4x4 gWorldViewProj;
-    float4x4 gWorldView;
-    float4x4 gWorldInvView;
-    float4x4 gViewInvProj;
-    float4x4 gViewWorld;
-    float4x4 gMisc; // x=time, y=width, z=height, w=exposure
+// Full-screen quad vertex shader
+struct VSOutput {
+    float4 pos : SV_POSITION;
+    float2 uv : TEXCOORD0;
+};
+float4 VSFullscreen(uint vertexID : SV_VertexID) {
+    float2 p = float2((vertexID << 1) & 2, vertexID & 2);
+    float4 pos = float4(p * 2.0f - 1.0f, 0.0f, 1.0f);
+    float2 uv = float2(vertexID & 1, vertexID & 2) * 0.5f;
+    return float4(pos, uv);
