@@ -1,0 +1,4071 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="_projgen">
+      <UniqueIdentifier>{56869F06-4999-05B0-5434-00405EF4CCB5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="_Unity">
+      <UniqueIdentifier>{86F19A78-1E86-429C-3248-C890CE573521}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\debug">
+      <UniqueIdentifier>{CAAEFA32-42C7-0F10-7753-F0C1D0AA0ADD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\decorator">
+      <UniqueIdentifier>{B69F32EE-D460-C613-7E1D-067F80EE172E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\entities">
+      <UniqueIdentifier>{CCF3889D-6F17-0953-0E9F-D457C305BBEB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\lod">
+      <UniqueIdentifier>{95F5AFB8-CF50-E996-5967-89334ED92711}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\loader">
+      <UniqueIdentifier>{AF087EC5-C828-7F5E-E987-028F7986F0BB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\playerswitch">
+      <UniqueIdentifier>{9BC5C229-ACF1-3007-F30A-CB582521E730}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\portals">
+      <UniqueIdentifier>{75922262-52AF-299A-3AA7-BD1773801752}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\ipl">
+      <UniqueIdentifier>{83251798-9900-596E-0939-1A563074275D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\streamer">
+      <UniqueIdentifier>{A82F14F5-0154-8621-DD3C-080A13DB16A7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\volume">
+      <UniqueIdentifier>{8DFC87D3-B257-DCE3-CC52-5701C8A6C2C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\world">
+      <UniqueIdentifier>{3314217C-20F0-5971-7741-E6FF5A8EA347}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene">
+      <UniqueIdentifier>{45045EEA-F932-AABD-4E24-DEF1CFC0D3E4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="script\handlers">
+      <UniqueIdentifier>{91CB47FD-93FD-9621-09BB-EF44DEC65466}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="script">
+      <UniqueIdentifier>{A04653CB-DC81-54F6-061B-7F897EA14D9B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="script_headers">
+      <UniqueIdentifier>{9B505E7E-49DD-AC25-2404-E59D94C99668}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="security\plugins">
+      <UniqueIdentifier>{39330C44-05CB-2265-CD1E-DF391E616CEB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="security">
+      <UniqueIdentifier>{C47BEC8E-8061-0B8E-8A28-783D0BEC1A3A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="shaders">
+      <UniqueIdentifier>{49774768-8578-FE26-4E35-0828BE11EE86}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Stats">
+      <UniqueIdentifier>{CED550E3-5301-E2F3-2D5D-B21CF2A4EFF0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="streaming">
+      <UniqueIdentifier>{6E0F313A-21C7-B3E6-62FC-D22772B57F36}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="system">
+      <UniqueIdentifier>{761E7F31-2F1F-8DAA-A781-A4762B9DCC2C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Animation">
+      <UniqueIdentifier>{00B6B8A6-7CC2-5DE9-DCF8-67CFC503564C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Combat\Cover">
+      <UniqueIdentifier>{FA0081A2-506A-CBA3-D5DD-6B7E69B0A437}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Combat\Subtasks">
+      <UniqueIdentifier>{7F1668FA-B083-2399-0FD7-16F1FFEB3953}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Combat">
+      <UniqueIdentifier>{A109889F-8443-596D-B573-D67AA5F51416}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Crimes">
+      <UniqueIdentifier>{078673CA-9298-80BE-778F-15135CC03B07}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Debug">
+      <UniqueIdentifier>{CAAEFA32-42C7-0F10-7753-F0C1D0AA0ADD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Default\Patrol">
+      <UniqueIdentifier>{63738337-005D-7B50-124B-65AA64205D8E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Default">
+      <UniqueIdentifier>{4AD60575-E054-B761-ACD5-4CCD58B49DC4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\General\Phone">
+      <UniqueIdentifier>{A96CBEF6-9810-F04E-5A23-7A180D464CEB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\General">
+      <UniqueIdentifier>{74DBE2DF-5E97-A90A-F6FD-D4D61DEDCB73}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Helpers">
+      <UniqueIdentifier>{8C2AA643-88B5-25F2-AB32-CEAE5E8B4677}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Motion\Locomotion">
+      <UniqueIdentifier>{5FC8DBEB-421D-7299-685C-285E940A53E5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Motion\Vehicle">
+      <UniqueIdentifier>{0691050B-391C-55A4-40C7-E3E5EBF1CBE4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Motion">
+      <UniqueIdentifier>{F2425C2B-340A-94C1-AC4A-A18185FC33C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Movement\Climbing\Ladders">
+      <UniqueIdentifier>{7BD84CF1-EA5D-DF45-FCBB-238A9A02DE4B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Movement\Climbing">
+      <UniqueIdentifier>{58D9BE2B-D67E-A492-C2BE-81CB33A99361}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Movement\Jumping">
+      <UniqueIdentifier>{0431F9D0-BE37-E4E5-B189-DE7DBA4DC8D3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Movement">
+      <UniqueIdentifier>{35A727B7-C5E7-D7DD-4955-8D23D432020F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Physics\AttachTasks">
+      <UniqueIdentifier>{2514F703-7E31-EA0C-C242-91C6F8A5E5C0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Physics">
+      <UniqueIdentifier>{5DFA2241-2151-5008-D221-3D8B09C9A44F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Response\Info">
+      <UniqueIdentifier>{3F0ABD59-3BF4-8432-9B31-9E645D4798D8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Response">
+      <UniqueIdentifier>{50D1C60E-9754-2580-0A97-72C06B619BCC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Scenario\Info">
+      <UniqueIdentifier>{3F0ABD59-3BF4-8432-9B31-9E645D4798D8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Scenario\Types">
+      <UniqueIdentifier>{F7FFB1E7-7B00-5863-92A8-F2C7C17F4FAB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Scenario">
+      <UniqueIdentifier>{50412864-29EE-9A0B-3091-68949F13B3AC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Service\Army">
+      <UniqueIdentifier>{7EDD500B-371B-26DC-C55F-94C774713E4C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Service\Fire">
+      <UniqueIdentifier>{2440A81D-8949-C19E-BA9C-34C095DBB79D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Service\Police">
+      <UniqueIdentifier>{3B8A84EE-3F5B-04B0-81D2-69777D97FD77}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Service\Swat">
+      <UniqueIdentifier>{5C2DCD12-B5BC-FB4D-3071-007C526540B6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Service\Medic">
+      <UniqueIdentifier>{903DB442-8A14-636C-185B-44F20B2499DB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Service\Witness">
+      <UniqueIdentifier>{1FDB864A-C1BF-1770-D692-325AD07CB0DB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Service">
+      <UniqueIdentifier>{59BCF54C-E9BE-C4E1-4C62-54B5F84E7F06}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\System">
+      <UniqueIdentifier>{761E7F31-2F1F-8DAA-A781-A4762B9DCC2C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Vehicle">
+      <UniqueIdentifier>{0691050B-391C-55A4-40C7-E3E5EBF1CBE4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Weapons\Gun\Metadata">
+      <UniqueIdentifier>{61B2244C-942E-AEE2-622E-54397663F2B7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Weapons\Gun">
+      <UniqueIdentifier>{19EEEBEB-4CB3-0C4C-47E3-5D517432DF7D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Weapons\Bomb">
+      <UniqueIdentifier>{9AC84DCD-3D22-2187-45FC-D781A1BB1782}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Weapons">
+      <UniqueIdentifier>{8244015F-5106-88BA-27E8-76D7412FBEB4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task">
+      <UniqueIdentifier>{7D72BB7F-B2B4-71B6-5B09-2505673CB592}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\scene\2dEffect.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\AnimatedBuilding.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\Building.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ContinuityMgr.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\DataFileMgr.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\dlc_channel.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\DownloadableTextureManager.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\DynamicEntity.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\EntityTypes.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\Entity.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\EntityBatch.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\EntityBatch_Def.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\EntityId.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\EntityIterator.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\EntityExt_AltGfx.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ExtraContent.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ExtraContentDefs.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\MountableContent.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ExtraMetadataMgr.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ExtraMetadataDefs.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\FileLoader.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\FocusEntity.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\InstancePriority.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\LoadScene.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\MapChange.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\Physical.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\RefMacros.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\RegdRefTypes.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\scene.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\scene_channel.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\SurrogateCloudFileProvider.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\texLod.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\WarpManager.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\worldpoints.h">
+      <Filter>scene</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\debug\EntityReport.h">
+      <Filter>scene\debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\debug\MapOptimizeHelper.h">
+      <Filter>scene\debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\debug\ObjExporter.h">
+      <Filter>scene\debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\debug\PostScanDebug.h">
+      <Filter>scene\debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\debug\SceneCostTracker.h">
+      <Filter>scene\debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\debug\SceneIsolator.h">
+      <Filter>scene\debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\debug\SceneStreamerDebug.h">
+      <Filter>scene\debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\decorator\decoratorInterface.h">
+      <Filter>scene\decorator</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\entities\compEntity.h">
+      <Filter>scene\entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\lod\LodDebug.h">
+      <Filter>scene\lod</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\lod\LodMgr.h">
+      <Filter>scene\lod</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\lod\LodDrawable.h">
+      <Filter>scene\lod</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\lod\LodScale.h">
+      <Filter>scene\lod</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\lod\AttributeDebug.h">
+      <Filter>scene\lod</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\ManagedImapGroup.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Extensions.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Entities.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Buildings.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Composite.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Interiors.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Misc.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapFileMgr.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapTypes.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\Map_TxdParents.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\PackFileMetaData.h">
+      <Filter>scene\loader</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\playerswitch\PlayerSwitchDebug.h">
+      <Filter>scene\playerswitch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\playerswitch\PlayerSwitchEstablishingShotMetadata.h">
+      <Filter>scene\playerswitch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\playerswitch\PlayerSwitchInterface.h">
+      <Filter>scene\playerswitch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\playerswitch\PlayerSwitchMgrBase.h">
+      <Filter>scene\playerswitch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\playerswitch\PlayerSwitchMgrLong.h">
+      <Filter>scene\playerswitch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\playerswitch\PlayerSwitchMgrShort.h">
+      <Filter>scene\playerswitch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\playerswitch\PlayerSwitchEstablishingShot.h">
+      <Filter>scene\playerswitch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\FrustumDebug.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\InteriorInst.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\InteriorProxy.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\InteriorGroupManager.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\LayoutManager.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\LayoutManagerParser.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\Portal.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\PortalInst.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\PortalTracker.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\portalDebugHelper.h">
+      <Filter>scene\portals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ipl\IplCullBox.h">
+      <Filter>scene\ipl</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ipl\IplCullBoxEditor.h">
+      <Filter>scene\ipl</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\streamer\SceneLoader.h">
+      <Filter>scene\streamer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\streamer\SceneStreamer.h">
+      <Filter>scene\streamer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\streamer\SceneStreamerBase.h">
+      <Filter>scene\streamer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\streamer\SceneStreamerList.h">
+      <Filter>scene\streamer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\streamer\SceneStreamerMgr.h">
+      <Filter>scene\streamer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\streamer\SceneScoring.h">
+      <Filter>scene\streamer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\streamer\StreamVolume.h">
+      <Filter>scene\streamer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\Volume.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\VolumeManager.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\VolumePrimitiveBase.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\VolumeBox.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\VolumeCylinder.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\VolumeSphere.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\VolumeEllipse.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\VolumeAggregate.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\VolumeEditor.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\volume\VolumeTool.h">
+      <Filter>scene\volume</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\world\GameScan.h">
+      <Filter>scene\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\world\GameWorld.h">
+      <Filter>scene\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\world\GameWorldHeightMap.h">
+      <Filter>scene\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\world\GameWorldWaterHeight.h">
+      <Filter>scene\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\world\VisibilityMasks.h">
+      <Filter>scene\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\world\WorldDebugHelper.h">
+      <Filter>scene\world</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_apps.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_audio.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_brains.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_camera.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_clock.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_cutscene.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_datafile.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_debug.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_decorator.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_extrametadata.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_entity.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_event.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_fire.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_gamestream.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_gang.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_graphics.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_hud.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_interiors.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_inventory.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_itemsets.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_landingpage.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_law.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_lobby.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_localization.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_misc.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_money.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_netshopping.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_network.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_object.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_pad.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_path.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_ped.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_physics.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_player.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_recording.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_replay.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_savemigration.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_security.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_script.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_shapetest.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_socialclub.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_stats.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_streaming.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_task.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_vehicle.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_volume.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_water.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_waypoint.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_weapon.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_xml.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_zone.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_ny.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\commands_dlc.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\entity_wrappers.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\gta_thread.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_ai_blips.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_areas.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_brains.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_cars_and_peds.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_channel.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_debug.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_helper.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_hud.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_itemsets.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_memory_tracking.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\ScriptMetadata.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\ScriptMetadataManager.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_shapetests.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\script_text_construction.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\ScriptTaskTypes.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\streamedscripts.h">
+      <Filter>script</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\handlers\GameScriptEntity.h">
+      <Filter>script\handlers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\handlers\GameScriptHandler.h">
+      <Filter>script\handlers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\handlers\GameScriptHandlerNetwork.h">
+      <Filter>script\handlers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\handlers\GameScriptIds.h">
+      <Filter>script\handlers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\handlers\GameScriptMgr.h">
+      <Filter>script\handlers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\handlers\GameScriptResources.h">
+      <Filter>script\handlers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\ragesecgameinterface.h">
+      <Filter>security</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\ragesechashutility.h">
+      <Filter>security</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\apicheckplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\cedetectionplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\clockguard.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\debuggercheckplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\dllnamecheckplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\ecplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\linkdatareporterplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\networkmonitorplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\playernamemonitorplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\revolvingcheckerplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\rtmaplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\scripthook.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\scriptvariableverifyplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\tunablesverifier.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\vehdebuggerplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\security\plugins\videomodificationplugin.h">
+      <Filter>security\plugins</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomDrawableShaderVar.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectAnimUV.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectBase.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectCable.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectGrass.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectInterior.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectMirror.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectPed.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectProp.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectTint.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectTree.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectVehicle.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectWeapon.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\ShaderEdit.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\ShaderHairSort.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\ShaderLib.h">
+      <Filter>shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Stats\StatsMgr.h">
+      <Filter>Stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Stats\StatsDataMgr.h">
+      <Filter>Stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Stats\StatsTypes.h">
+      <Filter>Stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Stats\StatsInterface.h">
+      <Filter>Stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Stats\StatsUtils.h">
+      <Filter>Stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Stats\StatsSavesMgr.h">
+      <Filter>Stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Stats\stats_channel.h">
+      <Filter>Stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Stats\MoneyInterface.h">
+      <Filter>Stats</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\boxstreamer.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\islandhopper.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\islandhopperdata.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\populationstreaming.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\PrioritizedClipSetStreamer.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\ResourceVisualizer.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\ScriptPreload.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\SituationalClipSetStreamer.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streaming.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streamingcleanup.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streamingdebug.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streamingdebuggraph.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streamingdebuggraphextensions.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streamingrequestlist.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streamingrequestlist_shared.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streamingrequestlisteditor.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\zonedassetmanager.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\zonedassets.h">
+      <Filter>streaming</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\AutoGPUCapture.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\Autolock.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\BacktraceDumpUpload.winrt.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\companion.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\companion_blips.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\companion_durango.winrt.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\companion_orbis.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\companion_routes.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\companion_http.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\companion_x64.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\control.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\control_channel.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\controlMgr.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\control_mapping.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\device_xcontent.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\EndUserBenchmark.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\EntitlementManager.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\FileMgr.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\GameDataMgr.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\gcmPerfmon.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\InfoState.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\keyboard.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\MachineHash.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\memorycheck.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\pad.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\PadGestures.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\PMCPerfControl.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\SettingsDefaults.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\SettingsManager.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\SteamVerification.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\StreamingInstall.winrt.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\system.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\SystemInfo.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\TamperActions.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\TaskScheduler.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\telemetry.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\ThreadPriorities.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\TouchPadGestures.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\UseTuner.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\XMemWrapper.h">
+      <Filter>system</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Animation\AnimTaskFlags.h">
+      <Filter>task\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Animation\TaskAnims.h">
+      <Filter>task\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Animation\TaskCutScene.h">
+      <Filter>task\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Animation\TaskMoveScripted.h">
+      <Filter>task\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Animation\TaskReachArm.h">
+      <Filter>task\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Animation\TaskScriptedAnimation.h">
+      <Filter>task\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\CombatDirector.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\CombatManager.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\CombatMeleeDebug.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\CombatOrders.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\CombatSituation.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TacticalAnalysis.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskAnimatedHitByExplosion.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskCombat.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskCombatMelee.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskCombatMounted.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskDamageDeath.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskInvestigate.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskNewCombat.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskReact.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskSearch.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskSharkAttack.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskThreatResponse.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskToHurtTransit.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TaskWrithe.h">
+      <Filter>task\Combat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Cover\Cover.h">
+      <Filter>task\Combat\Cover</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Cover\coverfilter.h">
+      <Filter>task\Combat\Cover</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Cover\coversupport.h">
+      <Filter>task\Combat\Cover</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Cover\TaskCover.h">
+      <Filter>task\Combat\Cover</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Cover\TaskSeekCover.h">
+      <Filter>task\Combat\Cover</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Cover\TaskStayInCover.h">
+      <Filter>task\Combat\Cover</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\BoatChaseDirector.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskAdvance.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskAimFromGround.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskBoatChase.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskBoatCombat.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskBoatStrafe.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskCharge.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskCombatAdvance.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskCombatSubtask.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskDraggedToSafety.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskDraggingToSafety.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskHeliChase.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskHeliCombat.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskPlaneChase.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskReactToBuddyShot.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskVariedAimPose.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskVehicleChase.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskVehicleCombat.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskSearchBase.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskSearchInAutomobile.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskSearchInBoat.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskSearchInHeli.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskSearchOnFoot.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskShellShocked.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskShootAtTarget.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskShootOutTire.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskStealth.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskSubmarineChase.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskSubmarineCombat.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\TaskTargetUnreachable.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Subtasks\VehicleChaseDirector.h">
+      <Filter>task\Combat\Subtasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Crimes\RandomEventManager.h">
+      <Filter>task\Crimes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Crimes\TaskPursueCriminal.h">
+      <Filter>task\Crimes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Crimes\TaskReactToPursuit.h">
+      <Filter>task\Crimes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Crimes\TaskStealVehicle.h">
+      <Filter>task\Crimes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Debug\TaskDebug.h">
+      <Filter>task\Debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\AmbientAnimationManager.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\AmbientAudio.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\ArrestHelpers.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskAmbient.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskArrest.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskChat.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskCuffed.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskFlyingWander.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskIncapacitated.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskPlayer.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskRoam.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskSwimmingWander.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskUnalerted.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskWander.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\TaskSlopeScramble.h">
+      <Filter>task\Default</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\Patrol\PatrolRoutes.h">
+      <Filter>task\Default\Patrol</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\Patrol\TaskPatrol.h">
+      <Filter>task\Default\Patrol</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\General\TaskBasic.h">
+      <Filter>task\General</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\General\TaskSecondary.h">
+      <Filter>task\General</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\General\TaskGeneralSweep.h">
+      <Filter>task\General</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\General\TaskVehicleSecondary.h">
+      <Filter>task\General</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\General\Phone\TaskCallPolice.h">
+      <Filter>task\General\Phone</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\General\Phone\TaskMobilePhone.h">
+      <Filter>task\General\Phone</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Helpers\PropManagementHelper.h">
+      <Filter>task\Helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Helpers\TaskConversationHelper.h">
+      <Filter>task\Helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Helpers\PavementFloodFillHelper.h">
+      <Filter>task\Helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\TaskMotionBase.h">
+      <Filter>task\Motion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskBirdLocomotion.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskCombatRoll.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskInWater.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskLocomotion.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskFishLocomotion.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskFlightlessBirdLocomotion.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskHorseLocomotion.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskHumanLocomotion.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskMotionAnimal.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskMotionPed.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskMotionAiming.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskMotionAimingTransition.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskMotionJetpack.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskMotionParachuting.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskMotionStrafing.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskMotionTennis.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskMotionDrunk.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskQuadLocomotion.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Locomotion\TaskRepositionMove.h">
+      <Filter>task\Motion\Locomotion</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Vehicle\TaskMotionInTurret.h">
+      <Filter>task\Motion\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Vehicle\TaskMotionInTurretMoveNetworkMetadata.h">
+      <Filter>task\Motion\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\JetpackObject.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskAnimatedFallback.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskCollisionResponse.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskCrawl.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskFall.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskFlyToPoint.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskFollowWaypointRecording.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskIdle.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskGenericMoveToPoint.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskGetUp.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskGoTo.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskGoToPoint.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskGoToPointAvoidance.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskGoToPointAiming.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskMoveFollowEntityOffset.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskMoveFollowLeader.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskMoveToTacticalPoint.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskMoveWander.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskMoveWithinAttackWindow.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskMoveWithinDefensiveArea.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskNavBase.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskNavMesh.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskParachute.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskJetpack.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskParachuteObject.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskSeekEntity.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskSlideToCoord.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\TaskTakeOffPedVariation.h">
+      <Filter>task\Movement</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\ClimbDebug.h">
+      <Filter>task\Movement\Climbing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\ClimbDetector.h">
+      <Filter>task\Movement\Climbing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\ClimbHandHold.h">
+      <Filter>task\Movement\Climbing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\DropDownDetector.h">
+      <Filter>task\Movement\Climbing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\TaskDropDown.h">
+      <Filter>task\Movement\Climbing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\TaskLadderClimb.h">
+      <Filter>task\Movement\Climbing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\TaskGoToAndClimbLadder.h">
+      <Filter>task\Movement\Climbing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\TaskRappel.h">
+      <Filter>task\Movement\Climbing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\TaskVault.h">
+      <Filter>task\Movement\Climbing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\Ladders\LadderMetadata.h">
+      <Filter>task\Movement\Climbing\Ladders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\Ladders\LadderMetadataManager.h">
+      <Filter>task\Movement\Climbing\Ladders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Jumping\TaskFallGetUp.h">
+      <Filter>task\Movement\Jumping</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Jumping\TaskInAir.h">
+      <Filter>task\Movement\Jumping</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Jumping\TaskJump.h">
+      <Filter>task\Movement\Jumping</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Jumping\GapHelper.h">
+      <Filter>task\Movement\Jumping</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\AnimPoseHelper.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\BlendFromNmData.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\GrabHelper.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\NmDebug.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\NmDefines.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\NmTaskMessageDefines.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskAnimatedAttach.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskBlendFromNM.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNM.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMBalance.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMBindPose.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMBrace.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMBuoyancy.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMDangle.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMDraggingToSafety.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMDrunk.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMElectrocute.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMExplosion.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMFallDown.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMFlinch.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMHighFall.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMInjuredOnGround.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMJumpRollFromRoadVehicle.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMOnFire.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMPose.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMPrototype.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMRelax.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMRiverRapids.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMRollUpAndRelax.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMScriptControl.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMShot.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMSimple.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMSit.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMSlungOverShoulder.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMStumble.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskNMThroughWindscreen.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\TaskRageRagdoll.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\ThreatenedHelper.h">
+      <Filter>task\Physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\AttachTasks\TaskNMGenericAttach.h">
+      <Filter>task\Physics\AttachTasks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskAgitated.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskConfront.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskFlee.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskGangs.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskGrowlAndFlee.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskIntimidate.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskReactAndFlee.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskReactInDirection.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskReactToExplosion.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskReactToImminentExplosion.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskReactToDeadPed.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskShockingEvents.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskShove.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskShoved.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskSidestep.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskDuckAndCover.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\TaskDiveToGround.h">
+      <Filter>task\Response</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedActions.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedConditions.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedContext.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedEnums.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedManager.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedPersonality.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedReaction.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedResponse.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedSay.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedSituation.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedState.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedTrigger.h">
+      <Filter>task\Response\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioAnimDebugHelper.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioChaining.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioChainingTests.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioClustering.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioDebug.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioEditor.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioEntityOverride.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioFinder.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioManager.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioPoint.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioPointContainer.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioPointFlags.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioPointGroup.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioPointManager.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioPointRegion.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioSpawnHistory.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioVehicleManager.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\TaskScenario.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\TaskScenarioAnimDebug.h">
+      <Filter>task\Scenario</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioAction.h">
+      <Filter>task\Scenario\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioActionCondition.h">
+      <Filter>task\Scenario\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioActionManager.h">
+      <Filter>task\Scenario\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioInfo.h">
+      <Filter>task\Scenario\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioInfoConditions.h">
+      <Filter>task\Scenario\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioInfoFlags.h">
+      <Filter>task\Scenario\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioInfoManager.h">
+      <Filter>task\Scenario\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioTypes.h">
+      <Filter>task\Scenario\Info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskChatScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskCoupleScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskCowerScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskDeadBodyScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskMoveBetweenPointsScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskParkedVehicleScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskUseScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskVehicleScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskWanderingScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Types\TaskWanderingInRadiusScenario.h">
+      <Filter>task\Scenario\Types</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Service\Army\TaskArmy.h">
+      <Filter>task\Service\Army</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Service\Fire\TaskFirePatrol.h">
+      <Filter>task\Service\Fire</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Service\Police\TaskPolicePatrol.h">
+      <Filter>task\Service\Police</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Service\Swat\TaskSwat.h">
+      <Filter>task\Service\Swat</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Service\Medic\TaskAmbulancePatrol.h">
+      <Filter>task\Service\Medic</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Service\Witness\TaskWitness.h">
+      <Filter>task\Service\Witness</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\AsyncProbeHelper.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\Task.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskClassInfo.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskComplex.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskFSMClone.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskHelperFSM.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskHelpers.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskManager.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskMove.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskTree.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskTreeClone.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskTreeMotion.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskTreeMovement.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskTreePed.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\TaskTypes.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\Tuning.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\DefaultTaskData.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\MotionTaskData.h">
+      <Filter>task\System</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\FollowNearestPathHelper.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\HelperFunctions.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\PlayerHorseFollowTargets.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\PlayerHorseSpeedMatch.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskCar.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskCarAccessories.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskCarCollisionResponse.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskCarUtils.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskEnterVehicle.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskExitVehicle.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskGoToVehicleDoor.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskMountAnimal.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskMountAnimalWeapon.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskMountFollowNearestRoad.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskPlayerHorseFollow.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskPlayerOnHorse.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskRideHorse.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskDraftHorse.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskRideTrain.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskTryToGrabVehicleDoor.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskVehicleBase.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskVehicleWeapon.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\TaskInVehicle.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\VehicleHullAI.h">
+      <Filter>task\Vehicle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\TaskPlayerWeapon.h">
+      <Filter>task\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\TaskProjectile.h">
+      <Filter>task\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\TaskSwapWeapon.h">
+      <Filter>task\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\TaskWeapon.h">
+      <Filter>task\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\TaskWeaponBlocked.h">
+      <Filter>task\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\WeaponController.h">
+      <Filter>task\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\WeaponTarget.h">
+      <Filter>task\Weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\GunFlags.h">
+      <Filter>task\Weapons\Gun</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\GunIkInfo.h">
+      <Filter>task\Weapons\Gun</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\TaskAimGun.h">
+      <Filter>task\Weapons\Gun</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\TaskAimGunFactory.h">
+      <Filter>task\Weapons\Gun</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\TaskAimGunOnFoot.h">
+      <Filter>task\Weapons\Gun</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\TaskAimGunScripted.h">
+      <Filter>task\Weapons\Gun</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\TaskGun.h">
+      <Filter>task\Weapons\Gun</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\TaskReloadGun.h">
+      <Filter>task\Weapons\Gun</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\TaskVehicleDriveBy.h">
+      <Filter>task\Weapons\Gun</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\Metadata\ScriptedGunTaskInfo.h">
+      <Filter>task\Weapons\Gun\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\Metadata\ScriptedGunTaskInfoMetadataMgr.h">
+      <Filter>task\Weapons\Gun\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\TaskBomb.h">
+      <Filter>task\Weapons\Bomb</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\TaskDetonator.h">
+      <Filter>task\Weapons\Bomb</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="_Unity\_unity_game3_lib_scene.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_winrt_files.winrt.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_script_commands_a_g.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_script_commands_h_m.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_script_commands_n_r.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_script_commands_s_z.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_script_other.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_security.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_shaders.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_streaming_system.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_task_a_c.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_task_d_h.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_task_m.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_task_p_r.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_task_s.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_task_s_v.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game3_lib_task_w.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <SingleClCompile Include="..\scene\2dEffect.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\AnimatedBuilding.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\Building.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\ContinuityMgr.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\DataFileMgr.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\DownloadableTextureManager.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\DynamicEntity.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\Entity.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\EntityBatch.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\EntityId.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\EntityIterator.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\EntityExt_AltGfx.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\ExtraContent.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\ExtraContent_durango.winrt.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\MountableContent.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\ExtraMetadataMgr.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\ExtraMetadataDefs.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\FileLoader.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\FocusEntity.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\InstancePriority.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\LoadScene.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\MapChange.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\Physical.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\scene.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\SurrogateCloudFileProvider.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\texLod.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\WarpManager.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\worldpoints.cpp">
+      <Filter>scene</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\debug\EntityReport.cpp">
+      <Filter>scene\debug</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\debug\MapOptimizeHelper.cpp">
+      <Filter>scene\debug</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\debug\ObjExporter.cpp">
+      <Filter>scene\debug</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\debug\PostScanDebug.cpp">
+      <Filter>scene\debug</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\debug\SceneCostTracker.cpp">
+      <Filter>scene\debug</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\debug\SceneIsolator.cpp">
+      <Filter>scene\debug</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\debug\SceneStreamerDebug.cpp">
+      <Filter>scene\debug</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\decorator\decoratorInterface.cpp">
+      <Filter>scene\decorator</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\entities\compEntity.cpp">
+      <Filter>scene\entities</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\lod\LodDebug.cpp">
+      <Filter>scene\lod</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\lod\LodMgr.cpp">
+      <Filter>scene\lod</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\lod\LodDrawable.cpp">
+      <Filter>scene\lod</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\lod\LodScale.cpp">
+      <Filter>scene\lod</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\lod\AttributeDebug.cpp">
+      <Filter>scene\lod</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\ManagedImapGroup.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\MapData.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\MapData_Extensions.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\MapData_Entities.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\MapData_Buildings.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\MapData_Composite.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\MapData_Interiors.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\MapData_Misc.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\MapFileMgr.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\MapTypes.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\Map_TxdParents.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\loader\PackFileMetaData.cpp">
+      <Filter>scene\loader</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\playerswitch\PlayerSwitchDebug.cpp">
+      <Filter>scene\playerswitch</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\playerswitch\PlayerSwitchEstablishingShotMetadata.cpp">
+      <Filter>scene\playerswitch</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\playerswitch\PlayerSwitchInterface.cpp">
+      <Filter>scene\playerswitch</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\playerswitch\PlayerSwitchMgrBase.cpp">
+      <Filter>scene\playerswitch</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\playerswitch\PlayerSwitchMgrLong.cpp">
+      <Filter>scene\playerswitch</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\playerswitch\PlayerSwitchMgrShort.cpp">
+      <Filter>scene\playerswitch</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\playerswitch\PlayerSwitchEstablishingShot.cpp">
+      <Filter>scene\playerswitch</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\FrustumDebug.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\InteriorInst.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\InteriorProxy.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\InteriorGroupManager.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\LayoutManager.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\LayoutManagerParser.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\Portal.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\PortalInst.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\PortalTracker.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\portals\portalDebugHelper.cpp">
+      <Filter>scene\portals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\ipl\IplCullBox.cpp">
+      <Filter>scene\ipl</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\ipl\IplCullBoxEditor.cpp">
+      <Filter>scene\ipl</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\streamer\SceneLoader.cpp">
+      <Filter>scene\streamer</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\streamer\SceneStreamer.cpp">
+      <Filter>scene\streamer</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\streamer\SceneStreamerBase.cpp">
+      <Filter>scene\streamer</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\streamer\SceneStreamerList.cpp">
+      <Filter>scene\streamer</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\streamer\SceneStreamerMgr.cpp">
+      <Filter>scene\streamer</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\streamer\SceneScoring.cpp">
+      <Filter>scene\streamer</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\streamer\sortbucketsspu.cpp">
+      <Filter>scene\streamer</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\streamer\StreamVolume.cpp">
+      <Filter>scene\streamer</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\Volume.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\VolumeManager.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\VolumePrimitiveBase.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\VolumeBox.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\VolumeCylinder.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\VolumeSphere.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\VolumeEllipse.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\VolumeAggregate.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\VolumeEditor.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\volume\VolumeTool.cpp">
+      <Filter>scene\volume</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\world\GameScan.cpp">
+      <Filter>scene\world</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\world\GameWorld.cpp">
+      <Filter>scene\world</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\world\GameWorldHeightMap.cpp">
+      <Filter>scene\world</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\world\GameWorldWaterHeight.cpp">
+      <Filter>scene\world</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\scene\world\WorldDebugHelper.cpp">
+      <Filter>scene\world</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_apps.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_audio.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_brains.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_camera.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_clock.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_cutscene.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_datafile.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_debug.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_decorator.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_extrametadata.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_entity.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_event.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_fire.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_gamestream.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_gang.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_graphics.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_hud.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_interiors.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_inventory.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_itemsets.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_landingpage.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_law.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_lobby.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_localization.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_misc.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_money.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_netshopping.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_network.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_object.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_pad.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_path.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_ped.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_physics.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_player.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_recording.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_replay.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_savemigration.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_security.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_script.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_shapetest.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_socialclub.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_stats.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_streaming.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_task.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_vehicle.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_volume.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_water.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_waypoint.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_weapon.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_xml.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_zone.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_ny.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\commands_dlc.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\gta_thread.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script_ai_blips.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script_areas.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script_brains.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script_cars_and_peds.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script_debug.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script_hud.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script_itemsets.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\ScriptMetadata.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\ScriptMetadataManager.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script_shapetests.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\script_text_construction.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\ScriptTaskTypes.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\streamedscripts.cpp">
+      <Filter>script</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\handlers\GameScriptEntity.cpp">
+      <Filter>script\handlers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\handlers\GameScriptHandler.cpp">
+      <Filter>script\handlers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\handlers\GameScriptHandlerNetwork.cpp">
+      <Filter>script\handlers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\handlers\GameScriptIds.cpp">
+      <Filter>script\handlers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\handlers\GameScriptMgr.cpp">
+      <Filter>script\handlers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\script\handlers\GameScriptResources.cpp">
+      <Filter>script\handlers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\ragesecgameinterface.cpp">
+      <Filter>security</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\apicheckplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\cedetectionplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\clockguard.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\debuggercheckplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\dllnamecheckplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\ecplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\linkdatareporterplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\networkmonitorplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\playernamemonitorplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\revolvingcheckerplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\rtmaplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\scripthook.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\scriptvariableverifyplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\tunablesverifier.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\vehdebuggerplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\security\plugins\videomodificationplugin.cpp">
+      <Filter>security\plugins</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomDrawableShaderVar.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectAnimUV.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectBase.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectCable.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectGrass.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectInterior.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectMirror.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectPed.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectProp.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectTint.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectTree.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectVehicle.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\CustomShaderEffectWeapon.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\ShaderEdit.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\ShaderHairSort.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\shaders\ShaderLib.cpp">
+      <Filter>shaders</Filter>
+    </SingleClCompile>
+    <ClCompile Include="..\Stats\StatsMgr.cpp">
+      <Filter>Stats</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Stats\StatsDataMgr.cpp">
+      <Filter>Stats</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Stats\StatsTypes.cpp">
+      <Filter>Stats</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Stats\StatsInterface.cpp">
+      <Filter>Stats</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Stats\StatsUtils.cpp">
+      <Filter>Stats</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Stats\StatsSavesMgr.cpp">
+      <Filter>Stats</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Stats\MoneyInterface.cpp">
+      <Filter>Stats</Filter>
+    </ClCompile>
+    <SingleClCompile Include="..\streaming\boxstreamer.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\islandhopper.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\populationstreaming.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\PrioritizedClipSetStreamer.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\ResourceVisualizer.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\ScriptPreload.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\SituationalClipSetStreamer.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\streaming.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\streamingcleanup.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\streamingdebug.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\streamingdebuggraph.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\streamingdebuggraphextensions.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\streamingrequestlist.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\streamingrequestlisteditor.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\streamingrequestlist_rec_dbg.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\zonedassetmanager.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\streaming\zonedassets.cpp">
+      <Filter>streaming</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\AutoGPUCapture.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\BacktraceDumpUpload.winrt.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\companion.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\companion_blips.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\companion_durango.winrt.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\companion_orbis.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\companion_routes.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\companion_http.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\companion_x64.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\control.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\ControlMgr.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\control_mapping.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\device_xcontent.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\EndUserBenchmark.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\EntitlementManager.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\FileMgr.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\gcmPerfmon.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\InfoState.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\keyboard.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\memorycheck.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\pad.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\PadGestures.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\SettingsDefaults.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\SettingsManager.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\SteamVerification.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\StreamingInstall.winrt.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\system.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\SystemInfo.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\TamperActions.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\TaskScheduler.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\telemetry.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\TouchPadGestures.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\system\XMemWrapper.cpp">
+      <Filter>system</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Animation\AnimTaskFlags.cpp">
+      <Filter>task\Animation</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Animation\TaskAnims.cpp">
+      <Filter>task\Animation</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Animation\TaskCutScene.cpp">
+      <Filter>task\Animation</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Animation\TaskMoveScripted.cpp">
+      <Filter>task\Animation</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Animation\TaskReachArm.cpp">
+      <Filter>task\Animation</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Animation\TaskScriptedAnimation.cpp">
+      <Filter>task\Animation</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\CombatDirector.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\CombatManager.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\CombatMeleeDebug.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\CombatOrders.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\CombatSituation.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TacticalAnalysis.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskAnimatedHitByExplosion.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskCombat.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskCombatMelee.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskCombatMounted.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskDamageDeath.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskInvestigate.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskNewCombat.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskReact.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskSearch.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskSharkAttack.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskThreatResponse.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskToHurtTransit.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\TaskWrithe.cpp">
+      <Filter>task\Combat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Cover\cover.cpp">
+      <Filter>task\Combat\Cover</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Cover\coverfilter.cpp">
+      <Filter>task\Combat\Cover</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Cover\coversupport.cpp">
+      <Filter>task\Combat\Cover</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Cover\TaskCover.cpp">
+      <Filter>task\Combat\Cover</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Cover\TaskSeekCover.cpp">
+      <Filter>task\Combat\Cover</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Cover\TaskStayInCover.cpp">
+      <Filter>task\Combat\Cover</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\BoatChaseDirector.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskAdvance.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskAimFromGround.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskBoatChase.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskBoatCombat.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskBoatStrafe.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskCharge.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskCombatAdvance.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskCombatSubtask.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskDraggedToSafety.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskDraggingToSafety.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskHeliChase.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskHeliCombat.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskPlaneChase.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskReactToBuddyShot.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskVariedAimPose.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskVehicleChase.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskVehicleCombat.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskSearchBase.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskSearchInAutomobile.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskSearchInBoat.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskSearchInHeli.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskSearchOnFoot.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskShellShocked.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskShootAtTarget.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskShootOutTire.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskStealth.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskSubmarineChase.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskSubmarineCombat.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\TaskTargetUnreachable.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Combat\Subtasks\VehicleChaseDirector.cpp">
+      <Filter>task\Combat\Subtasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Crimes\RandomEventManager.cpp">
+      <Filter>task\Crimes</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Crimes\TaskPursueCriminal.cpp">
+      <Filter>task\Crimes</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Crimes\TaskReactToPursuit.cpp">
+      <Filter>task\Crimes</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Crimes\TaskStealVehicle.cpp">
+      <Filter>task\Crimes</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Debug\TaskDebug.cpp">
+      <Filter>task\Debug</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\AmbientAnimationManager.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\AmbientAudio.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\ArrestHelpers.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskAmbient.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskArrest.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskChat.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskCuffed.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskFlyingWander.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskIncapacitated.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskPlayer.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskRoam.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskSwimmingWander.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskUnalerted.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskWander.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\TaskSlopeScramble.cpp">
+      <Filter>task\Default</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\Patrol\PatrolRoutes.cpp">
+      <Filter>task\Default\Patrol</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Default\Patrol\TaskPatrol.cpp">
+      <Filter>task\Default\Patrol</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\General\TaskBasic.cpp">
+      <Filter>task\General</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\General\TaskSecondary.cpp">
+      <Filter>task\General</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\General\TaskGeneralSweep.cpp">
+      <Filter>task\General</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\General\TaskVehicleSecondary.cpp">
+      <Filter>task\General</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\General\Phone\TaskCallPolice.cpp">
+      <Filter>task\General\Phone</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\General\Phone\TaskMobilePhone.cpp">
+      <Filter>task\General\Phone</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Helpers\PropManagementHelper.cpp">
+      <Filter>task\Helpers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Helpers\TaskConversationHelper.cpp">
+      <Filter>task\Helpers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Helpers\PavementFloodFillHelper.cpp">
+      <Filter>task\Helpers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\TaskMotionBase.cpp">
+      <Filter>task\Motion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskBirdLocomotion.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskCombatRoll.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskInWater.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskLocomotion.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskFishLocomotion.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskFlightlessBirdLocomotion.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskHorseLocomotion.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskHumanLocomotion.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskMotionAnimal.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskMotionPed.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskMotionAiming.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskMotionAimingTransition.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskMotionJetpack.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskMotionParachuting.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskMotionStrafing.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskMotionTennis.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskMotionDrunk.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskQuadLocomotion.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Locomotion\TaskRepositionMove.cpp">
+      <Filter>task\Motion\Locomotion</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Vehicle\TaskMotionInTurret.cpp">
+      <Filter>task\Motion\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Motion\Vehicle\TaskMotionInTurretMoveNetworkMetadata.cpp">
+      <Filter>task\Motion\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\JetpackObject.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskAnimatedFallback.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskCollisionResponse.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskCrawl.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskFall.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskFlyToPoint.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskFollowWaypointRecording.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskIdle.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskGenericMoveToPoint.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskGetUp.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskGoTo.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskGoToPoint.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskGoToPointAvoidance.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskGoToPointAiming.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskMoveFollowEntityOffset.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskMoveFollowLeader.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskMoveToTacticalPoint.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskMoveWander.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskMoveWithinAttackWindow.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskMoveWithinDefensiveArea.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskNavBase.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskNavMesh.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskParachute.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskJetpack.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskParachuteObject.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskSeekEntity.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskSlideToCoord.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\TaskTakeOffPedVariation.cpp">
+      <Filter>task\Movement</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\ClimbDebug.cpp">
+      <Filter>task\Movement\Climbing</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\ClimbDetector.cpp">
+      <Filter>task\Movement\Climbing</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\ClimbHandHold.cpp">
+      <Filter>task\Movement\Climbing</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\DropDownDetector.cpp">
+      <Filter>task\Movement\Climbing</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\TaskDropDown.cpp">
+      <Filter>task\Movement\Climbing</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\TaskLadderClimb.cpp">
+      <Filter>task\Movement\Climbing</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\TaskGoToAndClimbLadder.cpp">
+      <Filter>task\Movement\Climbing</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\TaskRappel.cpp">
+      <Filter>task\Movement\Climbing</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\TaskVault.cpp">
+      <Filter>task\Movement\Climbing</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\Ladders\LadderMetadata.cpp">
+      <Filter>task\Movement\Climbing\Ladders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Climbing\Ladders\LadderMetadataManager.cpp">
+      <Filter>task\Movement\Climbing\Ladders</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Jumping\TaskFallGetUp.cpp">
+      <Filter>task\Movement\Jumping</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Jumping\TaskInAir.cpp">
+      <Filter>task\Movement\Jumping</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Jumping\TaskJump.cpp">
+      <Filter>task\Movement\Jumping</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Movement\Jumping\GapHelper.cpp">
+      <Filter>task\Movement\Jumping</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\AnimPoseHelper.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\BlendFromNmData.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\GrabHelper.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\NmDebug.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\NmDefines.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\NmTaskMessageDefines.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskAnimatedAttach.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskBlendFromNM.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNM.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMBalance.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMBindPose.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMBrace.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMBuoyancy.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMDangle.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMDraggingToSafety.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMDrunk.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMElectrocute.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMExplosion.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMFallDown.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMFlinch.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMHighFall.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMInjuredOnGround.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMJumpRollFromRoadVehicle.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMOnFire.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMPose.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMPrototype.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMRelax.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMRiverRapids.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMRollUpAndRelax.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMScriptControl.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMShot.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMSimple.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMSit.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMSlungOverShoulder.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMStumble.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskNMThroughWindscreen.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\TaskRageRagdoll.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\ThreatenedHelper.cpp">
+      <Filter>task\Physics</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Physics\AttachTasks\TaskNMGenericAttach.cpp">
+      <Filter>task\Physics\AttachTasks</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskAgitated.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskConfront.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskFlee.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskGangs.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskGrowlAndFlee.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskIntimidate.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskReactAndFlee.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskReactInDirection.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskReactToExplosion.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskReactToImminentExplosion.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskReactToDeadPed.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskShockingEvents.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskShove.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskShoved.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskSidestep.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskDuckAndCover.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\TaskDiveToGround.cpp">
+      <Filter>task\Response</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedActions.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedConditions.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedContext.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedManager.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedPersonality.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedReaction.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedResponse.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedSay.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedSituation.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedState.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Response\Info\AgitatedTrigger.cpp">
+      <Filter>task\Response\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioAnimDebugHelper.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioChaining.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioChainingTests.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioClustering.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioDebug.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioEditor.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioEntityOverride.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioFinder.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioManager.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioPoint.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioPointContainer.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioPointFlags.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioPointGroup.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioPointManager.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioPointRegion.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioSpawnHistory.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\ScenarioVehicleManager.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\TaskScenario.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\TaskScenarioAnimDebug.cpp">
+      <Filter>task\Scenario</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Info\ScenarioAction.cpp">
+      <Filter>task\Scenario\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Info\ScenarioActionCondition.cpp">
+      <Filter>task\Scenario\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Info\ScenarioActionManager.cpp">
+      <Filter>task\Scenario\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Info\ScenarioInfo.cpp">
+      <Filter>task\Scenario\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Info\ScenarioInfoConditions.cpp">
+      <Filter>task\Scenario\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Info\ScenarioInfoFlags.cpp">
+      <Filter>task\Scenario\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Info\ScenarioInfoManager.cpp">
+      <Filter>task\Scenario\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Info\ScenarioTypes.cpp">
+      <Filter>task\Scenario\Info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskChatScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskCoupleScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskCowerScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskDeadBodyScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskMoveBetweenPointsScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskParkedVehicleScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskUseScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskVehicleScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskWanderingScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Scenario\Types\TaskWanderingInRadiusScenario.cpp">
+      <Filter>task\Scenario\Types</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Service\Army\TaskArmy.cpp">
+      <Filter>task\Service\Army</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Service\Fire\TaskFirePatrol.cpp">
+      <Filter>task\Service\Fire</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Service\Police\TaskPolicePatrol.cpp">
+      <Filter>task\Service\Police</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Service\Swat\TaskSwat.cpp">
+      <Filter>task\Service\Swat</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Service\Medic\TaskAmbulancePatrol.cpp">
+      <Filter>task\Service\Medic</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Service\Witness\TaskWitness.cpp">
+      <Filter>task\Service\Witness</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\Task.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskClassInfo.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskComplex.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskFSMClone.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskHelperFSM.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskHelpers.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskManager.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskMove.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskTree.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskTreeClone.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskTreeMotion.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskTreeMovement.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskTreePed.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\TaskTypes.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\Tuning.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\DefaultTaskData.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\System\MotionTaskData.cpp">
+      <Filter>task\System</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\FollowNearestPathHelper.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\HelperFunctions.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\PlayerHorseFollowTargets.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\PlayerHorseSpeedMatch.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskCar.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskCarAccessories.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskCarCollisionResponse.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskCarUtils.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskEnterVehicle.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskExitVehicle.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskGoToVehicleDoor.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskMountAnimal.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskMountAnimalWeapon.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskMountFollowNearestRoad.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskPlayerHorseFollow.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskPlayerOnHorse.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskRideHorse.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskDraftHorse.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskRideTrain.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskTryToGrabVehicleDoor.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskVehicleBase.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskVehicleWeapon.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\TaskInVehicle.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Vehicle\VehicleHullAI.cpp">
+      <Filter>task\Vehicle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\TaskPlayerWeapon.cpp">
+      <Filter>task\Weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\TaskProjectile.cpp">
+      <Filter>task\Weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\TaskSwapWeapon.cpp">
+      <Filter>task\Weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\TaskWeapon.cpp">
+      <Filter>task\Weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\TaskWeaponBlocked.cpp">
+      <Filter>task\Weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\WeaponController.cpp">
+      <Filter>task\Weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\WeaponTarget.cpp">
+      <Filter>task\Weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\GunIkInfo.cpp">
+      <Filter>task\Weapons\Gun</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\TaskAimGun.cpp">
+      <Filter>task\Weapons\Gun</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\TaskAimGunFactory.cpp">
+      <Filter>task\Weapons\Gun</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\TaskAimGunOnFoot.cpp">
+      <Filter>task\Weapons\Gun</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\TaskAimGunScripted.cpp">
+      <Filter>task\Weapons\Gun</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\TaskGun.cpp">
+      <Filter>task\Weapons\Gun</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\TaskReloadGun.cpp">
+      <Filter>task\Weapons\Gun</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\TaskVehicleDriveBy.cpp">
+      <Filter>task\Weapons\Gun</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\Metadata\ScriptedGunTaskInfo.cpp">
+      <Filter>task\Weapons\Gun\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\Gun\Metadata\ScriptedGunTaskInfoMetadataMgr.cpp">
+      <Filter>task\Weapons\Gun\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\TaskBomb.cpp">
+      <Filter>task\Weapons\Bomb</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\task\Weapons\TaskDetonator.cpp">
+      <Filter>task\Weapons\Bomb</Filter>
+    </SingleClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjGenCompile Include="game3_lib.txt">
+      <Filter>_projgen</Filter>
+    </ProjGenCompile>
+    <None Include="..\scene\makefile.txt">
+      <Filter>scene</Filter>
+    </None>
+    <None Include="..\script\makefile.txt">
+      <Filter>script</Filter>
+    </None>
+    <None Include="..\script_headers\makefile.txt">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\security\makefile.txt">
+      <Filter>security</Filter>
+    </None>
+    <None Include="..\shaders\makefile.txt">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\Stats\makefile.txt">
+      <Filter>Stats</Filter>
+    </None>
+    <None Include="..\streaming\makefile.txt">
+      <Filter>streaming</Filter>
+    </None>
+    <None Include="..\system\makefile.txt">
+      <Filter>system</Filter>
+    </None>
+    <None Include="..\task\makefile.txt">
+      <Filter>task</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\..\..\tools_ng\etc\projgen\game.build">
+      <Filter>_projgen</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\script_headers\brains.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_apps.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_audio.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_brains.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_camera.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_clock.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_cutscene.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_datafile.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_debug.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_decorator.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_extrametadata.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_entity.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_event.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_fire.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_gang.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_graphics.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_hud.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_interiors.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_inventory.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_itemsets.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_landingpage.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_law.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_lobby.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_localization.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_misc.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_money.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_netshopping.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_dlc.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_network.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_object.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_pad.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_path.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_ped.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_physics.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_player.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_recording.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_replay.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_savemigration.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_script.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_shapetest.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_socialclub.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_stats.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_streaming.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_task.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_vehicle.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_volume.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_water.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_weapon.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_xml.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\commands_zone.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\eulers.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\event_enums.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\generic.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\hud_colours.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\material_enums.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\nm_strings.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\ped_bonetags.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\pickup_enums.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\rage_builtins.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\script_hud_enums.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\stack_sizes.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\types.sch">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\script_headers\weapon_enums.sch">
+      <Filter>script_headers</Filter>
+    </None>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,25 @@
+
+#ifndef __UNITYBUILD
+# define __UNITYBUILD
+#endif //
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/CombatBehaviour.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/CombatData.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/CriminalCareer/CriminalCareerCatalog.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/CriminalCareer/CriminalCareerDefs.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/CriminalCareer/CriminalCareerService.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/CriminalCareer/CriminalCareerShoppingCart.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/CriminalCareer/CriminalCareerShoppingCartValidator.cpp"
+#include "forceinclude/_unity_epilogue.h"

@@ -1,0 +1,37 @@
+set TESTERS=game
+set FILES=..\core\main.cpp
+set XBOX_TITLE_ID=54540840
+set XBOX_SPA_PATH=..\..\..\..\xlast\Fuzzy.spa
+set FORCE_INCLUDE=;basetypes.h;game_config.h
+set OUTPUT_NAME_PATTERN=$(RS_BUILDBRANCH)/game_PLATFORM_CONFIG.EXT
+
+rem ===========================================================================
+rem Rage libraries
+rem ===========================================================================
+set LIBS_AUDIO=%RAGE_DIR%/base/src/vcproj/RageAudio/RageAudio.vcproj
+set LIBS_CORE=%RAGE_DIR%/base/src/vcproj/RageCore/RageCore.vcproj stlport
+set LIBS_CREATURE=%RAGE_DIR%/base/src/vcproj/RageCreature/RageCreature.vcproj 
+set LIBS_CREATURE=%LIBS_CREATURE% %RAGE_DIR%/suite/src/vcproj/RageSuiteCreature/RageSuiteCreature.vcproj 
+set LIBS_GFX=%RAGE_DIR%/base/src/vcproj/RageGraphics/RageGraphics.vcproj 
+set LIBS_NETWORK=%RAGE_DIR%/base/src/vcproj/RageNet/RageNet.vcproj 
+set LIBS_NM=%RAGE_DIR%/naturalmotion/vcproj/NaturalMotion/NaturalMotion.vcproj
+set LIBS_PHYSICS=%RAGE_DIR%/base/src/vcproj/RagePhysics/RagePhysics.vcproj
+set LIBS_SCRIPTING=%RAGE_DIR%/script/src/vcproj/RageScript/RageScript.vcproj
+set LIBS_FRAMEWORK=%RAGE_DIR%/framework/src/vcproj/RageFramework/RageFramework.vcproj
+set LIBS_SCALEFORM=%RAGE_DIR%/scaleform/src/vcproj/ScaleformGfx/ScaleformGfx.vcproj
+set LIBS_MISC=..\VS_Project\RageMisc\RageMisc.vcproj
+set LIBS_RAGE=%LIBS_AUDIO% %LIBS_CORE% %LIBS_CREATURE% %LIBS_GFX% %LIBS_NETWORK% %LIBS_NM% %LIBS_PHYSICS% %LIBS_SCRIPTING% %LIBS_FRAMEWORK% %LIBS_SCALEFORM% %LIBS_MISC%
+
+rem ===========================================================================
+rem Game libraries
+rem ===========================================================================
+rem ===========================================================================
+
+set LIBS=%LIBS_RAGE%
+
+set XPROJ_IS_EXTERNAL=true
+
+set IGNORE_GUIDS=757D18DA-B1EA-414D-A19D-BC584734BB48
+
+set XPROJ=%RAGE_DIR%\base\src %RAGE_DIR%\suite\src %RAGE_DIR%\script\src %RAGE_DIR%\framework\src
+set XPROJ=%XPROJ% %RAGE_DIR%\stlport\STLport-5.0RC5\src

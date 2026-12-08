@@ -1,0 +1,18 @@
+-level "nm_test"
+-rag
+//-usepackfiles
+-nocars
+-nopeds
+-noaudio
+-askbeforerestart
+-noautoload 
+-disablecacheloader
+-scaleform
+-nosignincheck
+-nopopups
+-rootdir=x:/gta5/build/dev/
+-rline_tty=display
+-net_tty=display
+-metrics_tty=error
+//-nmfolder=x:/gta5/build/dev/naturalmotion/
+

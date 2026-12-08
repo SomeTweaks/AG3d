@@ -1,0 +1,61 @@
+#
+# Solution Definition for the game
+#
+Solution game {
+	
+	Include %RS_TOOLSROOT%/etc/projgen/gameNM.slntargets
+	Include %RS_TOOLSROOT%/etc/projgen/game.slnrules
+	
+	Projects {
+		
+		#
+		# Id	Unsuffixed Path
+		#
+		
+		game 	game { 
+
+			Dependencies { 
+	
+				#
+				# Id			Unsuffixed Path (not required if project declared elsewhere)				
+				#
+				
+				game1_lib 		..\VS_Project1_lib\game1_lib
+				game2_lib 		..\VS_Project2_lib\game2_lib
+				game3_lib 		..\VS_Project3_lib\game3_lib
+				game4_lib 		..\VS_Project4_lib\game4_lib
+				network 		..\VS_Project_network\network					
+				RageMisc 		..\VS_Project\RageMisc\RageMisc
+
+				# Note these projects contain (VS2010_SLN_UNITY) - this indicates they should be added only to unity projects.
+				PS3_BinkSPU(VS2010_SLN_UNITY)	..\VS_Project_bink_spu\VS_Project_BinkSPU		
+				PS3_Frags(VS2010_SLN_UNITY)	..\VS_Project_frags\VS_Project_frags			
+				PS3_Game_Jobs(VS2010_SLN_UNITY)	..\VS_Project_game_jobs\VS_Project_game_jobs		
+				PS3_Jobs(VS2010_SLN_UNITY)	..\VS_Project_jobs\VS_Project_jobs			
+				PS3_Tasks(VS2010_SLN_UNITY)	..\VS_Project_tasks\VS_Project_tasks			
+
+				# only available in 2010 flavours
+				shaders_dependency(VS2010_SLN.*) ..\shader_source\VS_Project\shaders_dependency
+
+				RageAudio		..\..\rage\base\src\vcproj\RageAudio\RageAudio
+				RageCore		..\..\rage\base\src\vcproj\RageCore\RageCore
+				stlport			..\..\rage\stlport\STLport-5.0RC5\src\stlport
+				RageCreature		..\..\rage\base\src\vcproj\RageCreature\RageCreature
+				RageSuiteCreature	..\..\rage\suite\src\vcproj\RageSuiteCreature\RageSuiteCreature
+				RageGraphics 		..\..\rage\base\src\vcproj\RageGraphics\RageGraphics
+				RageNet 		..\..\rage\base\src\vcproj\RageNet\RageNet
+				NaturalMotion		..\..\rage\naturalmotion\vcproj\NaturalMotion\NaturalMotion
+				RagePhysics		..\..\rage\base\src\vcproj\RagePhysics\RagePhysics
+				RageScript		..\..\rage\script\src\vcproj\RageScript\RageScript
+				RageFramework		..\..\rage\framework\src\vcproj\RageFramework\RageFramework
+				ScaleformGfx		..\..\rage\scaleform\src\vcproj\ScaleformGfx\ScaleformGfx
+			}					
+		}
+		
+		# only available in 2010 flavours
+		shaders_rc(VS2010_SLN.*) ..\shader_source\VS_Project\shaders_rc
+		
+		# VS2012 needs some love too.
+		shaders(VS2012_SLN.*) ..\shader_source\VS_Project\shaders	
+	}
+}

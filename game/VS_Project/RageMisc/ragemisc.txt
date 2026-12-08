@@ -1,0 +1,49 @@
+Project RageMisc
+
+RootDirectory ..\..\..\
+
+ParserIgnore
+
+IncludePath $(RAGE_DIR)\suite\src
+
+IncludePath $(RAGE_DIR)\base\src
+
+IncludePath $(RAGE_DIR)\suite\src\avchat\speex\include
+IncludePath $(RAGE_DIR)\suite\src\avchat\speex\libspeex
+IncludePath $(RAGE_DIR)\suite\src\avchat\speex\win32
+
+IncludePath $(RAGE_DIR)\script\src
+IncludePath $(RAGE_DIR)\3rdParty
+
+Define HAVE_CONFIG_H=__XENON
+Define OVERRIDE_SPEEX_ERROR=1
+Define OVERRIDE_SPEEX_WARNING=1
+Define OVERRIDE_SPEEX_WARNING_INT=1
+
+Directory {
+	..\..\..\rage\base\src\scaleform
+	..\..\..\rage\base\src\squish
+	..\..\..\rage\base\src\stb
+	..\..\..\rage\script\src\scr_scaleform
+    ..\..\..\rage\suite\src\bink
+	..\..\..\rage\suite\src\cutfile
+	..\..\..\rage\suite\src\cutscene
+	..\..\..\rage\suite\src\fragment
+	..\..\..\rage\suite\src\event
+	..\..\..\rage\suite\src\gpuptfx
+	..\..\..\rage\suite\src\rmptfx
+	..\..\..\rage\suite\src\snet
+	..\..\..\rage\suite\src\avchat
+	..\..\..\rage\suite\src\cloth
+	..\..\..\rage\suite\src\grrope
+	..\..\..\rage\suite\src\pedsafezone
+	..\..\..\rage\suite\src\phglass
+	..\..\..\rage\suite\src\breakableglass
+	..\..\..\rage\suite\src\softrasterizer
+	..\..\..\rage\suite\src\telemetry
+}
+
+Libraries {
+	%RAGE_DIR%\base\src\rage_lib_psc\rage_lib_psc
+	%RAGE_DIR%\suite\src\suite_lib_psc\suite_lib_psc
+}

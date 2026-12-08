@@ -1,0 +1,1032 @@
+<?xml version="1.0" encoding="Windows-1252"?>
+<VisualStudioProject
+	ProjectType="Visual C++"
+	Version="9.00"
+	Name="PS3_Jobs"
+	ProjectGUID="{75CF9060-5034-46CC-AB69-46098A86DBA1}"
+	RootNamespace="PS3_Jobs"
+	TargetFrameworkVersion="196613"
+	>
+	<Platforms>
+		<Platform
+			Name="Win32"
+		/>
+	</Platforms>
+	<ToolFiles>
+	</ToolFiles>
+	<Configurations>
+		<Configuration
+			Name="SN PS3 SNC BankRelease|Win32"
+			OutputDirectory="psn_bankrelease"
+			IntermediateDirectory="psn_bankrelease"
+			ConfigurationType="1"
+			DeleteExtensionsOnClean="*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)/$(TargetName).ppu.obj"
+			>
+			<Tool
+				Name="VCPreBuildEventTool"
+			/>
+			<Tool
+				Name="VCCustomBuildTool"
+			/>
+			<Tool
+				Name="VCXMLDataGeneratorTool"
+			/>
+			<Tool
+				Name="VCWebServiceProxyGeneratorTool"
+			/>
+			<Tool
+				Name="VCMIDLTool"
+			/>
+			<Tool
+				Name="VCCLCompilerTool"
+				AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -O2 -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				AdditionalIncludeDirectories="&quot;$(SN_PS3_PATH)\spu\include\sn&quot;;&quot;$(SCE_PS3_ROOT)\target\spu\include&quot;;&quot;$(SCE_PS3_ROOT)\target\common\include&quot;;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include"
+				PreprocessorDefinitions="SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__"
+				ProgramDataBaseFileName=""
+				CompileAs="0"
+				ForcedIncludeFiles="$(RAGE_DIR)/base/src/forceinclude/spu_psn_bankrelease.h"
+			/>
+			<Tool
+				Name="VCManagedResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCPreLinkEventTool"
+			/>
+			<Tool
+				Name="VCLinkerTool"
+				AdditionalOptions="-fpic -mspurs-job -Wl,-q -Wl,--gc-sections @$(InputName).rsp"
+				AdditionalDependencies="-lgcm_spu;-lsync2;-ldma;-latomic"
+				OutputFile="$(OutDir)/$(ProjectName).lib"
+				AdditionalLibraryDirectories="$(RAGE_DIR)\lib;$(RAGE_DIR)\lib"
+				MidlCommandFile=""
+				ProgramDatabaseFile=""
+				ImportLibrary="$(TargetPath)"
+			/>
+			<Tool
+				Name="VCALinkTool"
+			/>
+			<Tool
+				Name="VCManifestTool"
+			/>
+			<Tool
+				Name="VCXDCMakeTool"
+			/>
+			<Tool
+				Name="VCBscMakeTool"
+			/>
+			<Tool
+				Name="VCFxCopTool"
+			/>
+			<Tool
+				Name="VCAppVerifierTool"
+			/>
+			<Tool
+				Name="VCPostBuildEventTool"
+				CommandLine="$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)"
+			/>
+		</Configuration>
+		<Configuration
+			Name="SN PS3 SNC Beta|Win32"
+			OutputDirectory="psn_beta"
+			IntermediateDirectory="psn_beta"
+			ConfigurationType="1"
+			DeleteExtensionsOnClean="*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)/$(TargetName).ppu.obj"
+			>
+			<Tool
+				Name="VCPreBuildEventTool"
+			/>
+			<Tool
+				Name="VCCustomBuildTool"
+			/>
+			<Tool
+				Name="VCXMLDataGeneratorTool"
+			/>
+			<Tool
+				Name="VCWebServiceProxyGeneratorTool"
+			/>
+			<Tool
+				Name="VCMIDLTool"
+			/>
+			<Tool
+				Name="VCCLCompilerTool"
+				AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -O2 -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				AdditionalIncludeDirectories="&quot;$(SN_PS3_PATH)\spu\include\sn&quot;;&quot;$(SCE_PS3_ROOT)\target\spu\include&quot;;&quot;$(SCE_PS3_ROOT)\target\common\include&quot;;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include"
+				PreprocessorDefinitions="SN_TARGET_PS3_SPU;__GCC__;SPU;__MULTI_SPURS__"
+				ProgramDataBaseFileName=""
+				CompileAs="0"
+				ForcedIncludeFiles="$(RAGE_DIR)/base/src/forceinclude/spu_psn_beta.h"
+			/>
+			<Tool
+				Name="VCManagedResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCPreLinkEventTool"
+			/>
+			<Tool
+				Name="VCLinkerTool"
+				AdditionalOptions="-fpic -mspurs-job -Wl,-q -Wl,--gc-sections @$(InputName).rsp"
+				AdditionalDependencies="-lgcm_spu;-lsync2;-ldma;-latomic"
+				OutputFile="$(OutDir)/$(ProjectName).lib"
+				AdditionalLibraryDirectories="$(RAGE_DIR)\lib;$(RAGE_DIR)\lib"
+				MidlCommandFile=""
+				ProgramDatabaseFile=""
+				ImportLibrary="$(TargetPath)"
+			/>
+			<Tool
+				Name="VCALinkTool"
+			/>
+			<Tool
+				Name="VCManifestTool"
+			/>
+			<Tool
+				Name="VCXDCMakeTool"
+			/>
+			<Tool
+				Name="VCBscMakeTool"
+			/>
+			<Tool
+				Name="VCFxCopTool"
+			/>
+			<Tool
+				Name="VCAppVerifierTool"
+			/>
+			<Tool
+				Name="VCPostBuildEventTool"
+				CommandLine="$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)"
+			/>
+		</Configuration>
+		<Configuration
+			Name="SN PS3 SNC Debug|Win32"
+			OutputDirectory="psn_debug"
+			IntermediateDirectory="psn_debug"
+			ConfigurationType="1"
+			DeleteExtensionsOnClean="*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)/$(TargetName).ppu.obj"
+			>
+			<Tool
+				Name="VCPreBuildEventTool"
+			/>
+			<Tool
+				Name="VCCustomBuildTool"
+			/>
+			<Tool
+				Name="VCXMLDataGeneratorTool"
+			/>
+			<Tool
+				Name="VCWebServiceProxyGeneratorTool"
+			/>
+			<Tool
+				Name="VCMIDLTool"
+			/>
+			<Tool
+				Name="VCCLCompilerTool"
+				AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -O2 -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				AdditionalIncludeDirectories="&quot;$(SN_PS3_PATH)\spu\include\sn&quot;;&quot;$(SCE_PS3_ROOT)\target\spu\include&quot;;&quot;$(SCE_PS3_ROOT)\target\common\include&quot;;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include"
+				PreprocessorDefinitions="SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__"
+				ProgramDataBaseFileName=""
+				CompileAs="0"
+				ForcedIncludeFiles="$(RAGE_DIR)/base/src/forceinclude/spu_psn_debug.h"
+			/>
+			<Tool
+				Name="VCManagedResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCPreLinkEventTool"
+			/>
+			<Tool
+				Name="VCLinkerTool"
+				AdditionalOptions="-fpic -mspurs-job -Wl,-q -Wl,--gc-sections @$(InputName).rsp"
+				AdditionalDependencies="-lgcm_spu;-lsync2;-ldma;-latomic"
+				OutputFile="$(OutDir)/$(ProjectName).lib"
+				AdditionalLibraryDirectories="$(RAGE_DIR)\lib;$(RAGE_DIR)\lib"
+				MidlCommandFile=""
+				ProgramDatabaseFile=""
+				ImportLibrary="$(TargetPath)"
+			/>
+			<Tool
+				Name="VCALinkTool"
+			/>
+			<Tool
+				Name="VCManifestTool"
+			/>
+			<Tool
+				Name="VCXDCMakeTool"
+			/>
+			<Tool
+				Name="VCBscMakeTool"
+			/>
+			<Tool
+				Name="VCFxCopTool"
+			/>
+			<Tool
+				Name="VCAppVerifierTool"
+			/>
+			<Tool
+				Name="VCPostBuildEventTool"
+				CommandLine="$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)"
+			/>
+		</Configuration>
+		<Configuration
+			Name="SN PS3 SNC Final|Win32"
+			OutputDirectory="psn_final"
+			IntermediateDirectory="psn_final"
+			ConfigurationType="1"
+			DeleteExtensionsOnClean="*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)/$(TargetName).ppu.obj"
+			>
+			<Tool
+				Name="VCPreBuildEventTool"
+			/>
+			<Tool
+				Name="VCCustomBuildTool"
+			/>
+			<Tool
+				Name="VCXMLDataGeneratorTool"
+			/>
+			<Tool
+				Name="VCWebServiceProxyGeneratorTool"
+			/>
+			<Tool
+				Name="VCMIDLTool"
+			/>
+			<Tool
+				Name="VCCLCompilerTool"
+				AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -O2 -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				AdditionalIncludeDirectories="&quot;$(SN_PS3_PATH)\spu\include\sn&quot;;&quot;$(SCE_PS3_ROOT)\target\spu\include&quot;;&quot;$(SCE_PS3_ROOT)\target\common\include&quot;;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include"
+				PreprocessorDefinitions="SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__"
+				ProgramDataBaseFileName=""
+				CompileAs="0"
+				ForcedIncludeFiles="$(RAGE_DIR)/base/src/forceinclude/spu_psn_final.h"
+			/>
+			<Tool
+				Name="VCManagedResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCPreLinkEventTool"
+			/>
+			<Tool
+				Name="VCLinkerTool"
+				AdditionalOptions="-fpic -mspurs-job -Wl,-q -Wl,--gc-sections @$(InputName).rsp"
+				AdditionalDependencies="-lgcm_spu;-lsync2;-ldma;-latomic"
+				OutputFile="$(OutDir)/$(ProjectName).lib"
+				AdditionalLibraryDirectories="$(RAGE_DIR)\lib;$(RAGE_DIR)\lib"
+				MidlCommandFile=""
+				ProgramDatabaseFile=""
+				ImportLibrary="$(TargetPath)"
+			/>
+			<Tool
+				Name="VCALinkTool"
+			/>
+			<Tool
+				Name="VCManifestTool"
+			/>
+			<Tool
+				Name="VCXDCMakeTool"
+			/>
+			<Tool
+				Name="VCBscMakeTool"
+			/>
+			<Tool
+				Name="VCFxCopTool"
+			/>
+			<Tool
+				Name="VCAppVerifierTool"
+			/>
+			<Tool
+				Name="VCPostBuildEventTool"
+				CommandLine="$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)"
+			/>
+		</Configuration>
+		<Configuration
+			Name="SN PS3 SNC PreRelease|Win32"
+			OutputDirectory="psn_prerelease"
+			IntermediateDirectory="psn_prerelease"
+			ConfigurationType="1"
+			DeleteExtensionsOnClean="*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)/$(TargetName).ppu.obj"
+			>
+			<Tool
+				Name="VCPreBuildEventTool"
+			/>
+			<Tool
+				Name="VCCustomBuildTool"
+			/>
+			<Tool
+				Name="VCXMLDataGeneratorTool"
+			/>
+			<Tool
+				Name="VCWebServiceProxyGeneratorTool"
+			/>
+			<Tool
+				Name="VCMIDLTool"
+			/>
+			<Tool
+				Name="VCCLCompilerTool"
+				AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -O2 -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				AdditionalIncludeDirectories="&quot;$(SN_PS3_PATH)\spu\include\sn&quot;;&quot;$(SCE_PS3_ROOT)\target\spu\include&quot;;&quot;$(SCE_PS3_ROOT)\target\common\include&quot;;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include"
+				PreprocessorDefinitions="SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__"
+				ProgramDataBaseFileName=""
+				CompileAs="0"
+				ForcedIncludeFiles="$(RAGE_DIR)/base/src/forceinclude/spu_psn_prerelease.h"
+			/>
+			<Tool
+				Name="VCManagedResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCPreLinkEventTool"
+			/>
+			<Tool
+				Name="VCLinkerTool"
+				AdditionalOptions="-fpic -mspurs-job -Wl,-q -Wl,--gc-sections @$(InputName).rsp"
+				AdditionalDependencies="-lgcm_spu;-lsync2;-ldma;-latomic"
+				OutputFile="$(OutDir)/$(ProjectName).lib"
+				AdditionalLibraryDirectories="$(RAGE_DIR)\lib;$(RAGE_DIR)\lib"
+				MidlCommandFile=""
+				ProgramDatabaseFile=""
+				ImportLibrary="$(TargetPath)"
+			/>
+			<Tool
+				Name="VCALinkTool"
+			/>
+			<Tool
+				Name="VCManifestTool"
+			/>
+			<Tool
+				Name="VCXDCMakeTool"
+			/>
+			<Tool
+				Name="VCBscMakeTool"
+			/>
+			<Tool
+				Name="VCFxCopTool"
+			/>
+			<Tool
+				Name="VCAppVerifierTool"
+			/>
+			<Tool
+				Name="VCPostBuildEventTool"
+				CommandLine="$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)"
+			/>
+		</Configuration>
+		<Configuration
+			Name="SN PS3 SNC Profile|Win32"
+			OutputDirectory="psn_profile"
+			IntermediateDirectory="psn_profile"
+			ConfigurationType="1"
+			DeleteExtensionsOnClean="*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)/$(TargetName).ppu.obj"
+			>
+			<Tool
+				Name="VCPreBuildEventTool"
+			/>
+			<Tool
+				Name="VCCustomBuildTool"
+			/>
+			<Tool
+				Name="VCXMLDataGeneratorTool"
+			/>
+			<Tool
+				Name="VCWebServiceProxyGeneratorTool"
+			/>
+			<Tool
+				Name="VCMIDLTool"
+			/>
+			<Tool
+				Name="VCCLCompilerTool"
+				AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -O2 -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				AdditionalIncludeDirectories="&quot;$(SN_PS3_PATH)\spu\include\sn&quot;;&quot;$(SCE_PS3_ROOT)\target\spu\include&quot;;&quot;$(SCE_PS3_ROOT)\target\common\include&quot;;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include"
+				PreprocessorDefinitions="SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__"
+				ProgramDataBaseFileName=""
+				CompileAs="0"
+				ForcedIncludeFiles="$(RAGE_DIR)/base/src/forceinclude/spu_psn_profile.h"
+			/>
+			<Tool
+				Name="VCManagedResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCPreLinkEventTool"
+			/>
+			<Tool
+				Name="VCLinkerTool"
+				AdditionalOptions="-fpic -mspurs-job -Wl,-q -Wl,--gc-sections @$(InputName).rsp"
+				AdditionalDependencies="-lgcm_spu;-lsync2;-ldma;-latomic"
+				OutputFile="$(OutDir)/$(ProjectName).lib"
+				AdditionalLibraryDirectories="$(RAGE_DIR)\lib"
+				MidlCommandFile=""
+				ProgramDatabaseFile=""
+				ImportLibrary="$(TargetPath)"
+			/>
+			<Tool
+				Name="VCALinkTool"
+			/>
+			<Tool
+				Name="VCManifestTool"
+			/>
+			<Tool
+				Name="VCXDCMakeTool"
+			/>
+			<Tool
+				Name="VCBscMakeTool"
+			/>
+			<Tool
+				Name="VCFxCopTool"
+			/>
+			<Tool
+				Name="VCAppVerifierTool"
+			/>
+			<Tool
+				Name="VCPostBuildEventTool"
+				CommandLine="$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)"
+			/>
+		</Configuration>
+		<Configuration
+			Name="SN PS3 SNC Release|Win32"
+			OutputDirectory="psn_release"
+			IntermediateDirectory="psn_release"
+			ConfigurationType="1"
+			DeleteExtensionsOnClean="*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)/$(TargetName).ppu.obj"
+			>
+			<Tool
+				Name="VCPreBuildEventTool"
+			/>
+			<Tool
+				Name="VCCustomBuildTool"
+			/>
+			<Tool
+				Name="VCXMLDataGeneratorTool"
+			/>
+			<Tool
+				Name="VCWebServiceProxyGeneratorTool"
+			/>
+			<Tool
+				Name="VCMIDLTool"
+			/>
+			<Tool
+				Name="VCCLCompilerTool"
+				AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -O2 -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				AdditionalIncludeDirectories="&quot;$(SN_PS3_PATH)\spu\include\sn&quot;;&quot;$(SCE_PS3_ROOT)\target\spu\include&quot;;&quot;$(SCE_PS3_ROOT)\target\common\include&quot;;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include"
+				PreprocessorDefinitions="SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__"
+				ProgramDataBaseFileName=""
+				CompileAs="0"
+				ForcedIncludeFiles="$(RAGE_DIR)/base/src/forceinclude/spu_psn_release.h"
+			/>
+			<Tool
+				Name="VCManagedResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCResourceCompilerTool"
+			/>
+			<Tool
+				Name="VCPreLinkEventTool"
+			/>
+			<Tool
+				Name="VCLinkerTool"
+				AdditionalOptions="-fpic -mspurs-job -Wl,-q -Wl,--gc-sections @$(InputName).rsp"
+				AdditionalDependencies="-lgcm_spu;-lsync2;-ldma;-latomic"
+				OutputFile="$(OutDir)/$(ProjectName).lib"
+				AdditionalLibraryDirectories="$(RAGE_DIR)\lib"
+				MidlCommandFile=""
+				ProgramDatabaseFile=""
+				ImportLibrary="$(TargetPath)"
+			/>
+			<Tool
+				Name="VCALinkTool"
+			/>
+			<Tool
+				Name="VCManifestTool"
+			/>
+			<Tool
+				Name="VCXDCMakeTool"
+			/>
+			<Tool
+				Name="VCBscMakeTool"
+			/>
+			<Tool
+				Name="VCFxCopTool"
+			/>
+			<Tool
+				Name="VCAppVerifierTool"
+			/>
+			<Tool
+				Name="VCPostBuildEventTool"
+				CommandLine="$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)"
+			/>
+		</Configuration>
+	</Configurations>
+	<References>
+	</References>
+	<Files>
+		<File
+			RelativePath="..\..\rage\base\src\audioengine\AmbisonicOptimizerJob_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\softrasterizer\boxoccluder_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\softrasterizer\boxselector_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audioengine\CategoryControllerJob_job.cpp"
+			>
+			<FileConfiguration
+				Name="SN PS3 SNC BankRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Beta|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Debug|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Final|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC PreRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Profile|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Release|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audioengine\CategoryUpdateJob_job.cpp"
+			>
+			<FileConfiguration
+				Name="SN PS3 SNC BankRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Beta|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Debug|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Final|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC PreRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Profile|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Release|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+		</File>
+		<File
+			RelativePath="..\..\rage\framework\src\vfx\decal\decaldamage_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\rmcore\drawablespu_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\grcore\edgeExtractGeomSpu__job.cpp"
+			>
+			<FileConfiguration
+				Name="SN PS3 SNC BankRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Beta|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Debug|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Final|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC PreRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Profile|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Release|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\grcore\edgegeomspu_job.cpp"
+			>
+			<FileConfiguration
+				Name="SN PS3 SNC BankRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Beta|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Debug|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Final|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC PreRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Profile|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Release|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -fstack-check -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audioengine\environmentupdatejob_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\softrasterizer\generatewatertris_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\breakableglass\geometrybuilderspu_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audiohardware\grainplayerjob_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\grcore\instancerendererspu_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\softrasterizer\modelselector_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\naturalmotion\src\rockstar\NmRsCBU_DBMBalanceSolve_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\naturalmotion\src\rockstar\NmRsCBU_DBMFootPlacement_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\naturalmotion\src\rockstar\NmRsCBU_DBMPelvisControl_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\rmptfx\ptxSpuDrawSprite_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\rmptfx\ptxSpuDrawTrail_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\rmptfx\ptxspuupdate_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\framework\src\fwrenderer\renderListSortJob_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\softrasterizer\scan_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\physics\shapetestcapsulespu_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\physics\shapetestspherespu_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\physics\shapetestspu_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\physics\shapetestsweptspherespu_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\physics\shapetesttaperedsweptspherespu_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audioengine\SoundUpdateJob_job.cpp"
+			>
+			<FileConfiguration
+				Name="SN PS3 SNC BankRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Beta|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Debug|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Final|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC PreRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Profile|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Release|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\squish\squishspu_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\softrasterizer\stencilwriter_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\suite\src\softrasterizer\stencilcompareandgenerate_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audiohardware\SubmixJob_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audiosynth\synthcorejob_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\pheffects\UpdateCharacterCloth_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\pheffects\UpdateEnvironmentCloth_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\pheffects\UpdateEnvironmentRope_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audiohardware\VirtualisationJob_job.cpp"
+			>
+			<FileConfiguration
+				Name="SN PS3 SNC BankRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Beta|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Debug|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Final|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC PreRelease|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Profile|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+			<FileConfiguration
+				Name="SN PS3 SNC Release|Win32"
+				>
+				<Tool
+					Name="VCCLCompilerTool"
+					AdditionalOptions="-g -Wall -Werror -fno-exceptions -fno-rtti -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -fpic -mspurs-job -Wno-multichar -Wno-reorder"
+				/>
+			</FileConfiguration>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audiohardware\VoicemixJob_job.cpp"
+			>
+		</File>
+		<File
+			RelativePath="..\..\rage\base\src\audiohardware\WavePlayerJob_job.cpp"
+			>
+		</File>
+	</Files>
+	<Globals>
+	</Globals>
+</VisualStudioProject>

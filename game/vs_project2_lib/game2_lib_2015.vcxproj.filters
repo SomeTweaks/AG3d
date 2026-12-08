@@ -1,0 +1,2907 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="_projgen">
+      <UniqueIdentifier>{56869F06-4999-05B0-5434-00405EF4CCB5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\dispatch">
+      <UniqueIdentifier>{CF45B105-FBB6-4DC2-08A8-E01155C0AA2B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\BackgroundScripts">
+      <UniqueIdentifier>{B8906A3C-8315-2039-F03B-D137B42CF295}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game">
+      <UniqueIdentifier>{C951A0CD-3801-0E6F-2491-4B0EEB92EF4E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="glassPaneSyncing">
+      <UniqueIdentifier>{BB65DFD0-A7B6-0868-51C9-BC40CB713473}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ik\solvers">
+      <UniqueIdentifier>{AF6CCFB9-B303-938E-262E-1EE716CF763F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ik">
+      <UniqueIdentifier>{0C1DD31A-07C2-8027-D635-A199141DB834}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="modelinfo">
+      <UniqueIdentifier>{A3DC7F29-7ED0-C283-B785-359C892D8CB4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Objects">
+      <UniqueIdentifier>{9EF3F7F0-E6C7-4922-EE81-DAC2C3F1B358}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="pathserver">
+      <UniqueIdentifier>{8ED549D1-FA2B-8928-94F9-E73979A9ADFE}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="PedGroup">
+      <UniqueIdentifier>{948AB9FA-2BBF-38FA-4D73-8E7EB2237FF8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\CriminalCareer">
+      <UniqueIdentifier>{254825CE-85D0-A5C9-DA50-53D6B2DC43A2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\PedIntelligence">
+      <UniqueIdentifier>{F60CCB9A-3F10-6EE3-9AA0-63C3D293E156}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\PedMoveBlend">
+      <UniqueIdentifier>{F1DECC5D-2829-8DB9-C5C3-120C8E7F970F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\PedWeapons">
+      <UniqueIdentifier>{CCAD749B-9466-45AF-E3F1-5A4A6F0985FD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\rendering">
+      <UniqueIdentifier>{0BD93D04-FC8F-858D-153F-B1C96BDA4BB7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\Action">
+      <UniqueIdentifier>{4E4CEB34-05F0-7E20-8B8F-916B9F1FFFAC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\Horse">
+      <UniqueIdentifier>{35501B09-5C88-1700-0FEC-9ECF24224933}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds">
+      <UniqueIdentifier>{06DE94B3-D71D-AD8B-BB25-53479D4C4CBA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="performance">
+      <UniqueIdentifier>{F6E06E47-1DAF-AA78-2A3D-9A587E8D5EE7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="pickups\Data">
+      <UniqueIdentifier>{AA9A7CA1-E861-1B0A-F71D-0D850AF4E5BA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="pickups">
+      <UniqueIdentifier>{51F58ACF-3F84-9B7C-062B-D213C7F3D945}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="physics\WorldProbe">
+      <UniqueIdentifier>{1B32CA19-A5CE-1443-2E52-129EAB4527B5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="physics">
+      <UniqueIdentifier>{5DFA2241-2151-5008-D221-3D8B09C9A44F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\Debug">
+      <UniqueIdentifier>{CAAEFA32-42C7-0F10-7753-F0C1D0AA0ADD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\DrawLists">
+      <UniqueIdentifier>{1709B312-91FD-564C-CE70-B9D7645F6A5F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\Deferred">
+      <UniqueIdentifier>{D593B40D-AC8E-B259-90DC-9F8FA31C822A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\Entities">
+      <UniqueIdentifier>{CCF3889D-6F17-0953-0E9F-D457C305BBEB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\Lights">
+      <UniqueIdentifier>{2C746793-530B-32C6-7A75-AFFB316C1633}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\Shadows">
+      <UniqueIdentifier>{0A9D620A-5528-1991-E28A-11995ABCE041}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\Tesselation">
+      <UniqueIdentifier>{18EEA14F-7A97-2E34-AE93-721ADD27761E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\RenderPhases">
+      <UniqueIdentifier>{47F1A73F-5FDF-5A4B-B272-5103B7D7FED1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\fw">
+      <UniqueIdentifier>{E739F4CE-3686-ABCD-99CD-2923826C5065}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\Util">
+      <UniqueIdentifier>{FA111828-9DA9-7634-E5C0-E8AD0B877214}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\SPU">
+      <UniqueIdentifier>{ABFDC7F3-FCE8-E3B3-ADC7-6D329A8476C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\SpuPM">
+      <UniqueIdentifier>{D9EA3750-C140-F888-1F3B-BFA7BB95ED53}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer">
+      <UniqueIdentifier>{0D1EAF06-AAA7-DF5E-413F-CACE45189FD8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="replaycoordinator\Rendering">
+      <UniqueIdentifier>{0BD93D04-FC8F-858D-153F-B1C96BDA4BB7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="replaycoordinator\Storage">
+      <UniqueIdentifier>{2E29483D-274D-F114-1C2A-DF276B610971}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="replaycoordinator">
+      <UniqueIdentifier>{D6C8415D-E278-6666-C2F5-2781089EEACA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveLoad\SavegameBuffers">
+      <UniqueIdentifier>{90F1DAA1-ABE5-51E6-98E6-A2E53E7CBDAC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveLoad\SavegameData">
+      <UniqueIdentifier>{EC8BE16A-F4BB-B334-2F91-B8E4A61E568C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveLoad\SavegameMigration">
+      <UniqueIdentifier>{107C0248-5039-0CA2-C862-A8CDB334C79E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveLoad\SavegameRtStructures">
+      <UniqueIdentifier>{E4B785B3-280B-EA5A-D554-5EE34518330E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveLoad\SavegameScriptData">
+      <UniqueIdentifier>{2852753E-91EF-304C-26FE-0D1C8E9F53A2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveLoad">
+      <UniqueIdentifier>{C9E9B529-E53D-D96E-E3B1-955D26DACF1E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveMigration">
+      <UniqueIdentifier>{A30B8A08-C888-F4DA-CE7A-72E1228C0B18}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\game\cheat.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\Clock.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\config.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\Crime.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\CrimeInformation.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\ScriptRouterContextEnums.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\GameSituation.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\localisation.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\ModelIndices.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\Performance.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\PopMultiplierAreas.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\Riots.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\user.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\Wanted.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\weather.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\wind.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\witness.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\WitnessInformation.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\zones.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\MapZones.h">
+      <Filter>game</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\DispatchData.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\DispatchEnums.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\DispatchHelpers.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\DispatchManager.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\DispatchServices.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\Incidents.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\IncidentManager.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\OrderManager.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\Orders.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\RoadBlock.h">
+      <Filter>game\dispatch</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\BackgroundScripts\BackgroundScripts.h">
+      <Filter>game\BackgroundScripts</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\BackgroundScripts\BackgroundScriptsDebug.h">
+      <Filter>game\BackgroundScripts</Filter>
+    </ClInclude>
+    <ClInclude Include="..\glassPaneSyncing\GlassPane.h">
+      <Filter>glassPaneSyncing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\glassPaneSyncing\GlassPaneManager.h">
+      <Filter>glassPaneSyncing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\glassPaneSyncing\GlassPaneInfo.h">
+      <Filter>glassPaneSyncing</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\IkConfig.h">
+      <Filter>ik</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\IkManager.h">
+      <Filter>ik</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\IkManagerSolverTypes.h">
+      <Filter>ik</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\IkRequest.h">
+      <Filter>ik</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\ArmIkSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\BodyLookSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\BodyLookSolverProxy.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\BodyRecoilSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\HeadSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\LegSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\LegSolverProxy.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\QuadLegSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\QuadLegSolverProxy.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\QuadrupedReactSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\RootSlopeFixupSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\SolverProxy.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\TorsoReactSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\TorsoSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\TorsoVehicleSolver.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\solvers\TorsoVehicleSolverProxy.h">
+      <Filter>ik\solvers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\BaseModelInfo.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\CompEntityModelInfo.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\MloModelInfo.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\ModelInfo.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\modelinfo_channel.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\ModelInfo_Factories.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\ModelSeatInfo.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\PedModelInfo.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\TimeModelInfo.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfo.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoColors.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoEnums.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoExtensions.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoFlags.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoMods.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoPlates.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoLights.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoSirens.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoVariation.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\WeaponModelInfo.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\BaseModelInfoExtensions.h">
+      <Filter>modelinfo</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\CoverTuning.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\Door.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\DoorTuning.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\DummyObject.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\Object.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\ObjectIntelligence.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\objectpopulation.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\objectpopulationNY.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\ProceduralInfo.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\ProcObjects.h">
+      <Filter>Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\ExportCollision.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\NavEdit.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\NavGenParam.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\NavMeshGta.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\PathServer.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\PathServer_DataTypes.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\PathServer_Ped.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\PathServer_Store.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\PathServerSPU.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pathserver\PathServerThread.h">
+      <Filter>pathserver</Filter>
+    </ClInclude>
+    <ClInclude Include="..\PedGroup\formation.h">
+      <Filter>PedGroup</Filter>
+    </ClInclude>
+    <ClInclude Include="..\PedGroup\PedGroup.h">
+      <Filter>PedGroup</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\ArcadeAbilityEffects.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Area.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\AssistedMovement.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\AssistedMovementStore.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CombatBehaviour.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CombatData.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\DefensiveArea.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\FleeBehaviour.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Gangs.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\HealthConfig.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\NavCapabilities.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Ped.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\ped_channel.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedCapsule.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedCloth.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedComponentSetInfo.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedDebugVisualiser.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\pedDefines.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedEventScanner.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedFactory.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedFlags.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedFlagsMeta.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedFootstepHelper.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedGeometryAnalyser.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedHelmetComponent.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedIKSettings.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\TaskData.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\TaskFlags.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedIntelligence.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedIntelligenceFactory.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMotionData.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMotionState.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedPhoneComponent.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\pedplacement.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\pedpopulation.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedScriptResource.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedShockingEvents.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PlayerArcadeInformation.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PlayerSpecialAbility.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedStealth.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedTaskRecord.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedTuning.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedType.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PlayerInfo.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PopCycle.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\population_channel.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PopZones.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\QueriableInterface.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\RelationshipEnums.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Relationships.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\VehicleCombatAvoidanceArea.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\WildlifeManager.h">
+      <Filter>Peds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CriminalCareer\CriminalCareerCatalog.h">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CriminalCareer\CriminalCareerDefs.h">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CriminalCareer\CriminalCareerService.h">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CriminalCareer\CriminalCareerShoppingCart.h">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CriminalCareer\CriminalCareerShoppingCartValidator.h">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedIntelligence\PedPerception.h">
+      <Filter>Peds\PedIntelligence</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedIntelligence\PedAILod.h">
+      <Filter>Peds\PedIntelligence</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedIntelligence\PedAILodManager.h">
+      <Filter>Peds\PedIntelligence</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedIntelligence\PedMotivation.h">
+      <Filter>Peds\PedIntelligence</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\MoveBlendTable.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlend.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendBase.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendDoNothing.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendInVehicle.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendInWater.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendManager.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendLowGravity.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendOnFoot.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendOnFootPM.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendOnFootTest.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendOnFootSimple.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendOnSkis.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendRunAndGun.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMoveBlend\PedMoveBlendTypes.h">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedWeapons\PedAccuracy.h">
+      <Filter>Peds\PedWeapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedWeapons\PedTargetEvaluator.h">
+      <Filter>Peds\PedWeapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedWeapons\PedTargeting.h">
+      <Filter>Peds\PedWeapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedWeapons\PlayerPedTargeting.h">
+      <Filter>Peds\PedWeapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedDamage.h">
+      <Filter>Peds\rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedHeadshotManager.h">
+      <Filter>Peds\rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedVariationDS.h">
+      <Filter>Peds\rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedVariationPack.h">
+      <Filter>Peds\rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedVariationStream.h">
+      <Filter>Peds\rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedVariationDebug.h">
+      <Filter>Peds\rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedProps.h">
+      <Filter>Peds\rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedOverlay.h">
+      <Filter>Peds\rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Action\ActionManager.h">
+      <Filter>Peds\Action</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Action\ActionFlags.h">
+      <Filter>Peds\Action</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Action\BrawlingStyle.h">
+      <Filter>Peds\Action</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseAgitation.h">
+      <Filter>Peds\Horse</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseBrake.h">
+      <Filter>Peds\Horse</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseComponent.h">
+      <Filter>Peds\Horse</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseControl.h">
+      <Filter>Peds\Horse</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseDefines.h">
+      <Filter>Peds\Horse</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseFreshness.h">
+      <Filter>Peds\Horse</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseObstacleAvoidance.h">
+      <Filter>Peds\Horse</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseSpeed.h">
+      <Filter>Peds\Horse</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseTune.h">
+      <Filter>Peds\Horse</Filter>
+    </ClInclude>
+    <ClInclude Include="..\performance\clearinghouse.h">
+      <Filter>performance</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\Pickup.h">
+      <Filter>pickups</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\PickupActions.h">
+      <Filter>pickups</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\PickupManager.h">
+      <Filter>pickups</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\PickupPlacement.h">
+      <Filter>pickups</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\PickupRewards.h">
+      <Filter>pickups</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\Data\ActionData.h">
+      <Filter>pickups\Data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\Data\PickupData.h">
+      <Filter>pickups\Data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\Data\PickupDataManager.h">
+      <Filter>pickups\Data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\Data\PickupIds.h">
+      <Filter>pickups\Data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\Data\RewardData.h">
+      <Filter>pickups\Data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\Breakable.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\CollisionRecords.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\Deformable.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\Floater.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\gtaArchetype.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\gtaInst.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\gtaMaterial.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\gtaMaterialDebug.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\gtaMaterialManager.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\physics.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\physics_channel.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\PhysicsHelpers.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\RagdollConstraints.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\Rope.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\Tunable.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\VehicleFragImpulseFunction.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WaterTestHelper.h">
+      <Filter>physics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\WorldProbe.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\cullvolumeboxdesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\cullvolumecapsuledesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\cullvolumedesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\debug.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetest.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetestbatchdesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetestbounddesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetestboundingboxdesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetestcapsuledesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetestdesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetestmgr.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetestprobedesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetestresults.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetestspheredesc.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\shapetesttask.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\WorldProbe\wpcommon.h">
+      <Filter>physics\WorldProbe</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\clip_stat.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\color.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\computeshader.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\GtaDrawable.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\HierarchyIds.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\HorizonObjects.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\LensArtefacts.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\MeshBlendManager.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Mirrors.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\MLAA.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\occlusion.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\occlusionAsync.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\OcclusionQueries.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PlantsGrassRenderer.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PlantsGrassRendererSwitches.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PlantsGrassRendererSPU.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PlantsMgr.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PlantsMgrUpdateCommon.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\ProcessLightOcclusionAsync.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\ProcessLodLightVisibility.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PostProcessFX.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PostProcessFXHelper.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PostScan.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PostFX_shared.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\psnvramrendertargettotal.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\render_channel.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Renderer.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\renderListGroup.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderListBuilder.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderSettings.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderTargetMgr.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\rendertargets.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderThread.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\River.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\sprite2d.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\SSAO.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\TerrainEdgeInfo.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\TreeImposters.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\UseTreeImposters.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Water.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\waterdefines.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\WaterSPU.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\WaterUpdateDynamicCommon.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\zonecull.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\ScreenshotManager.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\UI3DDrawManager.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\AdaptiveDOF.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\ApplyDamage.h">
+      <Filter>renderer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Debug\EntitySelect.h">
+      <Filter>renderer\Debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Debug\Raster.h">
+      <Filter>renderer\Debug</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\DrawLists\drawList.h">
+      <Filter>renderer\DrawLists</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\DrawLists\drawList_CopyOffEntityVirtual.h">
+      <Filter>renderer\DrawLists</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\DrawLists\drawListMgr.h">
+      <Filter>renderer\DrawLists</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\DrawLists\DrawListNY.h">
+      <Filter>renderer\DrawLists</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\DrawLists\DrawListProfileStats.h">
+      <Filter>renderer\DrawLists</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\DrawLists\DrawableDataStructs.h">
+      <Filter>renderer\DrawLists</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Deferred\DeferredConfig.h">
+      <Filter>renderer\Deferred</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Deferred\DeferredLighting.h">
+      <Filter>renderer\Deferred</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Deferred\GBuffer.h">
+      <Filter>renderer\Deferred</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\EntityBatchDrawHandler.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\EntityDrawHandler.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\ObjectDrawHandler.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\CutSceneDrawHandler.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\VehicleDrawHandler.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\DynamicEntityDrawHandler.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\InstancedEntityRenderer.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\InstancedEntityRenderer_inline.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\PedDrawHandler.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\PtFxDrawHandler.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Entities\VehicleGlassDrawHandler.h">
+      <Filter>renderer\Entities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\AsyncLightOcclusionMgr.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\LightCommon.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\Lights.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\LightCulling.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\LightSource.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\LightGroup.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\LightEntity.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\LightsVisibilitySort.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\LODLights.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\AmbientLights.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\TiledLighting.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Lights\TiledLightingSettings.h">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Shadows\Shadows.h">
+      <Filter>renderer\Shadows</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Shadows\ShadowsPrivate.h">
+      <Filter>renderer\Shadows</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Shadows\ShadowTypes.h">
+      <Filter>renderer\Shadows</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Shadows\ParaboloidShadows.h">
+      <Filter>renderer\Shadows</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Shadows\ParaboloidShadows_shared.h">
+      <Filter>renderer\Shadows</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Shadows\CascadeShadowsDebug.h">
+      <Filter>renderer\Shadows</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Tesselation\barycentric.h">
+      <Filter>renderer\Tesselation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Tesselation\linearDualEdges.h">
+      <Filter>renderer\Tesselation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Tesselation\linear.h">
+      <Filter>renderer\Tesselation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Tesselation\progressiveLinear.h">
+      <Filter>renderer\Tesselation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Tesselation\progressiveLinear2.h">
+      <Filter>renderer\Tesselation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Tesselation\progressiveLinearDualEdges.h">
+      <Filter>renderer\Tesselation</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhase.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseCascadeShadows.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseDebugNY.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseDebugOverlay.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseDefLight.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseEntitySelect.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseFX.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseHeightMap.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseLensDistortion.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseMirrorReflection.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseParaboloidShadows.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhasePedDamage.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseRadar.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseReflection.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseStd.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseStdNY.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseTreeImposters.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseWater.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\RenderPhases\RenderPhaseWaterReflection.h">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\fw\RenderPhaseList.h">
+      <Filter>renderer\fw</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Util\ShaderUtil.h">
+      <Filter>renderer\Util</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Util\Util.h">
+      <Filter>renderer\Util</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Util\ShmooFile.h">
+      <Filter>renderer\Util</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Util\RenderDocManager.h">
+      <Filter>renderer\Util</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Util\renderdoc_app.h">
+      <Filter>renderer\Util</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\SPU\SSAOSPU.h">
+      <Filter>renderer\SPU</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\SpuPM\SpuPmMgr.h">
+      <Filter>renderer\SpuPM</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\SpuPM\SpuPmMgr_pm.h">
+      <Filter>renderer\SpuPM</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\SpuPM\SpuPmMgrSPU.h">
+      <Filter>renderer\SpuPM</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\replay_coordinator_channel.h">
+      <Filter>replaycoordinator</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\ReplayAudioTrackProvider.h">
+      <Filter>replaycoordinator</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\ReplayCoordinator.h">
+      <Filter>replaycoordinator</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\ReplayEditorParameters.h">
+      <Filter>replaycoordinator</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\ReplayMetadata.h">
+      <Filter>replaycoordinator</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\ReplayMontageGenerator.h">
+      <Filter>replaycoordinator</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\ReplayPlaybackController.h">
+      <Filter>replaycoordinator</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\Rendering\AncillaryReplayRenderer.h">
+      <Filter>replaycoordinator\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\Rendering\ReplayPostFxData.h">
+      <Filter>replaycoordinator\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\Rendering\ReplayPostFxRegistry.h">
+      <Filter>replaycoordinator\Rendering</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\Storage\Clip.h">
+      <Filter>replaycoordinator\Storage</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\Storage\Montage.h">
+      <Filter>replaycoordinator\Storage</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\Storage\MontageMusicClip.h">
+      <Filter>replaycoordinator\Storage</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\Storage\MontageText.h">
+      <Filter>replaycoordinator\Storage</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\GenericGameStorage.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_autoload.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_channel.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_check_file_exists.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_damaged_check.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_data.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_date.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_defines.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_delete.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_filenames.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_free_space_check.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_frontend.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_get_file_size.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_initial_checks.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_list.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_load.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_load_block.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_messages.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_new_game_checks.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_async_buffer.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_buffer.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_cloud_deleter.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_cloud_list.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_load_local.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_local_list.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_local_metadata.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_manager.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_merged_list.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_metadata.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_mugshot_uploader.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_operation_queue.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_save_local.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_texture_dictionaries.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_photo_unique_id.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_queue.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_queued_operations.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_save.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_save_block.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_scriptdatafile.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_slow_ps3_scan.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_users_and_devices.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_cloud.h">
+      <Filter>SaveLoad</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameBuffers\savegame_buffer.h">
+      <Filter>SaveLoad\SavegameBuffers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameBuffers\savegame_buffer_mp.h">
+      <Filter>SaveLoad\SavegameBuffers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameBuffers\savegame_buffer_sp.h">
+      <Filter>SaveLoad\SavegameBuffers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_camera.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_doors.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_extra_content.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_garages.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_mini_map.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_mp_fog_of_war.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_mp_timestamp.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_player_ped.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_radio_stations.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_simple_variables.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_stats.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_stunt_jumps.h">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameMigration\savegame_export.h">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameMigration\savegame_import.h">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameMigration\savegame_migration_buffer.h">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameMigration\savegame_migration_cloud_text.h">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameMigration\savegame_migration_data_code.h">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameMigration\savegame_migration_data_script.h">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameMigration\savegame_migration_metadata.h">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameRtStructures\savegame_rtstructure.h">
+      <Filter>SaveLoad\SavegameRtStructures</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameRtStructures\savegame_rtstructure_mp.h">
+      <Filter>SaveLoad\SavegameRtStructures</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameRtStructures\savegame_rtstructure_sp.h">
+      <Filter>SaveLoad\SavegameRtStructures</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameScriptData\script_save_array_of_structs.h">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameScriptData\script_save_data.h">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameScriptData\script_save_nested.h">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameScriptData\script_save_pso_file_tracker.h">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameScriptData\script_save_stack.h">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameScriptData\script_save_state.h">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameScriptData\script_save_struct.h">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameScriptData\script_save_xml_trees.h">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveMigration\SaveMigration.h">
+      <Filter>SaveMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveMigration\SaveMigration_common.h">
+      <Filter>SaveMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveMigration\SaveMigration_multiplayer.h">
+      <Filter>SaveMigration</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveMigration\SaveMigration_singleplayer.h">
+      <Filter>SaveMigration</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\game\cheat.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\Clock.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\config.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\Crime.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\CrimeInformation.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\ScriptRouterContextEnums.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\GameSituation.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\localisation.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\ModelIndices.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\Performance.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\PopMultiplierAreas.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\Riots.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\user.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\Wanted.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\weather.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\wind.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\witness.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\WitnessInformation.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\zones.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\MapZones.cpp">
+      <Filter>game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\dispatch\DispatchData.cpp">
+      <Filter>game\dispatch</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\dispatch\DispatchHelpers.cpp">
+      <Filter>game\dispatch</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\dispatch\DispatchManager.cpp">
+      <Filter>game\dispatch</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\dispatch\DispatchServices.cpp">
+      <Filter>game\dispatch</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\dispatch\Incidents.cpp">
+      <Filter>game\dispatch</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\dispatch\IncidentManager.cpp">
+      <Filter>game\dispatch</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\dispatch\OrderManager.cpp">
+      <Filter>game\dispatch</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\dispatch\Orders.cpp">
+      <Filter>game\dispatch</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\dispatch\RoadBlock.cpp">
+      <Filter>game\dispatch</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\BackgroundScripts\BackgroundScripts.cpp">
+      <Filter>game\BackgroundScripts</Filter>
+    </ClCompile>
+    <ClCompile Include="..\game\BackgroundScripts\BackgroundScriptsDebug.cpp">
+      <Filter>game\BackgroundScripts</Filter>
+    </ClCompile>
+    <ClCompile Include="..\glassPaneSyncing\GlassPane.cpp">
+      <Filter>glassPaneSyncing</Filter>
+    </ClCompile>
+    <ClCompile Include="..\glassPaneSyncing\GlassPaneManager.cpp">
+      <Filter>glassPaneSyncing</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\IkManager.cpp">
+      <Filter>ik</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\IkManagerSolverTypes.cpp">
+      <Filter>ik</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\IkRequest.cpp">
+      <Filter>ik</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\ArmIkSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\BodyLookSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\BodyLookSolverProxy.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\BodyRecoilSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\HeadSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\LegSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\LegSolverProxy.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\QuadLegSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\QuadLegSolverProxy.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\QuadrupedReactSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\RootSlopeFixupSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\SolverProxy.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\TorsoReactSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\TorsoSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\TorsoVehicleSolver.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\ik\solvers\TorsoVehicleSolverProxy.cpp">
+      <Filter>ik\solvers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\BaseModelInfo.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\CompEntityModelInfo.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\MloModelInfo.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\ModelInfo.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\ModelSeatInfo.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\PedModelInfo.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\TimeModelInfo.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\VehicleModelInfo.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\VehicleModelInfoColors.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\VehicleModelInfoExtensions.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\VehicleModelInfoFlags.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\VehicleModelInfoMods.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\VehicleModelInfoPlates.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\VehicleModelInfoLights.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\VehicleModelInfoSirens.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\VehicleModelInfoVariation.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\WeaponModelInfo.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\modelinfo\BaseModelInfoExtensions.cpp">
+      <Filter>modelinfo</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\CoverTuning.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\Door.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\DoorTuning.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\DummyObject.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\Object.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\ObjectIntelligence.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\objectpopulation.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\objectpopulationNY.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\ProceduralInfo.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Objects\ProcObjects.cpp">
+      <Filter>Objects</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\ExportCollision.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\NavEdit.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\NavMeshGta.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_Cover.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_DataTypes.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_Debug.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_Grid.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_Hierarchical.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_Immediate.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_Objects.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_PathMisc.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_PathRequest.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_PathSearch.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_PathStringPull.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_Ped.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServer_Store.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServerSPU.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pathserver\PathServerThread.cpp">
+      <Filter>pathserver</Filter>
+    </ClCompile>
+    <ClCompile Include="..\PedGroup\formation.cpp">
+      <Filter>PedGroup</Filter>
+    </ClCompile>
+    <ClCompile Include="..\PedGroup\PedGroup.cpp">
+      <Filter>PedGroup</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\ArcadeAbilityEffects.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Area.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\AssistedMovement.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\AssistedMovementStore.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\CombatBehaviour.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\CombatData.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\DefensiveArea.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Gangs.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\HealthConfig.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\NavCapabilities.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Ped.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedCapsule.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedCloth.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedComponentSetInfo.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedDebugVisualiser.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedEventScanner.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedFactory.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedFlags.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedFlagsMeta.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedFootstepHelper.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedGeometryAnalyser.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedHelmetComponent.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedIKSettings.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\TaskData.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\TaskFlags.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedIntelligence.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedIntelligenceFactory.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMotionData.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMotionState.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedPhoneComponent.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\pedplacement.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\pedpopulation.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedScriptResource.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedShockingEvents.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PlayerArcadeInformation.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PlayerSpecialAbility.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedStealth.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedTaskRecord.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedTuning.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedType.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PlayerInfo.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PopCycle.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PopZones.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\QueriableInterface.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Relationships.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\VehicleCombatAvoidanceArea.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\WildlifeManager.cpp">
+      <Filter>Peds</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\CriminalCareer\CriminalCareerCatalog.cpp">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\CriminalCareer\CriminalCareerDefs.cpp">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\CriminalCareer\CriminalCareerService.cpp">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\CriminalCareer\CriminalCareerShoppingCart.cpp">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\CriminalCareer\CriminalCareerShoppingCartValidator.cpp">
+      <Filter>Peds\CriminalCareer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedIntelligence\PedPerception.cpp">
+      <Filter>Peds\PedIntelligence</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedIntelligence\PedAILod.cpp">
+      <Filter>Peds\PedIntelligence</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedIntelligence\PedAILodManager.cpp">
+      <Filter>Peds\PedIntelligence</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedIntelligence\PedMotivation.cpp">
+      <Filter>Peds\PedIntelligence</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\MoveBlendTable.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlend.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendBase.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendDoNothing.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendInVehicle.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendInWater.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendManager.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendLowGravity.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendOnFoot.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendOnFootPM.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendOnFootTest.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendOnFootSimple.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendOnSkis.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendRunAndGun.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendTables.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedMoveBlend\PedMoveBlendTypes.cpp">
+      <Filter>Peds\PedMoveBlend</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedWeapons\PedAccuracy.cpp">
+      <Filter>Peds\PedWeapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedWeapons\PedTargetEvaluator.cpp">
+      <Filter>Peds\PedWeapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedWeapons\PedTargeting.cpp">
+      <Filter>Peds\PedWeapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\PedWeapons\PlayerPedTargeting.cpp">
+      <Filter>Peds\PedWeapons</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\rendering\PedDamage.cpp">
+      <Filter>Peds\rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\rendering\PedHeadshotManager.cpp">
+      <Filter>Peds\rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\rendering\PedVariationDS.cpp">
+      <Filter>Peds\rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\rendering\PedVariationPack.cpp">
+      <Filter>Peds\rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\rendering\PedVariationStream.cpp">
+      <Filter>Peds\rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\rendering\PedVariationDebug.cpp">
+      <Filter>Peds\rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\rendering\PedProps.cpp">
+      <Filter>Peds\rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\rendering\PedOverlay.cpp">
+      <Filter>Peds\rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Action\ActionManager.cpp">
+      <Filter>Peds\Action</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Action\ActionFlags.cpp">
+      <Filter>Peds\Action</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Action\BrawlingStyle.cpp">
+      <Filter>Peds\Action</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Horse\horseAgitation.cpp">
+      <Filter>Peds\Horse</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Horse\horseBrake.cpp">
+      <Filter>Peds\Horse</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Horse\horseComponent.cpp">
+      <Filter>Peds\Horse</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Horse\horseControl.cpp">
+      <Filter>Peds\Horse</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Horse\horseFreshness.cpp">
+      <Filter>Peds\Horse</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Horse\horseObstacleAvoidance.cpp">
+      <Filter>Peds\Horse</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Horse\horseSpeed.cpp">
+      <Filter>Peds\Horse</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Peds\Horse\horseTune.cpp">
+      <Filter>Peds\Horse</Filter>
+    </ClCompile>
+    <ClCompile Include="..\performance\clearinghouse.cpp">
+      <Filter>performance</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\Pickup.cpp">
+      <Filter>pickups</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\PickupActions.cpp">
+      <Filter>pickups</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\PickupManager.cpp">
+      <Filter>pickups</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\PickupPlacement.cpp">
+      <Filter>pickups</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\PickupRewards.cpp">
+      <Filter>pickups</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\Data\ActionData.cpp">
+      <Filter>pickups\Data</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\Data\PickupData.cpp">
+      <Filter>pickups\Data</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\Data\PickupDataManager.cpp">
+      <Filter>pickups\Data</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\Data\PickupIds.cpp">
+      <Filter>pickups\Data</Filter>
+    </ClCompile>
+    <ClCompile Include="..\pickups\Data\RewardData.cpp">
+      <Filter>pickups\Data</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\Breakable.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\CollisionRecords.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\Deformable.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\Floater.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\gtaArchetype.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\gtaInst.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\gtaMaterial.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\gtaMaterialDebug.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\gtaMaterialManager.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\physics.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\PhysicsHelpers.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\RagdollConstraints.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\Rope.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\Tunable.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\VehicleFragImpulseFunction.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\WaterTestHelper.cpp">
+      <Filter>physics</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\WorldProbe\WorldProbe.cpp">
+      <Filter>physics\WorldProbe</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\WorldProbe\debug.cpp">
+      <Filter>physics\WorldProbe</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\WorldProbe\shapetest.cpp">
+      <Filter>physics\WorldProbe</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\WorldProbe\shapetestbatchdesc.cpp">
+      <Filter>physics\WorldProbe</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\WorldProbe\shapetestbounddesc.cpp">
+      <Filter>physics\WorldProbe</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\WorldProbe\shapetestdesc.cpp">
+      <Filter>physics\WorldProbe</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\WorldProbe\shapetestmgr.cpp">
+      <Filter>physics\WorldProbe</Filter>
+    </ClCompile>
+    <ClCompile Include="..\physics\WorldProbe\shapetesttask.cpp">
+      <Filter>physics\WorldProbe</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\computeshader.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\GtaDrawable.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\HorizonObjects.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\LensArtefacts.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\MeshBlendManager.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Mirrors.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\MLAA.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\occlusion.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\occlusionAsync.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\OcclusionQueries.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\PlantsGrassRenderer.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\PlantsGrassRendererSPU.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\PlantsMgr.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\PlantsMgrUpdateSPU.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\ProcessLightOcclusionAsync.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\ProcessLodLightVisibility.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\PostProcessFX.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\PostProcessFXHelper.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\PostScan.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Renderer.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\renderListGroup.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderListBuilder.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderSettings.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderTargetMgr.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\rendertargets.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\renderThread.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\River.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\SortPVSAsync.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\sprite2d.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\SSAO.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\TerrainEdgeInfo.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\TreeImposters.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Water.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\WaterSPU.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\zonecull.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\ScreenshotManager.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\UI3DDrawManager.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\AdaptiveDOF.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\ApplyDamage.cpp">
+      <Filter>renderer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Debug\EntitySelect.cpp">
+      <Filter>renderer\Debug</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Debug\Raster.cpp">
+      <Filter>renderer\Debug</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\DrawLists\CopyOffMatrixSet.cpp">
+      <Filter>renderer\DrawLists</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\DrawLists\drawList.cpp">
+      <Filter>renderer\DrawLists</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\DrawLists\drawListCommands_Entities.cpp">
+      <Filter>renderer\DrawLists</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\DrawLists\drawListMgr.cpp">
+      <Filter>renderer\DrawLists</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\DrawLists\DrawListNY.cpp">
+      <Filter>renderer\DrawLists</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\DrawLists\DrawListProfileStats.cpp">
+      <Filter>renderer\DrawLists</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\DrawLists\DrawableDataStructs.cpp">
+      <Filter>renderer\DrawLists</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Deferred\DeferredLighting.cpp">
+      <Filter>renderer\Deferred</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Deferred\GBuffer.cpp">
+      <Filter>renderer\Deferred</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\EntityBatchDrawHandler.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\EntityDrawHandler.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\ObjectDrawHandler.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\CutSceneDrawHandler.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\VehicleDrawHandler.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\DynamicEntityDrawHandler.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\InstancedEntityRenderer.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\PedDrawHandler.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\PtFxDrawHandler.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Entities\VehicleGlassDrawHandler.cpp">
+      <Filter>renderer\Entities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Lights\AsyncLightOcclusionMgr.cpp">
+      <Filter>renderer\Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Lights\Lights.cpp">
+      <Filter>renderer\Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Lights\LightGroup.cpp">
+      <Filter>renderer\Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Lights\LightEntity.cpp">
+      <Filter>renderer\Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Lights\LightsVisibilitySort.cpp">
+      <Filter>renderer\Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Lights\LODLights.cpp">
+      <Filter>renderer\Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Lights\AmbientLights.cpp">
+      <Filter>renderer\Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Lights\TiledLighting.cpp">
+      <Filter>renderer\Lights</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Shadows\ShadowsPrivate.cpp">
+      <Filter>renderer\Shadows</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Shadows\ParaboloidShadows.cpp">
+      <Filter>renderer\Shadows</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Shadows\CascadeShadowsDebug.cpp">
+      <Filter>renderer\Shadows</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhase.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseCascadeShadows.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseDebugNY.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseDebugOverlay.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseDefLight.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseEntitySelect.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseFX.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseHeightMap.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseLensDistortion.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseMirrorReflection.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseParaboloidShadows.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhasePedDamage.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseRadar.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseReflection.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseStd.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseStdNY.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseTreeImposters.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseWater.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\RenderPhases\RenderPhaseWaterReflection.cpp">
+      <Filter>renderer\RenderPhases</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\fw\RenderPhaseList.cpp">
+      <Filter>renderer\fw</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Util\ShaderUtil.cpp">
+      <Filter>renderer\Util</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Util\Util.cpp">
+      <Filter>renderer\Util</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Util\ShmooFile.cpp">
+      <Filter>renderer\Util</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\Util\RenderDocManager.cpp">
+      <Filter>renderer\Util</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\SPU\LightClassificationSPU.cpp">
+      <Filter>renderer\SPU</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\SPU\ProcessSPU.cpp">
+      <Filter>renderer\SPU</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\SPU\SSAOSPU.cpp">
+      <Filter>renderer\SPU</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\SPU\RainUpdateSPU.cpp">
+      <Filter>renderer\SPU</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\SpuPM\SpuPmMgr.cpp">
+      <Filter>renderer\SpuPM</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\SpuPM\SpuPmMgr_pm_spursentry.cpp">
+      <Filter>renderer\SpuPM</Filter>
+    </ClCompile>
+    <ClCompile Include="..\renderer\SpuPM\SpuPmMgrSPU.cpp">
+      <Filter>renderer\SpuPM</Filter>
+    </ClCompile>
+    <CustomBuild Include="..\renderer\SpuPM\spupmmgr_pm.cpp">
+      <Filter>renderer\SpuPM</Filter>
+    </CustomBuild>
+    <ClCompile Include="..\replaycoordinator\ReplayAudioTrackProvider.cpp">
+      <Filter>replaycoordinator</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\ReplayCoordinator.cpp">
+      <Filter>replaycoordinator</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\ReplayEditorParameters.cpp">
+      <Filter>replaycoordinator</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\ReplayMetadata.cpp">
+      <Filter>replaycoordinator</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\ReplayMontageGenerator.cpp">
+      <Filter>replaycoordinator</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\ReplayPlaybackController.cpp">
+      <Filter>replaycoordinator</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\Rendering\AncillaryReplayRenderer.cpp">
+      <Filter>replaycoordinator\Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\Rendering\ReplayPostFxData.cpp">
+      <Filter>replaycoordinator\Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\Rendering\ReplayPostFxRegistry.cpp">
+      <Filter>replaycoordinator\Rendering</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\Storage\Clip.cpp">
+      <Filter>replaycoordinator\Storage</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\Storage\Montage.cpp">
+      <Filter>replaycoordinator\Storage</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\Storage\MontageMusicClip.cpp">
+      <Filter>replaycoordinator\Storage</Filter>
+    </ClCompile>
+    <ClCompile Include="..\replaycoordinator\Storage\MontageText.cpp">
+      <Filter>replaycoordinator\Storage</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\GenericGameStorage.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_autoload.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_check_file_exists.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_damaged_check.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_data.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_date.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_delete.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_filenames.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_free_space_check.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_frontend.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_get_file_size.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_initial_checks.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_list.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_load.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_load_block.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_messages.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_new_game_checks.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_async_buffer.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_buffer.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_cloud_deleter.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_cloud_list.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_load_local.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_local_list.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_local_metadata.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_manager.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_merged_list.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_metadata.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_mugshot_uploader.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_operation_queue.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_save_local.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_texture_dictionaries.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_photo_unique_id.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_queue.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_queued_operations.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_save.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_save_block.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_scriptdatafile.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_slow_ps3_scan.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_users_and_devices.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\savegame_cloud.cpp">
+      <Filter>SaveLoad</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameBuffers\savegame_buffer.cpp">
+      <Filter>SaveLoad\SavegameBuffers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameBuffers\savegame_buffer_mp.cpp">
+      <Filter>SaveLoad\SavegameBuffers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameBuffers\savegame_buffer_sp.cpp">
+      <Filter>SaveLoad\SavegameBuffers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_camera.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_doors.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_extra_content.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_garages.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_mini_map.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_mp_fog_of_war.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_mp_timestamp.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_player_ped.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_radio_stations.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_simple_variables.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_stats.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameData\savegame_data_stunt_jumps.cpp">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameMigration\savegame_export.cpp">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameMigration\savegame_import.cpp">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameMigration\savegame_migration_buffer.cpp">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameMigration\savegame_migration_cloud_text.cpp">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameMigration\savegame_migration_data_code.cpp">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameMigration\savegame_migration_data_script.cpp">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameMigration\savegame_migration_metadata.cpp">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameRtStructures\savegame_rtstructure.cpp">
+      <Filter>SaveLoad\SavegameRtStructures</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameRtStructures\savegame_rtstructure_mp.cpp">
+      <Filter>SaveLoad\SavegameRtStructures</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameRtStructures\savegame_rtstructure_sp.cpp">
+      <Filter>SaveLoad\SavegameRtStructures</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameScriptData\script_save_array_of_structs.cpp">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameScriptData\script_save_data.cpp">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameScriptData\script_save_nested.cpp">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameScriptData\script_save_pso_file_tracker.cpp">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameScriptData\script_save_stack.cpp">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameScriptData\script_save_state.cpp">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameScriptData\script_save_struct.cpp">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveLoad\SavegameScriptData\script_save_xml_trees.cpp">
+      <Filter>SaveLoad\SavegameScriptData</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveMigration\SaveMigration.cpp">
+      <Filter>SaveMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveMigration\SaveMigration_common.cpp">
+      <Filter>SaveMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveMigration\SaveMigration_multiplayer.cpp">
+      <Filter>SaveMigration</Filter>
+    </ClCompile>
+    <ClCompile Include="..\SaveMigration\SaveMigration_singleplayer.cpp">
+      <Filter>SaveMigration</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\renderer\ProcessLightOcclusionAsync.frag">
+      <Filter>renderer</Filter>
+    </None>
+    <None Include="..\renderer\ProcessLodLightVisibility.frag">
+      <Filter>renderer</Filter>
+    </None>
+    <None Include="..\renderer\SortPVSAsync.frag">
+      <Filter>renderer</Filter>
+    </None>
+    <None Include="..\renderer\DrawLists\CopyOffMatrixSetSPU.frag">
+      <Filter>renderer\DrawLists</Filter>
+    </None>
+    <None Include="..\renderer\Lights\LightsVisibilitySort.frag">
+      <Filter>renderer\Lights</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\pathserver\PathServerSPU.job">
+      <Filter>pathserver</Filter>
+    </None>
+    <None Include="..\renderer\PlantsGrassRendererSPU.job">
+      <Filter>renderer</Filter>
+    </None>
+    <None Include="..\renderer\PlantsMgrUpdateSPU.job">
+      <Filter>renderer</Filter>
+    </None>
+    <None Include="..\renderer\WaterSPU.job">
+      <Filter>renderer</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjGenCompile Include="game2_lib.txt">
+      <Filter>_projgen</Filter>
+    </ProjGenCompile>
+    <None Include="..\game\makefile.txt">
+      <Filter>game</Filter>
+    </None>
+    <None Include="..\glassPaneSyncing\makefile.txt">
+      <Filter>glassPaneSyncing</Filter>
+    </None>
+    <None Include="..\ik\makefile.txt">
+      <Filter>ik</Filter>
+    </None>
+    <None Include="..\modelinfo\makefile.txt">
+      <Filter>modelinfo</Filter>
+    </None>
+    <None Include="..\Objects\makefile.txt">
+      <Filter>Objects</Filter>
+    </None>
+    <None Include="..\pathserver\makefile.txt">
+      <Filter>pathserver</Filter>
+    </None>
+    <None Include="..\PedGroup\makefile.txt">
+      <Filter>PedGroup</Filter>
+    </None>
+    <None Include="..\Peds\makefile.txt">
+      <Filter>Peds</Filter>
+    </None>
+    <None Include="..\performance\makefile.txt">
+      <Filter>performance</Filter>
+    </None>
+    <None Include="..\pickups\makefile.txt">
+      <Filter>pickups</Filter>
+    </None>
+    <None Include="..\physics\makefile.txt">
+      <Filter>physics</Filter>
+    </None>
+    <None Include="..\renderer\makefile.txt">
+      <Filter>renderer</Filter>
+    </None>
+    <None Include="..\replaycoordinator\makefile.txt">
+      <Filter>replaycoordinator</Filter>
+    </None>
+    <None Include="..\SaveLoad\makefile.txt">
+      <Filter>SaveLoad</Filter>
+    </None>
+    <None Include="..\SaveMigration\makefile.txt">
+      <Filter>SaveMigration</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\..\..\tools_ng\etc\projgen\game.build">
+      <Filter>_projgen</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="..\renderer\SPU\LightClassificationSPU.pmjob">
+      <Filter>renderer\SPU</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\SPU\ProcessSPU.pmjob">
+      <Filter>renderer\SPU</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\SPU\SSAOSPU.pmjob">
+      <Filter>renderer\SPU</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\SPU\RainUpdateSPU.pmjob">
+      <Filter>renderer\SPU</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\renderer\Lights\LightClassification.inl">
+      <Filter>renderer\Lights</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Shadows\CascadeShadowsDepthHistogram.inl">
+      <Filter>renderer\Shadows</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,25 @@
+
+#ifndef __UNITYBUILD
+# define __UNITYBUILD
+#endif //
+#include "forceinclude/_unity_prologue.h"
+#include "../../../../rage/base/src/scaleform/renderer.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../../../rage/base/src/scaleform/input.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../../../rage/base/src/scaleform/scaleform.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../../../rage/base/src/scaleform/translator.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../../../rage/base/src/scaleform/tweenstar.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../../../rage/base/src/scaleform/commandbuffer.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../../../rage/script/src/scr_scaleform/scrscaleform.cpp"
+#include "forceinclude/_unity_epilogue.h"

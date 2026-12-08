@@ -1,0 +1,18 @@
+VEXCEPTION code=0xC0000374 address=00007FFEB46C2FC5 flags=0x00000081
+  frame[0] F:\AG3D\Release\v21\ag3d_editor.exe+0x466D ag3d::CrashVectoredHandler F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp:1362
+  frame[1] C:\WINDOWS\SYSTEM32\ntdll.dll+0xC6DF6 RtlWow64GetCurrentMachine :0
+  frame[2] C:\WINDOWS\SYSTEM32\ntdll.dll+0xC6595 RtlWow64GetCurrentMachine :0
+  frame[3] C:\WINDOWS\SYSTEM32\ntdll.dll+0x19F3D RtlRaiseException :0
+  frame[4] C:\WINDOWS\SYSTEM32\ntdll.dll+0x112FC5 RtlpMuiRegCreateRegistryInfo :0
+  frame[5] C:\WINDOWS\SYSTEM32\ntdll.dll+0x95A65 LdrResSearchResource :0
+  frame[6] C:\WINDOWS\SYSTEM32\ntdll.dll+0xAE02 RtlSetProcessPreferredUILanguages :0
+  frame[7] C:\WINDOWS\SYSTEM32\ntdll.dll+0x12338A RtlLengthCurrentClearRunForwardEx :0
+  frame[8] C:\WINDOWS\SYSTEM32\ntdll.dll+0x2790A RtlFreeHeap :0
+  frame[9] C:\WINDOWS\System32\ucrtbase.dll+0x12D7B free_base :0
+  frame[10] F:\AG3D\Release\v21\ag3d_editor.exe+0x51C95 std::default_delete<ag3d::editor::Texture2D>::operator() C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\memory:3338
+  frame[11] F:\AG3D\Release\v21\ag3d_editor.exe+0x985D0 ag3d::editor::EditorApp::Impl::Shutdown F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:2039
+  frame[12] F:\AG3D\Release\v21\ag3d_editor.exe+0x972CB ag3d::editor::EditorApp::Shutdown F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:13673
+  frame[13] F:\AG3D\Release\v21\ag3d_editor.exe+0x99E8 WinMain F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp:1709
+  frame[14] F:\AG3D\Release\v21\ag3d_editor.exe+0x2A46D9 __scrt_common_main_seh D:\a\_work\1\s\src\vctools\crt\vcstartup\src\startup\exe_common.inl:288
+  frame[15] C:\WINDOWS\System32\KERNEL32.DLL+0x2DDA7 BaseThreadInitThunk :0
+  frame[16] C:\WINDOWS\SYSTEM32\ntdll.dll+0xC9C5C RtlUserThreadStart :0

@@ -1,0 +1,4 @@
+-xnone -Xlinker --start-group ..\..\rage\lib\binkspu.a ..\..\rage\lib\binkspu_spurs.a -Xlinker --end-group -ldma
+
+
+

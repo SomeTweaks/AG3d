@@ -1,0 +1,1784 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="_projgen">
+      <UniqueIdentifier>{56869F06-4999-05B0-5434-00405EF4CCB5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="_Unity">
+      <UniqueIdentifier>{86F19A78-1E86-429C-3248-C890CE573521}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="templates">
+      <UniqueIdentifier>{E7A48179-BDE9-21C0-80A3-C3D1A6B2ADF0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="text">
+      <UniqueIdentifier>{8CA02E37-33AB-1CE7-02C6-51DBC83A474D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="timecycle">
+      <UniqueIdentifier>{81671656-3B86-A330-95FA-217589601721}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tools">
+      <UniqueIdentifier>{ACC68402-CB58-BB47-52E4-27007BEEE58E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vehicleAi\task">
+      <UniqueIdentifier>{7D72BB7F-B2B4-71B6-5B09-2505673CB592}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vehicleAi">
+      <UniqueIdentifier>{20ACCC36-2A68-CA50-2F40-A0E7DDBCB22E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vehicles\Metadata">
+      <UniqueIdentifier>{61B2244C-942E-AEE2-622E-54397663F2B7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vehicles">
+      <UniqueIdentifier>{48F5A83C-177B-4456-BC73-0EB3772C6564}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\Metadata">
+      <UniqueIdentifier>{61B2244C-942E-AEE2-622E-54397663F2B7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\clouds">
+      <UniqueIdentifier>{92FCDF9F-3192-5B52-3191-1C5C6322AC04}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\decals">
+      <UniqueIdentifier>{35810601-11F4-A163-B23B-16BF0CEBCA2C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\gpuparticles">
+      <UniqueIdentifier>{7BB62DE8-71C4-2FD5-265E-0CE0F8B3FFB6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\misc">
+      <UniqueIdentifier>{103E1D29-96D9-59B9-0A71-8565F00BFBBD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\particles">
+      <UniqueIdentifier>{83D86011-F99C-014B-F58C-45D803BC7D73}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\sky">
+      <UniqueIdentifier>{08EF3757-ECA3-A316-37AC-79A1D719FB91}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\vehicleglass">
+      <UniqueIdentifier>{170E121D-3DB1-44C4-62CB-2F4AD2F5E362}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\systems">
+      <UniqueIdentifier>{438F4885-6A95-7179-C44F-F182B38D810B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx">
+      <UniqueIdentifier>{20C916A1-2F5A-FBB9-6052-B02484A2BE69}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\components\data">
+      <UniqueIdentifier>{AA9A7CA1-E861-1B0A-F71D-0D850AF4E5BA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\components">
+      <UniqueIdentifier>{8EF012C2-15D1-E27A-68FD-83D142AFD5CC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\gadgets">
+      <UniqueIdentifier>{4F5919B6-E310-050F-8D52-694B79DA32C3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\helpers">
+      <UniqueIdentifier>{8C2AA643-88B5-25F2-AB32-CEAE5E8B4677}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\info">
+      <UniqueIdentifier>{3F0ABD59-3BF4-8432-9B31-9E645D4798D8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\inventory\item">
+      <UniqueIdentifier>{67977D3A-23B1-0136-EBF8-B67495C6DC2C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\inventory">
+      <UniqueIdentifier>{13B899EC-06FA-7F4F-7CFA-1D35BC7CC3D7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\modifiers">
+      <UniqueIdentifier>{0FBFCD3D-B8EB-5493-E61B-F27AAA79733B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\projectiles">
+      <UniqueIdentifier>{0360635B-AF64-3676-074A-877534DCCCA1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons">
+      <UniqueIdentifier>{8244015F-5106-88BA-27E8-76D7412FBEB4}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\basetypes.h" />
+    <ClInclude Include="..\game_config.h" />
+    <ClInclude Include="..\optimisations.h" />
+    <ClInclude Include="..\templates\CircularArray.h">
+      <Filter>templates</Filter>
+    </ClInclude>
+    <ClInclude Include="..\templates\DblBuf.h">
+      <Filter>templates</Filter>
+    </ClInclude>
+    <ClInclude Include="..\templates\LinkList.h">
+      <Filter>templates</Filter>
+    </ClInclude>
+    <ClInclude Include="..\templates\StaticStore.h">
+      <Filter>templates</Filter>
+    </ClInclude>
+    <ClInclude Include="..\text\chunk.h">
+      <Filter>text</Filter>
+    </ClInclude>
+    <ClInclude Include="..\text\GxtString.h">
+      <Filter>text</Filter>
+    </ClInclude>
+    <ClInclude Include="..\text\messages.h">
+      <Filter>text</Filter>
+    </ClInclude>
+    <ClInclude Include="..\text\PagedText.h">
+      <Filter>text</Filter>
+    </ClInclude>
+    <ClInclude Include="..\text\text.h">
+      <Filter>text</Filter>
+    </ClInclude>
+    <ClInclude Include="..\text\TextConversion.h">
+      <Filter>text</Filter>
+    </ClInclude>
+    <ClInclude Include="..\text\TextFile.h">
+      <Filter>text</Filter>
+    </ClInclude>
+    <ClInclude Include="..\text\TextFormat.h">
+      <Filter>text</Filter>
+    </ClInclude>
+    <ClInclude Include="..\timecycle\CalcAmbientScaleAsync.h">
+      <Filter>timecycle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\timecycle\TimeCycle.h">
+      <Filter>timecycle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\timecycle\TimeCycleAsyncQueryMgr.h">
+      <Filter>timecycle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\timecycle\TimeCycleConfig.h">
+      <Filter>timecycle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\timecycle\TimeCycleDebug.h">
+      <Filter>timecycle</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\EditorWidget.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\ObjectProfiler.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\ObjectPositionChecker.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\PerformanceStats.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\SectorTools.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\SectorToolsParam.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\SmokeTest.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\StreamingMemJunctionStats.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\StreamingMemUsage.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\TracingStats.h">
+      <Filter>tools</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\driverpersonality.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\FlyingVehicleAvoidance.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\Junctions.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\JunctionEditor.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\PathFind.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\PathFind_Build.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\pathzones.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\racingline.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\roadspeedzone.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\VehicleAILod.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\VehicleAILodManager.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\VehicleIntelligence.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\VehicleNavigationHelper.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\VehicleNodeList.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\VehicleIntelligenceFactory.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\VehMission.h">
+      <Filter>vehicleAi</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\DeferredTasks.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleAnimation.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleApproach.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleAttack.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleBlock.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleCircle.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleCruise.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleCruiseBoat.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleDeadDriver.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleEscort.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleFleeBoat.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleFlying.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleFollowRecording.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleGoTo.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleGoToAutomobile.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleGoToBoat.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleGoToHelicopter.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleGoToLongRange.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleGoToPlane.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleGoToSubmarine.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleHeliProtect.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleLandPlane.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleMissionBase.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehiclePark.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehiclePlayer.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehiclePlaneChase.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehiclePoliceBehaviour.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehiclePullAlongside.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehiclePursue.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleRam.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleShotTire.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleSpinOut.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleTempAction.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\TaskVehicleThreePointTurn.h">
+      <Filter>vehicleAi\task</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\AnchorHelper.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\AmphibiousAutomobile.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Automobile.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Bike.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Bmx.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Boat.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Buses.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\cargen.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\componentReserve.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\DoVehicleLightsAsync.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\door.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\DraftVehicle.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\handlingMgr.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Heli.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\LandingGear.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Planes.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Propeller.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Submarine.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Trailer.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\train.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Transmission.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\vehicle.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\vehicle_channel.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\vehicleDamage.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\VehicleDefines.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\VehicleFactory.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\VehicleFlags.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\VehicleGadgets.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\VehicleLightAsyncMgr.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\vehicleLightSwitch.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\vehiclepopulation.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\VehiclePopulationAsync.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\vehiclestorage.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\vehpopulation_channel.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\virtualroad.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\wheel.h">
+      <Filter>vehicles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\AIHandlingInfo.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleDebug.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleEnterExitFlags.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleEntryPointInfo.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleExplosionInfo.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleLayoutInfo.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleMetadataManager.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleScenarioLayoutInfo.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleScriptResource.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleSeatInfo.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehiclePopulationTuning.h">
+      <Filter>vehicles\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\vfx_channel.h">
+      <Filter>vfx</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\VfxHelper.h">
+      <Filter>vfx</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\VfxImmediateInterface.h">
+      <Filter>vfx</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\VfxSettings.h">
+      <Filter>vfx</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\VisualEffects.h">
+      <Filter>vfx</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\PtFxAssetInfo.h">
+      <Filter>vfx\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxFogVolumeInfo.h">
+      <Filter>vfx\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxInteriorInfo.h">
+      <Filter>vfx\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxPedInfo.h">
+      <Filter>vfx\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxRegionInfo.h">
+      <Filter>vfx\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxVehicleInfo.h">
+      <Filter>vfx\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxWeaponInfo.h">
+      <Filter>vfx\Metadata</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\clouds\Clouds.h">
+      <Filter>vfx\clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\clouds\CloudHat.h">
+      <Filter>vfx\clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\clouds\CloudHatSettings.h">
+      <Filter>vfx\clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\clouds\CloudListController.h">
+      <Filter>vfx\clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\clouds\CloudSettingsMap.h">
+      <Filter>vfx\clouds</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\decals\DecalAsyncTaskDesc.h">
+      <Filter>vfx\decals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\decals\DecalCallbacks.h">
+      <Filter>vfx\decals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\decals\DecalDebug.h">
+      <Filter>vfx\decals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\decals\DecalDmaTags.h">
+      <Filter>vfx\decals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\decals\DecalManager.h">
+      <Filter>vfx\decals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\gpuparticles\PtFxGPUManager.h">
+      <Filter>vfx\gpuparticles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\gpuparticles\PtFxGPUSystems.h">
+      <Filter>vfx\gpuparticles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\BrightLights.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\Checkpoints.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\Coronas.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\DistantLights.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\DistantLights2.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\DistantLightsCommon.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\DistantLightsVertexBuffer.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\DistantLightsVisibility.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\Fire.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\FogVolume.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\GameGlows.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\Markers.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\MovieManager.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\Scrollbars.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\WaterCannon.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\MovieMeshManager.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\MovieMeshInfo.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\Puddles.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\ScriptIM.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\TVPlaylistManager.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\LensFlare.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\LODLightManager.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\TerrainGrid.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\LinearPiecewiseFog.h">
+      <Filter>vfx\misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\particles\PtFxCollision.h">
+      <Filter>vfx\particles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\particles\PtFxDebug.h">
+      <Filter>vfx\particles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\particles\PtFxDefines.h">
+      <Filter>vfx\particles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\particles\PtFxEntity.h">
+      <Filter>vfx\particles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\particles\PtFxManager.h">
+      <Filter>vfx\particles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\sky\Sky.h">
+      <Filter>vfx\sky</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\sky\ShaderVariable.h">
+      <Filter>vfx\sky</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\sky\SkySettings.h">
+      <Filter>vfx\sky</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\vehicleglass\VehicleGlass.h">
+      <Filter>vfx\vehicleglass</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\vehicleglass\VehicleGlassComponent.h">
+      <Filter>vfx\vehicleglass</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\vehicleglass\VehicleGlassManager.h">
+      <Filter>vfx\vehicleglass</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\vehicleglass\VehicleGlassSmashTest.h">
+      <Filter>vfx\vehicleglass</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\vehicleglass\VehicleGlassVertex.h">
+      <Filter>vfx\vehicleglass</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxBlood.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxEntity.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxExplosion.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxFire.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxGadget.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxGlass.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxLens.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxLightning.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxLightningSettings.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxLiquid.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxMaterial.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxPed.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxProjectile.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxRipple.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxScript.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxTrail.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxVehicle.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxWater.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxWeapon.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxWeather.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxWheel.h">
+      <Filter>vfx\systems</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\AirDefence.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\Bullet.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\Explosion.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\ExplosionInst.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\FiringPattern.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\TargetSequence.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\ThrownWeaponInfo.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\Weapon.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponAccuracy.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponChannel.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponDamage.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponDebug.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponEnums.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponFactory.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponManager.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponNetworkModifiers.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponObserver.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponScriptResource.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponTypes.h">
+      <Filter>weapons</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponent.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentClip.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentFactory.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentFlashLight.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentGroup.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentLaserSight.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentManager.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentProgrammableTargeting.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentScope.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentSuppressor.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentVariantModel.h">
+      <Filter>weapons\components</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentData.h">
+      <Filter>weapons\components\data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\WeaponComponentReloadData.h">
+      <Filter>weapons\components\data</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\gadgets\Gadget.h">
+      <Filter>weapons\gadgets</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\gadgets\GadgetParachute.h">
+      <Filter>weapons\gadgets</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\gadgets\GadgetJetpack.h">
+      <Filter>weapons\gadgets</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\gadgets\GadgetSkis.h">
+      <Filter>weapons\gadgets</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\helpers\WeaponHelpers.h">
+      <Filter>weapons\helpers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\AmmoInfo.h">
+      <Filter>weapons\info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\ItemInfo.h">
+      <Filter>weapons\info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\VehicleWeaponInfo.h">
+      <Filter>weapons\info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\WeaponAnimationsManager.h">
+      <Filter>weapons\info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\WeaponInfo.h">
+      <Filter>weapons\info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\WeaponInfoFlags.h">
+      <Filter>weapons\info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\WeaponInfoManager.h">
+      <Filter>weapons\info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\WeaponSwapData.h">
+      <Filter>weapons\info</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\InventoryListener.h">
+      <Filter>weapons\inventory</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\PedEquippedWeapon.h">
+      <Filter>weapons\inventory</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\PedInventory.h">
+      <Filter>weapons\inventory</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\PedInventoryLoadOut.h">
+      <Filter>weapons\inventory</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\PedInventorySelectOption.h">
+      <Filter>weapons\inventory</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\PedWeaponManager.h">
+      <Filter>weapons\inventory</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\PedWeaponSelector.h">
+      <Filter>weapons\inventory</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\AmmoItem.h">
+      <Filter>weapons\inventory\item</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\AmmoItemRepository.h">
+      <Filter>weapons\inventory\item</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\InventoryItem.h">
+      <Filter>weapons\inventory\item</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\InventoryItemRepository.h">
+      <Filter>weapons\inventory\item</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\WeaponItem.h">
+      <Filter>weapons\inventory\item</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\WeaponItemRepository.h">
+      <Filter>weapons\inventory\item</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\modifiers\WeaponAccuracyModifier.h">
+      <Filter>weapons\modifiers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\modifiers\WeaponDamageModifier.h">
+      <Filter>weapons\modifiers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\modifiers\WeaponFallOffModifier.h">
+      <Filter>weapons\modifiers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\projectiles\Projectile.h">
+      <Filter>weapons\projectiles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\projectiles\ProjectileFactory.h">
+      <Filter>weapons\projectiles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\projectiles\ProjectileManager.h">
+      <Filter>weapons\projectiles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\projectiles\ProjectileRocket.h">
+      <Filter>weapons\projectiles</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\projectiles\ProjectileThrown.h">
+      <Filter>weapons\projectiles</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="_Unity\_unity_game4_lib_templates_text.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game4_lib_timecycle_tools.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game4_lib_vehicleai.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game4_lib_vehicles.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game4_lib_vfx.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <ClCompile Include="_Unity\_unity_game4_lib_weapons.cpp">
+      <Filter>_Unity</Filter>
+    </ClCompile>
+    <SingleClCompile Include="..\text\messages.cpp">
+      <Filter>text</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\text\PagedText.cpp">
+      <Filter>text</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\text\text.cpp">
+      <Filter>text</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\text\TextConversion.cpp">
+      <Filter>text</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\text\TextFile.cpp">
+      <Filter>text</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\text\TextFormat.cpp">
+      <Filter>text</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\timecycle\CalcAmbientScaleAsync.cpp">
+      <Filter>timecycle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\timecycle\TimeCycle.cpp">
+      <Filter>timecycle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\timecycle\TimeCycleAsyncQueryMgr.cpp">
+      <Filter>timecycle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\timecycle\TimeCycleConfig.cpp">
+      <Filter>timecycle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\timecycle\TimeCycleDebug.cpp">
+      <Filter>timecycle</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\tools\EditorWidget.cpp">
+      <Filter>tools</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\tools\ObjectProfiler.cpp">
+      <Filter>tools</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\tools\ObjectPositionChecker.cpp">
+      <Filter>tools</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\tools\PerformanceStats.cpp">
+      <Filter>tools</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\tools\SectorTools.cpp">
+      <Filter>tools</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\tools\SmokeTest.cpp">
+      <Filter>tools</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\tools\StreamingMemJunctionStats.cpp">
+      <Filter>tools</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\tools\StreamingMemUsage.cpp">
+      <Filter>tools</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\tools\TracingStats.cpp">
+      <Filter>tools</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\driverpersonality.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\FlyingVehicleAvoidance.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\Junctions.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\JunctionEditor.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\PathFind.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\PathFind_Build.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\pathfind_shared.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\PathfindNodeSearchJob.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\pathzones.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\racingline.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\roadspeedzone.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\VehicleAILod.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\VehicleAILodManager.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\VehicleIntelligence.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\VehicleNavigationHelper.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\VehicleNodeList.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\VehicleIntelligenceFactory.cpp">
+      <Filter>vehicleAi</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\DeferredTasks.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleAnimation.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleApproach.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleAttack.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleBlock.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleCircle.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleCruise.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleCruiseBoat.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleDeadDriver.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleEscort.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleFleeBoat.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleFlying.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleFollowRecording.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleGoTo.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleGoToAutomobile.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleGoToBoat.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleGoToHelicopter.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleGoToLongRange.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleGoToPlane.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleGoToSubmarine.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleHeliProtect.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleLandPlane.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleMissionBase.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehiclePark.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehiclePlayer.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehiclePlaneChase.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehiclePoliceBehaviour.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehiclePullAlongside.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehiclePursue.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleRam.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleShotTire.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleSpinOut.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleTempAction.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicleAi\task\TaskVehicleThreePointTurn.cpp">
+      <Filter>vehicleAi\task</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\AnchorHelper.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\AmphibiousAutomobile.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Automobile.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Bike.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Bmx.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\boat.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Buses.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\cargen.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\componentReserve.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\DoVehicleLightsAsync.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\door.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\DraftVehicle.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\handlingMgr.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Heli.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\LandingGear.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Planes.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Propeller.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Submarine.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Trailer.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\train.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Transmission.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Vehicle.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\vehicleDamage.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\VehicleFactory.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\VehicleFlags.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\VehicleGadgets.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\VehicleLightAsyncMgr.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\vehicleLightSwitch.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\vehiclepopulation.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\vehiclepopulation_shared.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\VehiclePopulationJob.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\vehiclestorage.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\VehPopUpdateDensitiesJob.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\VehPopUpdateDensities_shared.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\virtualroad.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\wheel.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\WheelRendering.cpp">
+      <Filter>vehicles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\AIHandlingInfo.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehicleDebug.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehicleEnterExitFlags.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehicleEntryPointInfo.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehicleExplosionInfo.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehicleLayoutInfo.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehicleMetadataManager.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehicleScenarioLayoutInfo.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehicleScriptResource.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehicleSeatInfo.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vehicles\Metadata\VehiclePopulationTuning.cpp">
+      <Filter>vehicles\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\VfxHelper.cpp">
+      <Filter>vfx</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\VfxSettings.cpp">
+      <Filter>vfx</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\VisualEffects.cpp">
+      <Filter>vfx</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\Metadata\PtFxAssetInfo.cpp">
+      <Filter>vfx\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\Metadata\VfxFogVolumeInfo.cpp">
+      <Filter>vfx\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\Metadata\VfxInteriorInfo.cpp">
+      <Filter>vfx\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\Metadata\VfxPedInfo.cpp">
+      <Filter>vfx\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\Metadata\VfxRegionInfo.cpp">
+      <Filter>vfx\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\Metadata\VfxVehicleInfo.cpp">
+      <Filter>vfx\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\Metadata\VfxWeaponInfo.cpp">
+      <Filter>vfx\Metadata</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\clouds\Clouds.cpp">
+      <Filter>vfx\clouds</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\clouds\CloudHat.cpp">
+      <Filter>vfx\clouds</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\clouds\CloudHatSettings.cpp">
+      <Filter>vfx\clouds</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\clouds\CloudListController.cpp">
+      <Filter>vfx\clouds</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\clouds\CloudSettingsMap.cpp">
+      <Filter>vfx\clouds</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\decals\DecalCallbacks.cpp">
+      <Filter>vfx\decals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\decals\DecalDebug.cpp">
+      <Filter>vfx\decals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\decals\DecalManager.cpp">
+      <Filter>vfx\decals</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\gpuparticles\PtFxGPUManager.cpp">
+      <Filter>vfx\gpuparticles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\gpuparticles\PtFxGPUSystems.cpp">
+      <Filter>vfx\gpuparticles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\BrightLights.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\Checkpoints.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\Coronas.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\DistantLights.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\DistantLights2.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\DistantLightsCommon.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\DistantLightsVertexBuffer.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\DistantLightsVisibility.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\Fire.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\FogVolume.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\GameGlows.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\Markers.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\MovieManager.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\Scrollbars.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\WaterCannon.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\MovieMeshManager.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\MovieMeshInfo.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\Puddles.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\ScriptIM.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\TVPlaylistManager.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\LensFlare.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\LODLightManager.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\TerrainGrid.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\misc\LinearPiecewiseFog.cpp">
+      <Filter>vfx\misc</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\particles\PtFxCollision.cpp">
+      <Filter>vfx\particles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\particles\PtFxDebug.cpp">
+      <Filter>vfx\particles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\particles\PtFxEntity.cpp">
+      <Filter>vfx\particles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\particles\PtFxManager.cpp">
+      <Filter>vfx\particles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\sky\Sky.cpp">
+      <Filter>vfx\sky</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\sky\ShaderVariable.cpp">
+      <Filter>vfx\sky</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\sky\SkySettings.cpp">
+      <Filter>vfx\sky</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\vehicleglass\VehicleGlassComponent.cpp">
+      <Filter>vfx\vehicleglass</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\vehicleglass\VehicleGlassManager.cpp">
+      <Filter>vfx\vehicleglass</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\vehicleglass\VehicleGlassSmashTest.cpp">
+      <Filter>vfx\vehicleglass</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxBlood.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxEntity.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxExplosion.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxFire.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxGadget.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxGlass.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxLens.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxLightning.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxLightningSettings.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxLiquid.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxMaterial.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxPed.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxProjectile.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxRipple.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxScript.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxTrail.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxVehicle.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxWater.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxWeapon.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxWeather.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\vfx\systems\VfxWheel.cpp">
+      <Filter>vfx\systems</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\AirDefence.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\Bullet.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\Explosion.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\ExplosionInst.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\FiringPattern.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\TargetSequence.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\ThrownWeaponInfo.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\Weapon.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponAccuracy.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponChannel.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponDamage.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponDebug.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponEnums.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponFactory.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponManager.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponNetworkModifiers.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponScriptResource.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\WeaponTypes.cpp">
+      <Filter>weapons</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponent.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentClip.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentFactory.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentFlashLight.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentGroup.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentLaserSight.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentManager.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentParser.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentProgrammableTargeting.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentPool.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentScope.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentSuppressor.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentVariantModel.cpp">
+      <Filter>weapons\components</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentData.cpp">
+      <Filter>weapons\components\data</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\components\WeaponComponentReloadData.cpp">
+      <Filter>weapons\components\data</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\gadgets\Gadget.cpp">
+      <Filter>weapons\gadgets</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\gadgets\GadgetParachute.cpp">
+      <Filter>weapons\gadgets</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\gadgets\GadgetJetpack.cpp">
+      <Filter>weapons\gadgets</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\gadgets\GadgetSkis.cpp">
+      <Filter>weapons\gadgets</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\helpers\WeaponHelpers.cpp">
+      <Filter>weapons\helpers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\info\AmmoInfo.cpp">
+      <Filter>weapons\info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\info\ItemInfo.cpp">
+      <Filter>weapons\info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\info\VehicleWeaponInfo.cpp">
+      <Filter>weapons\info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\info\WeaponAnimationsManager.cpp">
+      <Filter>weapons\info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\info\WeaponInfo.cpp">
+      <Filter>weapons\info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\info\WeaponInfoFlags.cpp">
+      <Filter>weapons\info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\info\WeaponInfoManager.cpp">
+      <Filter>weapons\info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\info\WeaponInfoManagerDebug.cpp">
+      <Filter>weapons\info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\info\WeaponSwapData.cpp">
+      <Filter>weapons\info</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\InventoryListener.cpp">
+      <Filter>weapons\inventory</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\PedEquippedWeapon.cpp">
+      <Filter>weapons\inventory</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\PedInventory.cpp">
+      <Filter>weapons\inventory</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\PedInventoryDebug.cpp">
+      <Filter>weapons\inventory</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\PedInventoryLoadOut.cpp">
+      <Filter>weapons\inventory</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\PedWeaponManager.cpp">
+      <Filter>weapons\inventory</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\PedWeaponSelector.cpp">
+      <Filter>weapons\inventory</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\AmmoItem.cpp">
+      <Filter>weapons\inventory\item</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\AmmoItemRepository.cpp">
+      <Filter>weapons\inventory\item</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\InventoryItem.cpp">
+      <Filter>weapons\inventory\item</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\InventoryItemPool.cpp">
+      <Filter>weapons\inventory\item</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\InventoryItemRepository.cpp">
+      <Filter>weapons\inventory\item</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\WeaponItem.cpp">
+      <Filter>weapons\inventory\item</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\inventory\WeaponItemRepository.cpp">
+      <Filter>weapons\inventory\item</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\modifiers\WeaponAccuracyModifier.cpp">
+      <Filter>weapons\modifiers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\modifiers\WeaponDamageModifier.cpp">
+      <Filter>weapons\modifiers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\modifiers\WeaponFallOffModifier.cpp">
+      <Filter>weapons\modifiers</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\projectiles\Projectile.cpp">
+      <Filter>weapons\projectiles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\projectiles\ProjectileFactory.cpp">
+      <Filter>weapons\projectiles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\projectiles\ProjectileManager.cpp">
+      <Filter>weapons\projectiles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\projectiles\ProjectileRocket.cpp">
+      <Filter>weapons\projectiles</Filter>
+    </SingleClCompile>
+    <SingleClCompile Include="..\weapons\projectiles\ProjectileThrown.cpp">
+      <Filter>weapons\projectiles</Filter>
+    </SingleClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\vfx\misc\DistantLightsVisibility.frag">
+      <Filter>vfx\misc</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\vehicleAi\PathfindNodeSearchSPU.job">
+      <Filter>vehicleAi</Filter>
+    </None>
+    <None Include="..\vehicles\wheelspu.job">
+      <Filter>vehicles</Filter>
+    </None>
+    <None Include="..\vfx\decals\DecalProcessBound.job">
+      <Filter>vfx\decals</Filter>
+    </None>
+    <None Include="..\vfx\decals\DecalProcessDrawablesNonSkinned.job">
+      <Filter>vfx\decals</Filter>
+    </None>
+    <None Include="..\vfx\decals\DecalProcessDrawablesSkinned.job">
+      <Filter>vfx\decals</Filter>
+    </None>
+    <None Include="..\vfx\decals\DecalProcessSmashGroup.job">
+      <Filter>vfx\decals</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjGenCompile Include="game4_lib.txt">
+      <Filter>_projgen</Filter>
+    </ProjGenCompile>
+    <None Include="..\templates\makefile.txt">
+      <Filter>templates</Filter>
+    </None>
+    <None Include="..\text\makefile.txt">
+      <Filter>text</Filter>
+    </None>
+    <None Include="..\timecycle\makefile.txt">
+      <Filter>timecycle</Filter>
+    </None>
+    <None Include="..\tools\makefile.txt">
+      <Filter>tools</Filter>
+    </None>
+    <None Include="..\vehicleAi\makefile.txt">
+      <Filter>vehicleAi</Filter>
+    </None>
+    <None Include="..\vehicles\makefile.txt">
+      <Filter>vehicles</Filter>
+    </None>
+    <None Include="..\vfx\makefile.txt">
+      <Filter>vfx</Filter>
+    </None>
+    <None Include="..\weapons\makefile.txt">
+      <Filter>weapons</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\..\..\tools_ng\etc\projgen\game.build">
+      <Filter>_projgen</Filter>
+    </None>
+  </ItemGroup>
+</Project>

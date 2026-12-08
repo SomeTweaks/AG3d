@@ -1,0 +1,56 @@
+Project gameNM
+
+ConfigurationType exe
+TitleId 0x54540840
+AdditionalSections 54540840=..\..\..\..\xlast\Fuzzy.spa
+
+RootDirectory .
+
+IncludePath $(RAGE_DIR)\stlport\STLport-5.0RC5\stlport
+IncludePath $(RAGE_DIR)\base\src
+IncludePath $(RAGE_DIR)\suite\src
+IncludePath $(RAGE_DIR)\script\src
+IncludePath $(RAGE_DIR)\framework\src
+IncludePath $(RAGE_DIR)\stlport\STLport-5.0RC5\src
+IncludePath $(RAGE_DIR)\3rdParty
+
+ForceInclude basetypes.h
+ForceInclude game_config.h
+
+# !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+# Look here : libs are embedded for NM distribution
+# !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+EmbeddedLibXenon game1_lib.lib 
+EmbeddedLibXenon game2_lib.lib 
+EmbeddedLibXenon game3_lib.lib 
+EmbeddedLibXenon game4_lib.lib 
+EmbeddedLibXenon network.lib
+
+Files {
+	..\core\main.cpp
+}
+
+Libraries {
+
+	# !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+	# Look here : some game libs are removed for NM distribution
+	# !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+	..\VS_Project\RageMisc\RageMisc
+	
+	%RAGE_DIR%\base\src\vcproj\RageAudio\RageAudio
+	%RAGE_DIR%\base\src\vcproj\RageCore\RageCore
+	%RAGE_DIR%\base\src\vcproj\RageCreature\RageCreature
+	%RAGE_DIR%\base\src\vcproj\RageGraphics\RageGraphics
+	%RAGE_DIR%\base\src\vcproj\RageNet\RageNet
+	%RAGE_DIR%\base\src\vcproj\RagePhysics\RagePhysics
+
+	%RAGE_DIR%\suite\src\vcproj\RageSuiteCreature\RageSuiteCreature
+	%RAGE_DIR%\naturalmotion\vcproj\NaturalMotion\NaturalMotion
+	%RAGE_DIR%\script\src\vcproj\RageScript\RageScript
+	%RAGE_DIR%\framework\src\vcproj\RageFramework\RageFramework
+	%RAGE_DIR%\scaleform\src\vcproj\ScaleformGfx\ScaleformGfx
+	%RAGE_DIR%\stlport\STLport-5.0RC5\src\stlport
+	
+	# Please note PS£ Unity projects are not listed here, since these are conditional they are specified in the rules files.
+}

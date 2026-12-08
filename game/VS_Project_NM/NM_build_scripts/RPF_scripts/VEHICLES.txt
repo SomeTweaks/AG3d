@@ -1,0 +1,11 @@
+# This file contains a list of the vehicle names to be included
+# in vehicles.rpf for the nm_test level.
+# NO SPACES BETWEEN LINES!
+# Run make_rpf_files_for_nm_build.rb to create the RPF files.
+vehshare
+vehshare_truck
+barracks
+benson
+infernus
+cuban800
+buzzard

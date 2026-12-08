@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<Profile FormatVersion="1">
+<Tools>
+	<Tool Filename="ruby" AllowRemote="true" DeriveCaptionFrom="lastparam" TimeLimit="60" IdentifyTaskOutput="true"/>
+	<Tool Filename="parCodeGen" AllowRemote="true" DeriveCaptionFrom="firstparam" TimeLimit="60" IdentifyTaskOutput="true"/> 
+	<Tool Filename="cmd" AllowRemote="true" />
+
+</Tools>
+</Profile>

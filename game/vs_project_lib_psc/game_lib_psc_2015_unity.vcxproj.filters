@@ -1,0 +1,2772 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="_projgen">
+      <UniqueIdentifier>{56869F06-4999-05B0-5434-00405EF4CCB5}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ai\ambient">
+      <UniqueIdentifier>{59C88B9F-BAE5-4F7F-25BE-8AAFCD9966AA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ai">
+      <UniqueIdentifier>{41921A14-717F-5E89-56C4-A5DA05F3E98F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="animation\debug">
+      <UniqueIdentifier>{CAAEFA32-42C7-0F10-7753-F0C1D0AA0ADD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="animation\AnimScene\Events">
+      <UniqueIdentifier>{900DD582-DE42-17CB-5894-924272DD3B5A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="animation\AnimScene\Entities">
+      <UniqueIdentifier>{CCF3889D-6F17-0953-0E9F-D457C305BBEB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="animation\AnimScene">
+      <UniqueIdentifier>{C702B400-791E-578D-FB51-415B3E963872}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="animation">
+      <UniqueIdentifier>{00B6B8A6-7CC2-5DE9-DCF8-67CFC503564C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="apps">
+      <UniqueIdentifier>{7A082580-2E9E-0E8D-95E2-DA2152E8BE2F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="audio\environment\occlusion">
+      <UniqueIdentifier>{BCB337C3-735D-EFE9-155A-9BDBB3E223A3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="audio\environment">
+      <UniqueIdentifier>{D954E4C6-DF60-4548-F9D6-9EB11377C8B2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="audio">
+      <UniqueIdentifier>{29496AA0-CE59-B312-F029-2406EC84177D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="camera\system">
+      <UniqueIdentifier>{761E7F31-2F1F-8DAA-A781-A4762B9DCC2C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="camera">
+      <UniqueIdentifier>{2F381E25-3576-EA07-6307-D25D17991870}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="control">
+      <UniqueIdentifier>{80DEEE2A-6FBE-FC6D-0AA4-D1CBD6487E24}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core">
+      <UniqueIdentifier>{6E42A094-328D-DA03-5468-CCF0C624F93C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Cutscene">
+      <UniqueIdentifier>{85777DB6-8249-18B7-52EB-94A5BD0A5EFC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="debug\Editing">
+      <UniqueIdentifier>{BE4649F3-1DAB-AFA2-6535-A8E4A88145E9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="debug">
+      <UniqueIdentifier>{CAAEFA32-42C7-0F10-7753-F0C1D0AA0ADD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="event\decision">
+      <UniqueIdentifier>{4FA30185-DE34-08A3-8158-B04AAAC06AB1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="event\events">
+      <UniqueIdentifier>{900DD582-DE42-17CB-5894-924272DD3B5A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="event\system">
+      <UniqueIdentifier>{761E7F31-2F1F-8DAA-A781-A4762B9DCC2C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="event">
+      <UniqueIdentifier>{02ED0650-A048-7119-3B76-256307629237}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\career_builder\pages">
+      <UniqueIdentifier>{2D54C6EE-2E2E-B050-5427-F53D6208AC21}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\career_builder\views">
+      <UniqueIdentifier>{8731F381-7214-3311-6A49-84D8AB8FCCDF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\career_builder">
+      <UniqueIdentifier>{6C372E01-6FAB-553A-A034-E5FA63CEB271}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\landing_page\items">
+      <UniqueIdentifier>{B2C81673-48E7-D970-D7E9-D30BBC28ECF4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\landing_page\layout">
+      <UniqueIdentifier>{7E877B20-4313-357B-B3FB-AE5C20219EEC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\landing_page\Messages">
+      <UniqueIdentifier>{7D46F317-03B1-3EE0-A735-4DD6DA9A32C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\landing_page\pages">
+      <UniqueIdentifier>{2D54C6EE-2E2E-B050-5427-F53D6208AC21}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\landing_page\views">
+      <UniqueIdentifier>{8731F381-7214-3311-6A49-84D8AB8FCCDF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\landing_page">
+      <UniqueIdentifier>{487D55CF-805D-1E4E-967E-8535760E9676}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\page_deck\items">
+      <UniqueIdentifier>{B2C81673-48E7-D970-D7E9-D30BBC28ECF4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\page_deck\Layout">
+      <UniqueIdentifier>{7E877B20-4313-357B-B3FB-AE5C20219EEC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\page_deck\Messages">
+      <UniqueIdentifier>{7D46F317-03B1-3EE0-A735-4DD6DA9A32C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\page_deck\pages">
+      <UniqueIdentifier>{2D54C6EE-2E2E-B050-5427-F53D6208AC21}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\page_deck\views">
+      <UniqueIdentifier>{8731F381-7214-3311-6A49-84D8AB8FCCDF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\page_deck">
+      <UniqueIdentifier>{A5A204F4-30F9-ACD0-2E8F-6DBE8CE58B29}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\Menus">
+      <UniqueIdentifier>{E4242CEA-A6C8-7CEE-05CB-CC1B63023AFD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\Hud">
+      <UniqueIdentifier>{99238E6A-3D92-3E65-0194-63D003AC3946}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\MiniMap">
+      <UniqueIdentifier>{54CB321E-A6D7-1D99-49D9-A32E2AB1D124}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\Map">
+      <UniqueIdentifier>{D75E7437-F0A0-FB05-1452-2C5CC7C1BA3D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\save_migration\pages">
+      <UniqueIdentifier>{2D54C6EE-2E2E-B050-5427-F53D6208AC21}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\save_migration\Messages">
+      <UniqueIdentifier>{7D46F317-03B1-3EE0-A735-4DD6DA9A32C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\save_migration\views">
+      <UniqueIdentifier>{8731F381-7214-3311-6A49-84D8AB8FCCDF}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\save_migration">
+      <UniqueIdentifier>{F20B6BCA-547C-5FB6-6EC9-992638108041}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\VideoEditor\ui">
+      <UniqueIdentifier>{B2176163-175F-7EDA-9119-4E091CDB8DC4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend\VideoEditor">
+      <UniqueIdentifier>{0CCC11B6-DFCE-354B-BAEC-2C45EA8D8341}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="frontend">
+      <UniqueIdentifier>{5984CC9E-5FEA-F939-DA55-CB4D71A70B5D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project1_lib\[Parser Files]">
+      <UniqueIdentifier>{C53FF48F-5BA1-58C8-43D5-7FC9AA0A9FE1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project1_lib">
+      <UniqueIdentifier>{E1E96B40-3B1B-FC31-989A-736905A9B1FA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game\dispatch">
+      <UniqueIdentifier>{CF45B105-FBB6-4DC2-08A8-E01155C0AA2B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="game">
+      <UniqueIdentifier>{C951A0CD-3801-0E6F-2491-4B0EEB92EF4E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="glassPaneSyncing">
+      <UniqueIdentifier>{BB65DFD0-A7B6-0868-51C9-BC40CB713473}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ik">
+      <UniqueIdentifier>{0C1DD31A-07C2-8027-D635-A199141DB834}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="modelinfo">
+      <UniqueIdentifier>{A3DC7F29-7ED0-C283-B785-359C892D8CB4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Objects">
+      <UniqueIdentifier>{9EF3F7F0-E6C7-4922-EE81-DAC2C3F1B358}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="pathserver">
+      <UniqueIdentifier>{8ED549D1-FA2B-8928-94F9-E73979A9ADFE}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="PedGroup">
+      <UniqueIdentifier>{948AB9FA-2BBF-38FA-4D73-8E7EB2237FF8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\CriminalCareer">
+      <UniqueIdentifier>{254825CE-85D0-A5C9-DA50-53D6B2DC43A2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\PedIntelligence">
+      <UniqueIdentifier>{F60CCB9A-3F10-6EE3-9AA0-63C3D293E156}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\PedWeapons">
+      <UniqueIdentifier>{CCAD749B-9466-45AF-E3F1-5A4A6F0985FD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\rendering">
+      <UniqueIdentifier>{0BD93D04-FC8F-858D-153F-B1C96BDA4BB7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\Action">
+      <UniqueIdentifier>{4E4CEB34-05F0-7E20-8B8F-916B9F1FFFAC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds\Horse">
+      <UniqueIdentifier>{35501B09-5C88-1700-0FEC-9ECF24224933}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Peds">
+      <UniqueIdentifier>{06DE94B3-D71D-AD8B-BB25-53479D4C4CBA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="performance">
+      <UniqueIdentifier>{F6E06E47-1DAF-AA78-2A3D-9A587E8D5EE7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="pickups\Data">
+      <UniqueIdentifier>{AA9A7CA1-E861-1B0A-F71D-0D850AF4E5BA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="pickups">
+      <UniqueIdentifier>{51F58ACF-3F84-9B7C-062B-D213C7F3D945}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="physics">
+      <UniqueIdentifier>{5DFA2241-2151-5008-D221-3D8B09C9A44F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer\Util">
+      <UniqueIdentifier>{FA111828-9DA9-7634-E5C0-E8AD0B877214}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="renderer">
+      <UniqueIdentifier>{0D1EAF06-AAA7-DF5E-413F-CACE45189FD8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="replaycoordinator\Rendering">
+      <UniqueIdentifier>{0BD93D04-FC8F-858D-153F-B1C96BDA4BB7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="replaycoordinator">
+      <UniqueIdentifier>{D6C8415D-E278-6666-C2F5-2781089EEACA}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveLoad\SavegameData">
+      <UniqueIdentifier>{EC8BE16A-F4BB-B334-2F91-B8E4A61E568C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveLoad\SavegameMigration">
+      <UniqueIdentifier>{107C0248-5039-0CA2-C862-A8CDB334C79E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveLoad">
+      <UniqueIdentifier>{C9E9B529-E53D-D96E-E3B1-955D26DACF1E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="SaveMigration">
+      <UniqueIdentifier>{A30B8A08-C888-F4DA-CE7A-72E1228C0B18}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project2_lib\[Parser Files]">
+      <UniqueIdentifier>{C53FF48F-5BA1-58C8-43D5-7FC9AA0A9FE1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project2_lib">
+      <UniqueIdentifier>{73026DA0-19F8-B5AA-5221-F9BFE16722A8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\loader">
+      <UniqueIdentifier>{AF087EC5-C828-7F5E-E987-028F7986F0BB}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\playerswitch">
+      <UniqueIdentifier>{9BC5C229-ACF1-3007-F30A-CB582521E730}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\portals">
+      <UniqueIdentifier>{75922262-52AF-299A-3AA7-BD1773801752}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene\ipl">
+      <UniqueIdentifier>{83251798-9900-596E-0939-1A563074275D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="scene">
+      <UniqueIdentifier>{45045EEA-F932-AABD-4E24-DEF1CFC0D3E4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="script">
+      <UniqueIdentifier>{A04653CB-DC81-54F6-061B-7F897EA14D9B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="script_headers">
+      <UniqueIdentifier>{9B505E7E-49DD-AC25-2404-E59D94C99668}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="security">
+      <UniqueIdentifier>{C47BEC8E-8061-0B8E-8A28-783D0BEC1A3A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="shaders">
+      <UniqueIdentifier>{49774768-8578-FE26-4E35-0828BE11EE86}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Stats">
+      <UniqueIdentifier>{CED550E3-5301-E2F3-2D5D-B21CF2A4EFF0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="streaming">
+      <UniqueIdentifier>{6E0F313A-21C7-B3E6-62FC-D22772B57F36}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="system">
+      <UniqueIdentifier>{761E7F31-2F1F-8DAA-A781-A4762B9DCC2C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Animation">
+      <UniqueIdentifier>{00B6B8A6-7CC2-5DE9-DCF8-67CFC503564C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Combat">
+      <UniqueIdentifier>{A109889F-8443-596D-B573-D67AA5F51416}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Crimes">
+      <UniqueIdentifier>{078673CA-9298-80BE-778F-15135CC03B07}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Default">
+      <UniqueIdentifier>{4AD60575-E054-B761-ACD5-4CCD58B49DC4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\General">
+      <UniqueIdentifier>{74DBE2DF-5E97-A90A-F6FD-D4D61DEDCB73}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Motion">
+      <UniqueIdentifier>{F2425C2B-340A-94C1-AC4A-A18185FC33C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Movement\Climbing\Ladders">
+      <UniqueIdentifier>{7BD84CF1-EA5D-DF45-FCBB-238A9A02DE4B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Movement\Climbing">
+      <UniqueIdentifier>{58D9BE2B-D67E-A492-C2BE-81CB33A99361}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Movement">
+      <UniqueIdentifier>{35A727B7-C5E7-D7DD-4955-8D23D432020F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Physics">
+      <UniqueIdentifier>{5DFA2241-2151-5008-D221-3D8B09C9A44F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Response\Info">
+      <UniqueIdentifier>{3F0ABD59-3BF4-8432-9B31-9E645D4798D8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Response">
+      <UniqueIdentifier>{50D1C60E-9754-2580-0A97-72C06B619BCC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Scenario\Info">
+      <UniqueIdentifier>{3F0ABD59-3BF4-8432-9B31-9E645D4798D8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Scenario">
+      <UniqueIdentifier>{50412864-29EE-9A0B-3091-68949F13B3AC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Service">
+      <UniqueIdentifier>{59BCF54C-E9BE-C4E1-4C62-54B5F84E7F06}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\System">
+      <UniqueIdentifier>{761E7F31-2F1F-8DAA-A781-A4762B9DCC2C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Vehicle">
+      <UniqueIdentifier>{0691050B-391C-55A4-40C7-E3E5EBF1CBE4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Weapons\Gun\Metadata">
+      <UniqueIdentifier>{61B2244C-942E-AEE2-622E-54397663F2B7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Weapons\Gun">
+      <UniqueIdentifier>{19EEEBEB-4CB3-0C4C-47E3-5D517432DF7D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task\Weapons">
+      <UniqueIdentifier>{8244015F-5106-88BA-27E8-76D7412FBEB4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="task">
+      <UniqueIdentifier>{7D72BB7F-B2B4-71B6-5B09-2505673CB592}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project3_lib\[Parser Files]">
+      <UniqueIdentifier>{C53FF48F-5BA1-58C8-43D5-7FC9AA0A9FE1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project3_lib">
+      <UniqueIdentifier>{3202A72E-4C9D-A989-E6AA-EA045240B55B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="templates">
+      <UniqueIdentifier>{E7A48179-BDE9-21C0-80A3-C3D1A6B2ADF0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="text">
+      <UniqueIdentifier>{8CA02E37-33AB-1CE7-02C6-51DBC83A474D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="timecycle">
+      <UniqueIdentifier>{81671656-3B86-A330-95FA-217589601721}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tools">
+      <UniqueIdentifier>{ACC68402-CB58-BB47-52E4-27007BEEE58E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vehicleAi\task">
+      <UniqueIdentifier>{7D72BB7F-B2B4-71B6-5B09-2505673CB592}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vehicleAi">
+      <UniqueIdentifier>{20ACCC36-2A68-CA50-2F40-A0E7DDBCB22E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vehicles\Metadata">
+      <UniqueIdentifier>{61B2244C-942E-AEE2-622E-54397663F2B7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vehicles">
+      <UniqueIdentifier>{48F5A83C-177B-4456-BC73-0EB3772C6564}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\Metadata">
+      <UniqueIdentifier>{61B2244C-942E-AEE2-622E-54397663F2B7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\clouds">
+      <UniqueIdentifier>{92FCDF9F-3192-5B52-3191-1C5C6322AC04}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\misc">
+      <UniqueIdentifier>{103E1D29-96D9-59B9-0A71-8565F00BFBBD}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx\systems">
+      <UniqueIdentifier>{438F4885-6A95-7179-C44F-F182B38D810B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vfx">
+      <UniqueIdentifier>{20C916A1-2F5A-FBB9-6052-B02484A2BE69}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\components">
+      <UniqueIdentifier>{8EF012C2-15D1-E27A-68FD-83D142AFD5CC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\helpers">
+      <UniqueIdentifier>{8C2AA643-88B5-25F2-AB32-CEAE5E8B4677}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\info">
+      <UniqueIdentifier>{3F0ABD59-3BF4-8432-9B31-9E645D4798D8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\inventory">
+      <UniqueIdentifier>{13B899EC-06FA-7F4F-7CFA-1D35BC7CC3D7}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons\modifiers">
+      <UniqueIdentifier>{0FBFCD3D-B8EB-5493-E61B-F27AAA79733B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="weapons">
+      <UniqueIdentifier>{8244015F-5106-88BA-27E8-76D7412FBEB4}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project4_lib\[Parser Files]">
+      <UniqueIdentifier>{C53FF48F-5BA1-58C8-43D5-7FC9AA0A9FE1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project4_lib">
+      <UniqueIdentifier>{57E3CFA4-961A-F32D-5BC6-6E32C2129CB1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="network\Live">
+      <UniqueIdentifier>{37DBAA98-3E08-D8DD-55C2-7FECCB15DC8C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="network\Stats">
+      <UniqueIdentifier>{CED550E3-5301-E2F3-2D5D-B21CF2A4EFF0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="network\Shop">
+      <UniqueIdentifier>{46D14250-7566-A118-A501-7644946B8650}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="network">
+      <UniqueIdentifier>{81E812C1-D473-C5D3-C140-9A17BEE48376}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project_network\[Parser Files]">
+      <UniqueIdentifier>{C53FF48F-5BA1-58C8-43D5-7FC9AA0A9FE1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="vs_project_network">
+      <UniqueIdentifier>{12ACB272-5F2F-7813-CD42-7D0EE919E459}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\ai\ambient\AmbientModelSet_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ai\ambient\AmbientModelSetManager_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ai\ambient\ConditionalAnims_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ai\ambient\ConditionalAnimManager_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\CreatureMetadata_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\debug\ClipTagMetadata_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\AnimScene_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\AnimSceneDictionary_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\AnimSceneEntity_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\AnimSceneEntityTypes_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\AnimSceneEvent_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\AnimSceneFlags_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\AnimSceneHelpers_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\Events\AnimSceneEventInitialisers_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\Events\AnimSceneEvents_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\Events\AnimScenePlayAnimEvent_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\Events\AnimScenePlayCameraAnimEvent_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\Events\AnimScenePlayCameraAnimFlags_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\Events\AnimSceneVfxEvents_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\Entities\AnimSceneEntities_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\animation\AnimScene\Entities\AnimSceneEntityInitialisers_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\audio\environment\occlusion\occlusioninteriormetadata_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\camera\system\CameraMetadata_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\control\Gen9ExclusiveAssetsDataPeds_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\control\Gen9ExclusiveAssetsDataVehicles_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\control\slownesszones_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\control\garages_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\control\leveldata_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Cutscene\CutsceneDebugMetadata_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Cutscene\AuthorizedCutsceneMetadata_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\DebugLocation_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\DebugRecorder_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\DebugAnimation_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\DebugEntityState_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\DebugVehicleInteraction_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\DebugWanted_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\BudgetDisplay_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\SceneGeometryCapture_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\Editing\LiveEditing_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\debug\Editing\MapEditRESTInterface_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\decision\EventDecisionMakerResponse_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\decision\EventResponseDecisionFlags_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\EventDamage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\EventLeader_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\EventMovement_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\EventReactions_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\Events_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\EventShocking_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\EventSound_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\EventWeapon_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\event\system\EventDataMeta_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\career_builder\pages\CareerBuilderPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\career_builder\pages\CareerSelectionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\career_builder\views\CareerSelectionPageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\career_builder\views\WindfallShopPageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\items\LandingPageCloudDataCategory_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\items\NetworkErrorItem_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\items\NewsItem_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\items\StoryItem_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\layout\LandingOnlineLayout_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\Messages\uiLandingPageMessages_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\pages\FTUECompleteDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\pages\GameSettingsPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\pages\HasCharacterToTransferDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\pages\SignedInDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\pages\SocialClubPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\pages\StorePage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\pages\StoryModeAvailableDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\pages\WindfallRecievedDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\views\LandingPageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\views\PausePageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\views\SocialClubPageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\landing_page\views\StorePageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\PageBase_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\PageItemBase_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\PageItemCategoryBase_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\PageProvider_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\PageViewBase_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\uiPageEnums_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\uiPageHotkey_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\uiPageInfo_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\uiPageLink_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\items\CardItem_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\items\CardItemBase_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\items\CloudDataCategory_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\items\MultiCardItem_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\items\ParallaxCardItem_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\items\StaticDataCategory_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\Layout\PageGrid_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\Layout\PageGridComplex_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\Layout\PageGridSimple_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\Layout\PageLayoutBase_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\Messages\uiPageDeckMessages_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\pages\AccountPickerPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\pages\BigFeedDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\pages\BigFeedPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\pages\BinkPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\pages\DecisionPageBase_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\pages\StaticDataPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\pages\WarningScreenPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\views\BigFeedView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\views\BinkPageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\views\CarouselPageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\views\PillarPageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\views\PopulatablePageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\views\SimplePageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\views\SingleLayoutView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\page_deck\views\TabbedPageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\PauseMenuData_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\PauseMenu_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\CMenuBase_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\ReportMenuData_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\MapZoomData_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\Credits_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\WarningScreenEnums_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\Metadata_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\MiniMapTunables_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\Map\BlipEnums_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\pages\HasAnyLocalSingleplayerSavesDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\pages\HasAnyMigratableAccountsDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\pages\HasAnyMigratableSingleplayerSavesDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\pages\HasPlayerReceivedWindfallDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\pages\SaveMigrationWaitingForProcessPages_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\pages\SignedIntoSocialClubDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\pages\VerifyDownloadedSaveDecisionPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\pages\WaitingForProcessPage_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\Messages\uiMPMigrationMessages_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\views\MigrateProfilePageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\views\ReviewCharacterPageView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\views\StoryModeSaveMigrationView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\save_migration\views\WaitingForProcessView_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\VideoEditor\ui\Menu_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\frontend\VideoEditor\ui\TextTemplate_parser.h">
+      <Filter>vs_project1_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\config_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\CrimeInformation_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\ScriptRouterContextEnums_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\Riots_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\Wanted_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\witness_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\WitnessInformation_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\weather_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\MapZones_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\dispatchdata_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\DispatchHelpers_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\game\dispatch\DispatchServices_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\IkManagerSolverTypes_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\ik\Metadata_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoColors_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoData_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoFlags_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoMetaData_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoPlates_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoLights_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoSirens_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\VehicleModelInfoVariation_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\PedModelInfoData_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\modelinfo\WeaponModelInfoData_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\CoverTuning_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\DoorTuning_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Objects\ProceduralInfo_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CombatData_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CombatInfo_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\HealthConfig_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\NavCapabilities_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedCapsule_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedCloth_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedComponentSetInfo_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedIKSettings_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedMotionState_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PlayerInfo_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\TaskData_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\TaskFlags_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedFlagsMeta_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PlayerSpecialAbility_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PopCycle_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Relationships_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\WildlifeManagerMetadata_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CriminalCareer\CriminalCareerCatalog_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CriminalCareer\CriminalCareerDefs_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\CriminalCareer\CriminalCareerShoppingCartValidator_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedIntelligence\PedMotivation_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedWeapons\PedAccuracy_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\PedWeapons\PedWeapons_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedDamage_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\pedvariations_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\alternatevariations_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\rendering\PedOverlay_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Action\ActionManager_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Action\ActionFlags_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Action\BrawlingStyle_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseAgitation_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseBrake_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseComponent_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseFreshness_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseSpeed_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Peds\Horse\horseTune_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\Data\PickupDataManager_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\pickups\Data\ScriptedGlows_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\Deformable_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\gtaMaterialManager_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\Tunable_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\physics\VehicleFragImpulseFunction_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Water_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\SSAO_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PlantsGrassRenderer_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\TerrainTessellation_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\UI3DDrawManager_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\PostProcessFXHelper_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\LensArtefacts_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\renderer\Util\ShmooFile_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\replaycoordinator\Rendering\ReplayPostFxRegistry_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_data_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\savegame_scriptdatafile_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_camera_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_doors_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_extra_content_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_garages_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_mini_map_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_mp_fog_of_war_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_mp_timestamp_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_player_ped_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_radio_stations_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_simple_variables_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_stats_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameData\savegame_data_stunt_jumps_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameMigration\savegame_migration_cloud_text_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\SaveLoad\SavegameMigration\savegame_migration_metadata_parser.h">
+      <Filter>vs_project2_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\DataFileMgr_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ExtraContent_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ExtraMetadataDefs_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Extensions_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Buildings_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Composite_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Entities_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Interiors_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapData_Misc_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\MapTypes_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\Map_TxdParents_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\loader\PackFileMetaData_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\playerswitch\PlayerSwitchEstablishingShotMetadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\playerswitch\PlayerSwitchInterface_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\InteriorProxy_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\portals\LayoutManagerParser_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\scene\ipl\IplCullBox_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\MissionCreatorData_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\ScriptTaskTypes_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\script\ScriptMetadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\shaders\CustomShaderEffectTree_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Stats\StatsMgr_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\islandhopperdata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\SituationalClipSetStreamer_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streamingrequestlist_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\streamingdebug_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\streaming\zonedassets_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\AutoGPUCapture_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\control_mapping_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\system\SettingsManager_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Animation\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Animation\AnimTaskFlags_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Combat\TacticalAnalysis_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Crimes\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Crimes\DefaultCrimeInfo_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Crimes\CrimesInfoManager_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Default\AmbientAudio_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\General\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Motion\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\Ladders\LadderMetadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Movement\Climbing\Ladders\LadderMetadataManager_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\BlendFromNmData_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Physics\NmTaskMessageDefines_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedActions_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedConditions_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedContext_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedEnums_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedPersonality_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedReaction_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedResponse_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedSay_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedSituation_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedState_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Response\Info\AgitatedTrigger_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioAnimDebugHelper_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioPointFlags_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioPointManager_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\ScenarioVehicleManager_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioAction_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioActionCondition_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioInfo_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioInfoConditions_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioInfoFlags_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioInfoManager_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Scenario\Info\ScenarioTypes_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Service\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\Tuning_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\DefaultTaskData_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\System\MotionTaskData_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Vehicle\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Metadata_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\Metadata\ScriptedGunTaskInfo_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\task\Weapons\Gun\Metadata\ScriptedGunTaskInfoMetadataMgr_parser.h">
+      <Filter>vs_project3_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\text\dialogueCharacters_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\tools\ObjectProfiler_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\Junctions_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\PathZones_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicleAi\task\Metadata_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\cargens_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\VehicleDamage_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleEnterExitFlags_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleEntryInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleExplosionInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleLayoutInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleMetadataManager_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleScenarioLayoutInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehicleSeatInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\VehiclePopulationTuning_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\AIHandlingInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vehicles\Metadata\HandlingInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\PtFxAssetInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxFogVolumeInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxInteriorInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxPedInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxRegionInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxVehicleInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\Metadata\VfxWeaponInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\clouds\CloudHat_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\clouds\CloudHatSettings_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\clouds\CloudListController_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\clouds\CloudSettingsMap_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\LensFlare_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\MovieManager_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\MovieMeshInfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\TVPlaylistManager_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\misc\LinearPiecewiseFog_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\vfx\systems\VfxLightningSettings_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\Explosion_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\FiringPattern_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\TargetSequence_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\WeaponEnums_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\components\weaponcomponentparser_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\helpers\weaponhelpers_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\ammoinfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\iteminfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\vehicleweaponinfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\WeaponAnimationsManager_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\weaponinfo_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\weaponinfoflags_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\info\weaponinfomanager_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\inventory\PedInventoryLoadOut_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\modifiers\weaponaccuracymodifier_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\modifiers\weapondamagemodifier_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\weapons\modifiers\weaponfalloffmodifier_parser.h">
+      <Filter>vs_project4_lib\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\network\Live\NetworkMetrics_parser.h">
+      <Filter>vs_project_network\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\network\Stats\CommunityStatsData_parser.h">
+      <Filter>vs_project_network\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\network\Shop\Catalog_parser.h">
+      <Filter>vs_project_network\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\network\Shop\Inventory_parser.h">
+      <Filter>vs_project_network\[Parser Files]</Filter>
+    </ClInclude>
+    <ClInclude Include="..\network\Shop\NetworkShopping_parser.h">
+      <Filter>vs_project_network\[Parser Files]</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\vs_project1_lib\game1_lib.txt">
+      <Filter>vs_project1_lib</Filter>
+    </None>
+    <None Include="..\ai\makefile.txt">
+      <Filter>ai</Filter>
+    </None>
+    <None Include="..\animation\makefile.txt">
+      <Filter>animation</Filter>
+    </None>
+    <None Include="..\apps\makefile.txt">
+      <Filter>apps</Filter>
+    </None>
+    <None Include="..\audio\makefile.txt">
+      <Filter>audio</Filter>
+    </None>
+    <None Include="..\camera\makefile.txt">
+      <Filter>camera</Filter>
+    </None>
+    <None Include="..\control\makefile.txt">
+      <Filter>control</Filter>
+    </None>
+    <None Include="..\Core\makefile.txt">
+      <Filter>Core</Filter>
+    </None>
+    <None Include="..\Cutscene\makefile.txt">
+      <Filter>Cutscene</Filter>
+    </None>
+    <None Include="..\debug\makefile.txt">
+      <Filter>debug</Filter>
+    </None>
+    <None Include="..\event\makefile.txt">
+      <Filter>event</Filter>
+    </None>
+    <None Include="..\frontend\makefile.txt">
+      <Filter>frontend</Filter>
+    </None>
+    <None Include="..\vs_project2_lib\game2_lib.txt">
+      <Filter>vs_project2_lib</Filter>
+    </None>
+    <None Include="..\game\makefile.txt">
+      <Filter>game</Filter>
+    </None>
+    <None Include="..\glassPaneSyncing\makefile.txt">
+      <Filter>glassPaneSyncing</Filter>
+    </None>
+    <None Include="..\ik\makefile.txt">
+      <Filter>ik</Filter>
+    </None>
+    <None Include="..\modelinfo\makefile.txt">
+      <Filter>modelinfo</Filter>
+    </None>
+    <None Include="..\Objects\makefile.txt">
+      <Filter>Objects</Filter>
+    </None>
+    <None Include="..\pathserver\makefile.txt">
+      <Filter>pathserver</Filter>
+    </None>
+    <None Include="..\PedGroup\makefile.txt">
+      <Filter>PedGroup</Filter>
+    </None>
+    <None Include="..\Peds\makefile.txt">
+      <Filter>Peds</Filter>
+    </None>
+    <None Include="..\performance\makefile.txt">
+      <Filter>performance</Filter>
+    </None>
+    <None Include="..\pickups\makefile.txt">
+      <Filter>pickups</Filter>
+    </None>
+    <None Include="..\physics\makefile.txt">
+      <Filter>physics</Filter>
+    </None>
+    <None Include="..\renderer\makefile.txt">
+      <Filter>renderer</Filter>
+    </None>
+    <None Include="..\replaycoordinator\makefile.txt">
+      <Filter>replaycoordinator</Filter>
+    </None>
+    <None Include="..\SaveLoad\makefile.txt">
+      <Filter>SaveLoad</Filter>
+    </None>
+    <None Include="..\SaveMigration\makefile.txt">
+      <Filter>SaveMigration</Filter>
+    </None>
+    <None Include="..\vs_project3_lib\game3_lib.txt">
+      <Filter>vs_project3_lib</Filter>
+    </None>
+    <None Include="..\scene\makefile.txt">
+      <Filter>scene</Filter>
+    </None>
+    <None Include="..\script\makefile.txt">
+      <Filter>script</Filter>
+    </None>
+    <None Include="..\script_headers\makefile.txt">
+      <Filter>script_headers</Filter>
+    </None>
+    <None Include="..\security\makefile.txt">
+      <Filter>security</Filter>
+    </None>
+    <None Include="..\shaders\makefile.txt">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\Stats\makefile.txt">
+      <Filter>Stats</Filter>
+    </None>
+    <None Include="..\streaming\makefile.txt">
+      <Filter>streaming</Filter>
+    </None>
+    <None Include="..\system\makefile.txt">
+      <Filter>system</Filter>
+    </None>
+    <None Include="..\task\makefile.txt">
+      <Filter>task</Filter>
+    </None>
+    <None Include="..\vs_project4_lib\game4_lib.txt">
+      <Filter>vs_project4_lib</Filter>
+    </None>
+    <None Include="..\templates\makefile.txt">
+      <Filter>templates</Filter>
+    </None>
+    <None Include="..\text\makefile.txt">
+      <Filter>text</Filter>
+    </None>
+    <None Include="..\timecycle\makefile.txt">
+      <Filter>timecycle</Filter>
+    </None>
+    <None Include="..\tools\makefile.txt">
+      <Filter>tools</Filter>
+    </None>
+    <None Include="..\vehicleAi\makefile.txt">
+      <Filter>vehicleAi</Filter>
+    </None>
+    <None Include="..\vehicles\makefile.txt">
+      <Filter>vehicles</Filter>
+    </None>
+    <None Include="..\vfx\makefile.txt">
+      <Filter>vfx</Filter>
+    </None>
+    <None Include="..\weapons\makefile.txt">
+      <Filter>weapons</Filter>
+    </None>
+    <None Include="..\vs_project_network\network.txt">
+      <Filter>vs_project_network</Filter>
+    </None>
+    <None Include="..\network\makefile.txt">
+      <Filter>network</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\..\..\tools_ng\etc\projgen\game.build">
+      <Filter>_projgen</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjGenCompile Include="game_lib_psc.makefile">
+      <Filter>_projgen</Filter>
+    </ProjGenCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="..\ai\ambient\AmbientModelSet.psc">
+      <Filter>ai\ambient</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\ai\ambient\AmbientModelSetManager.psc">
+      <Filter>ai\ambient</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\ai\ambient\ConditionalAnims.psc">
+      <Filter>ai\ambient</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\ai\ambient\ConditionalAnimManager.psc">
+      <Filter>ai\ambient</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\CreatureMetadata.psc">
+      <Filter>animation</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\debug\ClipTagMetadata.psc">
+      <Filter>animation\debug</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\AnimScene.psc">
+      <Filter>animation\AnimScene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\AnimSceneDictionary.psc">
+      <Filter>animation\AnimScene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\AnimSceneEntity.psc">
+      <Filter>animation\AnimScene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\AnimSceneEntityTypes.psc">
+      <Filter>animation\AnimScene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\AnimSceneEvent.psc">
+      <Filter>animation\AnimScene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\AnimSceneFlags.psc">
+      <Filter>animation\AnimScene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\AnimSceneHelpers.psc">
+      <Filter>animation\AnimScene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\Events\AnimSceneEventInitialisers.psc">
+      <Filter>animation\AnimScene\Events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\Events\AnimSceneEvents.psc">
+      <Filter>animation\AnimScene\Events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\Events\AnimScenePlayAnimEvent.psc">
+      <Filter>animation\AnimScene\Events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\Events\AnimScenePlayCameraAnimEvent.psc">
+      <Filter>animation\AnimScene\Events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\Events\AnimScenePlayCameraAnimFlags.psc">
+      <Filter>animation\AnimScene\Events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\Events\AnimSceneVfxEvents.psc">
+      <Filter>animation\AnimScene\Events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\Entities\AnimSceneEntities.psc">
+      <Filter>animation\AnimScene\Entities</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\animation\AnimScene\Entities\AnimSceneEntityInitialisers.psc">
+      <Filter>animation\AnimScene\Entities</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\audio\environment\occlusion\occlusioninteriormetadata.psc">
+      <Filter>audio\environment\occlusion</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\camera\system\CameraMetadata.psc">
+      <Filter>camera\system</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\control\Gen9ExclusiveAssetsDataPeds.psc">
+      <Filter>control</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\control\Gen9ExclusiveAssetsDataVehicles.psc">
+      <Filter>control</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\control\slownesszones.psc">
+      <Filter>control</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\control\garages.psc">
+      <Filter>control</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\control\leveldata.psc">
+      <Filter>control</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Cutscene\CutsceneDebugMetadata.psc">
+      <Filter>Cutscene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Cutscene\AuthorizedCutsceneMetadata.psc">
+      <Filter>Cutscene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\DebugLocation.psc">
+      <Filter>debug</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\DebugRecorder.psc">
+      <Filter>debug</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\DebugAnimation.psc">
+      <Filter>debug</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\DebugEntityState.psc">
+      <Filter>debug</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\DebugVehicleInteraction.psc">
+      <Filter>debug</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\DebugWanted.psc">
+      <Filter>debug</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\BudgetDisplay.psc">
+      <Filter>debug</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\SceneGeometryCapture.psc">
+      <Filter>debug</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\Editing\LiveEditing.psc">
+      <Filter>debug\Editing</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\debug\Editing\MapEditRESTInterface.psc">
+      <Filter>debug\Editing</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\decision\EventDecisionMakerResponse.psc">
+      <Filter>event\decision</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\decision\EventResponseDecisionFlags.psc">
+      <Filter>event\decision</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\EventDamage.psc">
+      <Filter>event\events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\EventLeader.psc">
+      <Filter>event\events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\EventMovement.psc">
+      <Filter>event\events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\EventReactions.psc">
+      <Filter>event\events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\Events.psc">
+      <Filter>event\events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\EventShocking.psc">
+      <Filter>event\events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\EventSound.psc">
+      <Filter>event\events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\EventWeapon.psc">
+      <Filter>event\events</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\event\system\EventDataMeta.psc">
+      <Filter>event\system</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\career_builder\pages\CareerBuilderPage.psc">
+      <Filter>frontend\career_builder\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\career_builder\pages\CareerSelectionPage.psc">
+      <Filter>frontend\career_builder\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\career_builder\views\CareerSelectionPageView.psc">
+      <Filter>frontend\career_builder\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\career_builder\views\WindfallShopPageView.psc">
+      <Filter>frontend\career_builder\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\items\LandingPageCloudDataCategory.psc">
+      <Filter>frontend\landing_page\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\items\NetworkErrorItem.psc">
+      <Filter>frontend\landing_page\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\items\NewsItem.psc">
+      <Filter>frontend\landing_page\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\items\StoryItem.psc">
+      <Filter>frontend\landing_page\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\layout\LandingOnlineLayout.psc">
+      <Filter>frontend\landing_page\layout</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\Messages\uiLandingPageMessages.psc">
+      <Filter>frontend\landing_page\Messages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\pages\FTUECompleteDecisionPage.psc">
+      <Filter>frontend\landing_page\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\pages\GameSettingsPage.psc">
+      <Filter>frontend\landing_page\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\pages\HasCharacterToTransferDecisionPage.psc">
+      <Filter>frontend\landing_page\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\pages\SignedInDecisionPage.psc">
+      <Filter>frontend\landing_page\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\pages\SocialClubPage.psc">
+      <Filter>frontend\landing_page\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\pages\StorePage.psc">
+      <Filter>frontend\landing_page\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\pages\StoryModeAvailableDecisionPage.psc">
+      <Filter>frontend\landing_page\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\pages\WindfallRecievedDecisionPage.psc">
+      <Filter>frontend\landing_page\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\views\LandingPageView.psc">
+      <Filter>frontend\landing_page\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\views\PausePageView.psc">
+      <Filter>frontend\landing_page\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\views\SocialClubPageView.psc">
+      <Filter>frontend\landing_page\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\landing_page\views\StorePageView.psc">
+      <Filter>frontend\landing_page\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\PageBase.psc">
+      <Filter>frontend\page_deck</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\PageItemBase.psc">
+      <Filter>frontend\page_deck</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\PageItemCategoryBase.psc">
+      <Filter>frontend\page_deck</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\PageProvider.psc">
+      <Filter>frontend\page_deck</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\PageViewBase.psc">
+      <Filter>frontend\page_deck</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\uiPageEnums.psc">
+      <Filter>frontend\page_deck</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\uiPageHotkey.psc">
+      <Filter>frontend\page_deck</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\uiPageInfo.psc">
+      <Filter>frontend\page_deck</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\uiPageLink.psc">
+      <Filter>frontend\page_deck</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\items\CardItem.psc">
+      <Filter>frontend\page_deck\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\items\CardItemBase.psc">
+      <Filter>frontend\page_deck\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\items\CloudDataCategory.psc">
+      <Filter>frontend\page_deck\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\items\MultiCardItem.psc">
+      <Filter>frontend\page_deck\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\items\ParallaxCardItem.psc">
+      <Filter>frontend\page_deck\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\items\StaticDataCategory.psc">
+      <Filter>frontend\page_deck\items</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\Layout\PageGrid.psc">
+      <Filter>frontend\page_deck\Layout</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\Layout\PageGridComplex.psc">
+      <Filter>frontend\page_deck\Layout</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\Layout\PageGridSimple.psc">
+      <Filter>frontend\page_deck\Layout</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\Layout\PageLayoutBase.psc">
+      <Filter>frontend\page_deck\Layout</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\Messages\uiPageDeckMessages.psc">
+      <Filter>frontend\page_deck\Messages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\pages\AccountPickerPage.psc">
+      <Filter>frontend\page_deck\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\pages\BigFeedDecisionPage.psc">
+      <Filter>frontend\page_deck\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\pages\BigFeedPage.psc">
+      <Filter>frontend\page_deck\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\pages\BinkPage.psc">
+      <Filter>frontend\page_deck\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\pages\DecisionPageBase.psc">
+      <Filter>frontend\page_deck\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\pages\StaticDataPage.psc">
+      <Filter>frontend\page_deck\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\pages\WarningScreenPage.psc">
+      <Filter>frontend\page_deck\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\views\BigFeedView.psc">
+      <Filter>frontend\page_deck\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\views\BinkPageView.psc">
+      <Filter>frontend\page_deck\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\views\CarouselPageView.psc">
+      <Filter>frontend\page_deck\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\views\PillarPageView.psc">
+      <Filter>frontend\page_deck\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\views\PopulatablePageView.psc">
+      <Filter>frontend\page_deck\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\views\SimplePageView.psc">
+      <Filter>frontend\page_deck\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\views\SingleLayoutView.psc">
+      <Filter>frontend\page_deck\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\page_deck\views\TabbedPageView.psc">
+      <Filter>frontend\page_deck\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\PauseMenuData.psc">
+      <Filter>frontend\Menus</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\PauseMenu.psc">
+      <Filter>frontend\Menus</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\CMenuBase.psc">
+      <Filter>frontend\Menus</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\ReportMenuData.psc">
+      <Filter>frontend\Menus</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\MapZoomData.psc">
+      <Filter>frontend\Menus</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\Credits.psc">
+      <Filter>frontend\Hud</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\WarningScreenEnums.psc">
+      <Filter>frontend\Hud</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\Metadata.psc">
+      <Filter>frontend\MiniMap</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\MiniMapTunables.psc">
+      <Filter>frontend\MiniMap</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\Map\BlipEnums.psc">
+      <Filter>frontend\Map</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\pages\HasAnyLocalSingleplayerSavesDecisionPage.psc">
+      <Filter>frontend\save_migration\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\pages\HasAnyMigratableAccountsDecisionPage.psc">
+      <Filter>frontend\save_migration\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\pages\HasAnyMigratableSingleplayerSavesDecisionPage.psc">
+      <Filter>frontend\save_migration\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\pages\HasPlayerReceivedWindfallDecisionPage.psc">
+      <Filter>frontend\save_migration\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\pages\SaveMigrationWaitingForProcessPages.psc">
+      <Filter>frontend\save_migration\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\pages\SignedIntoSocialClubDecisionPage.psc">
+      <Filter>frontend\save_migration\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\pages\VerifyDownloadedSaveDecisionPage.psc">
+      <Filter>frontend\save_migration\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\pages\WaitingForProcessPage.psc">
+      <Filter>frontend\save_migration\pages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\Messages\uiMPMigrationMessages.psc">
+      <Filter>frontend\save_migration\Messages</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\views\MigrateProfilePageView.psc">
+      <Filter>frontend\save_migration\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\views\ReviewCharacterPageView.psc">
+      <Filter>frontend\save_migration\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\views\StoryModeSaveMigrationView.psc">
+      <Filter>frontend\save_migration\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\save_migration\views\WaitingForProcessView.psc">
+      <Filter>frontend\save_migration\views</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\VideoEditor\ui\Menu.psc">
+      <Filter>frontend\VideoEditor\ui</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\frontend\VideoEditor\ui\TextTemplate.psc">
+      <Filter>frontend\VideoEditor\ui</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\config.psc">
+      <Filter>game</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\CrimeInformation.psc">
+      <Filter>game</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\ScriptRouterContextEnums.psc">
+      <Filter>game</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\Riots.psc">
+      <Filter>game</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\Wanted.psc">
+      <Filter>game</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\witness.psc">
+      <Filter>game</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\WitnessInformation.psc">
+      <Filter>game</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\weather.psc">
+      <Filter>game</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\MapZones.psc">
+      <Filter>game</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\dispatch\dispatchdata.psc">
+      <Filter>game\dispatch</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\dispatch\DispatchHelpers.psc">
+      <Filter>game\dispatch</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\game\dispatch\DispatchServices.psc">
+      <Filter>game\dispatch</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\ik\IkManagerSolverTypes.psc">
+      <Filter>ik</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\ik\Metadata.psc">
+      <Filter>ik</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\VehicleModelInfoColors.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\VehicleModelInfoData.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\VehicleModelInfoFlags.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\VehicleModelInfoMetaData.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\VehicleModelInfoPlates.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\VehicleModelInfoLights.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\VehicleModelInfoSirens.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\VehicleModelInfoVariation.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\PedModelInfoData.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\modelinfo\WeaponModelInfoData.psc">
+      <Filter>modelinfo</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Objects\CoverTuning.psc">
+      <Filter>Objects</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Objects\DoorTuning.psc">
+      <Filter>Objects</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Objects\ProceduralInfo.psc">
+      <Filter>Objects</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\CombatData.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\CombatInfo.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\HealthConfig.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\NavCapabilities.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PedCapsule.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PedCloth.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PedComponentSetInfo.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PedIKSettings.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PedMotionState.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PlayerInfo.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\TaskData.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\TaskFlags.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PedFlagsMeta.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PlayerSpecialAbility.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PopCycle.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Relationships.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\WildlifeManagerMetadata.psc">
+      <Filter>Peds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\CriminalCareer\CriminalCareerCatalog.psc">
+      <Filter>Peds\CriminalCareer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\CriminalCareer\CriminalCareerDefs.psc">
+      <Filter>Peds\CriminalCareer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\CriminalCareer\CriminalCareerShoppingCartValidator.psc">
+      <Filter>Peds\CriminalCareer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PedIntelligence\PedMotivation.psc">
+      <Filter>Peds\PedIntelligence</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PedWeapons\PedAccuracy.psc">
+      <Filter>Peds\PedWeapons</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\PedWeapons\PedWeapons.psc">
+      <Filter>Peds\PedWeapons</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\rendering\PedDamage.psc">
+      <Filter>Peds\rendering</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\rendering\pedvariations.psc">
+      <Filter>Peds\rendering</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\rendering\alternatevariations.psc">
+      <Filter>Peds\rendering</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\rendering\PedOverlay.psc">
+      <Filter>Peds\rendering</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Action\ActionManager.psc">
+      <Filter>Peds\Action</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Action\ActionFlags.psc">
+      <Filter>Peds\Action</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Action\BrawlingStyle.psc">
+      <Filter>Peds\Action</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Horse\horseAgitation.psc">
+      <Filter>Peds\Horse</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Horse\horseBrake.psc">
+      <Filter>Peds\Horse</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Horse\horseComponent.psc">
+      <Filter>Peds\Horse</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Horse\horseFreshness.psc">
+      <Filter>Peds\Horse</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Horse\horseSpeed.psc">
+      <Filter>Peds\Horse</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Peds\Horse\horseTune.psc">
+      <Filter>Peds\Horse</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\pickups\Data\PickupDataManager.psc">
+      <Filter>pickups\Data</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\pickups\Data\ScriptedGlows.psc">
+      <Filter>pickups\Data</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\physics\Deformable.psc">
+      <Filter>physics</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\physics\gtaMaterialManager.psc">
+      <Filter>physics</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\physics\Tunable.psc">
+      <Filter>physics</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\physics\VehicleFragImpulseFunction.psc">
+      <Filter>physics</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\Water.psc">
+      <Filter>renderer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\SSAO.psc">
+      <Filter>renderer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\PlantsGrassRenderer.psc">
+      <Filter>renderer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\TerrainTessellation.psc">
+      <Filter>renderer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\UI3DDrawManager.psc">
+      <Filter>renderer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\PostProcessFXHelper.psc">
+      <Filter>renderer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\LensArtefacts.psc">
+      <Filter>renderer</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\renderer\Util\ShmooFile.psc">
+      <Filter>renderer\Util</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\replaycoordinator\Rendering\ReplayPostFxRegistry.psc">
+      <Filter>replaycoordinator\Rendering</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\savegame_data.psc">
+      <Filter>SaveLoad</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\savegame_scriptdatafile.psc">
+      <Filter>SaveLoad</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_camera.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_doors.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_extra_content.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_garages.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_mini_map.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_mp_fog_of_war.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_mp_timestamp.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_player_ped.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_radio_stations.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_simple_variables.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_stats.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameData\savegame_data_stunt_jumps.psc">
+      <Filter>SaveLoad\SavegameData</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameMigration\savegame_migration_cloud_text.psc">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\SaveLoad\SavegameMigration\savegame_migration_metadata.psc">
+      <Filter>SaveLoad\SavegameMigration</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\DataFileMgr.psc">
+      <Filter>scene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\ExtraContent.psc">
+      <Filter>scene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\ExtraMetadataDefs.psc">
+      <Filter>scene</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\MapData.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\MapData_Extensions.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\MapData_Buildings.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\MapData_Composite.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\MapData_Entities.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\MapData_Interiors.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\MapData_Misc.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\MapTypes.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\Map_TxdParents.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\loader\PackFileMetaData.psc">
+      <Filter>scene\loader</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\playerswitch\PlayerSwitchEstablishingShotMetadata.psc">
+      <Filter>scene\playerswitch</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\playerswitch\PlayerSwitchInterface.psc">
+      <Filter>scene\playerswitch</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\portals\InteriorProxy.psc">
+      <Filter>scene\portals</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\portals\LayoutManagerParser.psc">
+      <Filter>scene\portals</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\scene\ipl\IplCullBox.psc">
+      <Filter>scene\ipl</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\script\MissionCreatorData.psc">
+      <Filter>script</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\script\ScriptTaskTypes.psc">
+      <Filter>script</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\script\ScriptMetadata.psc">
+      <Filter>script</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\shaders\CustomShaderEffectTree.psc">
+      <Filter>shaders</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\Stats\StatsMgr.psc">
+      <Filter>Stats</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\streaming\islandhopperdata.psc">
+      <Filter>streaming</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\streaming\SituationalClipSetStreamer.psc">
+      <Filter>streaming</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\streaming\streamingrequestlist.psc">
+      <Filter>streaming</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\streaming\streamingdebug.psc">
+      <Filter>streaming</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\streaming\zonedassets.psc">
+      <Filter>streaming</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\system\AutoGPUCapture.psc">
+      <Filter>system</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\system\control_mapping.psc">
+      <Filter>system</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\system\SettingsManager.psc">
+      <Filter>system</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Animation\Metadata.psc">
+      <Filter>task\Animation</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Animation\AnimTaskFlags.psc">
+      <Filter>task\Animation</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Combat\Metadata.psc">
+      <Filter>task\Combat</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Combat\TacticalAnalysis.psc">
+      <Filter>task\Combat</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Crimes\Metadata.psc">
+      <Filter>task\Crimes</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Crimes\DefaultCrimeInfo.psc">
+      <Filter>task\Crimes</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Crimes\CrimesInfoManager.psc">
+      <Filter>task\Crimes</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Default\Metadata.psc">
+      <Filter>task\Default</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Default\AmbientAudio.psc">
+      <Filter>task\Default</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\General\Metadata.psc">
+      <Filter>task\General</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Motion\Metadata.psc">
+      <Filter>task\Motion</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Movement\Metadata.psc">
+      <Filter>task\Movement</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Movement\Climbing\Ladders\LadderMetadata.psc">
+      <Filter>task\Movement\Climbing\Ladders</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Movement\Climbing\Ladders\LadderMetadataManager.psc">
+      <Filter>task\Movement\Climbing\Ladders</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Physics\Metadata.psc">
+      <Filter>task\Physics</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Physics\BlendFromNmData.psc">
+      <Filter>task\Physics</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Physics\NmTaskMessageDefines.psc">
+      <Filter>task\Physics</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Metadata.psc">
+      <Filter>task\Response</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedActions.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedConditions.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedContext.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedEnums.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedPersonality.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedReaction.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedResponse.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedSay.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedSituation.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedState.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Response\Info\AgitatedTrigger.psc">
+      <Filter>task\Response\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\ScenarioAnimDebugHelper.psc">
+      <Filter>task\Scenario</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\ScenarioPointFlags.psc">
+      <Filter>task\Scenario</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\ScenarioPointManager.psc">
+      <Filter>task\Scenario</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\Metadata.psc">
+      <Filter>task\Scenario</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\ScenarioVehicleManager.psc">
+      <Filter>task\Scenario</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\Info\ScenarioAction.psc">
+      <Filter>task\Scenario\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\Info\ScenarioActionCondition.psc">
+      <Filter>task\Scenario\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\Info\ScenarioInfo.psc">
+      <Filter>task\Scenario\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\Info\ScenarioInfoConditions.psc">
+      <Filter>task\Scenario\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\Info\ScenarioInfoFlags.psc">
+      <Filter>task\Scenario\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\Info\ScenarioInfoManager.psc">
+      <Filter>task\Scenario\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Scenario\Info\ScenarioTypes.psc">
+      <Filter>task\Scenario\Info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Service\Metadata.psc">
+      <Filter>task\Service</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\System\Tuning.psc">
+      <Filter>task\System</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\System\DefaultTaskData.psc">
+      <Filter>task\System</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\System\MotionTaskData.psc">
+      <Filter>task\System</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Vehicle\Metadata.psc">
+      <Filter>task\Vehicle</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Weapons\Metadata.psc">
+      <Filter>task\Weapons</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Weapons\Gun\Metadata\ScriptedGunTaskInfo.psc">
+      <Filter>task\Weapons\Gun\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\task\Weapons\Gun\Metadata\ScriptedGunTaskInfoMetadataMgr.psc">
+      <Filter>task\Weapons\Gun\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\text\dialogueCharacters.psc">
+      <Filter>text</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\tools\ObjectProfiler.psc">
+      <Filter>tools</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicleAi\Junctions.psc">
+      <Filter>vehicleAi</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicleAi\PathZones.psc">
+      <Filter>vehicleAi</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicleAi\task\Metadata.psc">
+      <Filter>vehicleAi\task</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\cargens.psc">
+      <Filter>vehicles</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\VehicleDamage.psc">
+      <Filter>vehicles</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\VehicleEnterExitFlags.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\VehicleEntryInfo.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\VehicleExplosionInfo.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\VehicleLayoutInfo.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\VehicleMetadataManager.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\VehicleScenarioLayoutInfo.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\VehicleSeatInfo.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\VehiclePopulationTuning.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\AIHandlingInfo.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vehicles\Metadata\HandlingInfo.psc">
+      <Filter>vehicles\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\Metadata\PtFxAssetInfo.psc">
+      <Filter>vfx\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\Metadata\VfxFogVolumeInfo.psc">
+      <Filter>vfx\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\Metadata\VfxInteriorInfo.psc">
+      <Filter>vfx\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\Metadata\VfxPedInfo.psc">
+      <Filter>vfx\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\Metadata\VfxRegionInfo.psc">
+      <Filter>vfx\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\Metadata\VfxVehicleInfo.psc">
+      <Filter>vfx\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\Metadata\VfxWeaponInfo.psc">
+      <Filter>vfx\Metadata</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\clouds\CloudHat.psc">
+      <Filter>vfx\clouds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\clouds\CloudHatSettings.psc">
+      <Filter>vfx\clouds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\clouds\CloudListController.psc">
+      <Filter>vfx\clouds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\clouds\CloudSettingsMap.psc">
+      <Filter>vfx\clouds</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\misc\LensFlare.psc">
+      <Filter>vfx\misc</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\misc\MovieManager.psc">
+      <Filter>vfx\misc</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\misc\MovieMeshInfo.psc">
+      <Filter>vfx\misc</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\misc\TVPlaylistManager.psc">
+      <Filter>vfx\misc</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\misc\LinearPiecewiseFog.psc">
+      <Filter>vfx\misc</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\vfx\systems\VfxLightningSettings.psc">
+      <Filter>vfx\systems</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\Explosion.psc">
+      <Filter>weapons</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\FiringPattern.psc">
+      <Filter>weapons</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\TargetSequence.psc">
+      <Filter>weapons</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\WeaponEnums.psc">
+      <Filter>weapons</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\components\weaponcomponentparser.psc">
+      <Filter>weapons\components</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\helpers\weaponhelpers.psc">
+      <Filter>weapons\helpers</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\info\ammoinfo.psc">
+      <Filter>weapons\info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\info\iteminfo.psc">
+      <Filter>weapons\info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\info\vehicleweaponinfo.psc">
+      <Filter>weapons\info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\info\WeaponAnimationsManager.psc">
+      <Filter>weapons\info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\info\weaponinfo.psc">
+      <Filter>weapons\info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\info\weaponinfoflags.psc">
+      <Filter>weapons\info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\info\weaponinfomanager.psc">
+      <Filter>weapons\info</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\inventory\PedInventoryLoadOut.psc">
+      <Filter>weapons\inventory</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\modifiers\weaponaccuracymodifier.psc">
+      <Filter>weapons\modifiers</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\modifiers\weapondamagemodifier.psc">
+      <Filter>weapons\modifiers</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\weapons\modifiers\weaponfalloffmodifier.psc">
+      <Filter>weapons\modifiers</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\network\Live\NetworkMetrics.psc">
+      <Filter>network\Live</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\network\Stats\CommunityStatsData.psc">
+      <Filter>network\Stats</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\network\Shop\Catalog.psc">
+      <Filter>network\Shop</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\network\Shop\Inventory.psc">
+      <Filter>network\Shop</Filter>
+    </CustomBuild>
+    <CustomBuild Include="..\network\Shop\NetworkShopping.psc">
+      <Filter>network\Shop</Filter>
+    </CustomBuild>
+  </ItemGroup>
+</Project>

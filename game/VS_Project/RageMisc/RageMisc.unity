@@ -1,0 +1,31 @@
+# Unity config file - v1.0 
+# - defines 'unity' compilation units for a project/solution.
+#
+# Top Tips
+#  Regex
+#   - Regexs can be of a form that include folders and exclude specific files / file patterns.
+#      - eg. ^(((\.*|\w:)\/)*)(ai|animation)\/(((?!exclusions_can\.|go_here\.).)*)(\.)(cpp|c)$
+#      - Interactive regexp help? :- http://www.rubular.com/
+#  Commands
+#   - In addition to regexs global exclusions are supported making it easy to see what is being excluded.
+#   - Ideally nothing should need to be excluded, too many exclusions will lead to a slow build.
+#   - Leave a comment why something is excluded.
+#   - Comment out 'set enabled' to disable the unity build.
+#  Design
+#   - Coupling related systems within each compilation unit can lead to better build speed.
+#   - Evenly balancing the number of matched files across each compilation is also good practice.
+# https://devstar.rockstargames.com/wiki/index.php/Unity_Build
+
+set enabled
+
+set exclude tasks.cpp preprocess.c vbr.c kiss_fft.c kiss_fftr.c filters.c ltp.c modes.c nb_celp.c sb_celp.c mdf.c cb_search.c bits.c fftwrap.c jitter.c misc.c smallft.c speex_header.c speex.c speex_callbacks.c voicechat.cpp lsp.c quant_lsp.c stereo.c exc_10_16_table.c exc_10_32_table.c exc_20_32_table.c exc_5_256_table.c exc_5_64_table.c exc_8_128_table.c gain_table.c gain_table_lbr.c hexc_10_32_table.c hexc_table.c high_lsp_tables.c lpc.c lsp_tables_nb.c math_approx.c vq.c window.c
+
+# compilation units ( unity files ) : unity_id, regexp, regexps_option
+scaleform_scr_scaleform                         ^(.*)(scaleform|scr_scaleform)\/(.*)(\.)(cpp|c)$                            i
+bink_cutfile_cutscene                           ^(.*)(bink|cutfile|cutscene)\/(.*)(\.)(cpp|c)$                              i
+fragment_event                                  ^(.*)(fragment|event)\/(.*)(\.)(cpp|c)$                                     i
+gpuptfx_rmptfx                                  ^(.*)(gpuptfx|rmptfx)\/(.*)(\.)(cpp|c)$                                     i
+snet_avchat_cloth_grrope_pedsafezone            ^(.*)(snet|avchat|cloth|grrope|pedsafezone)\/.*(?<!\.winrt)\.(cpp|c)$       i
+snet_avchat_cloth_grrope_pedsafezone.winrt      ^(.*)(snet|avchat|cloth|grrope|pedsafezone)\/.*\.winrt\.(cpp|c)$            i
+phglass_breakable_softrasterizer                ^(.*)(phglass|breakableglass|softrasterizer)\/(.*)(\.)(cpp|c)$              i
+squish_telemetry                                ^(.*)(squish|telemetry|stb)\/(.*)(\.)(cpp|c)$                               i

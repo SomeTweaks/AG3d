@@ -1,0 +1,37 @@
+Project game3_lib
+
+RootDirectory ..
+
+ParserIgnore
+
+# see $(RAGE_DIR)\3rdParty\wolfssl\user_settings.h
+Define WOLFSSL_USER_SETTINGS
+
+IncludePath $(ProjectDir)..
+IncludePath $(RAGE_DIR)\base\src
+IncludePath $(RAGE_DIR)\suite\src
+IncludePath $(RAGE_DIR)\naturalmotion\include
+IncludePath $(RAGE_DIR)\naturalmotion\src
+IncludePath $(RAGE_DIR)\script\src
+IncludePath $(RAGE_DIR)\framework\src
+IncludePath $(RAGE_DIR)\3rdParty\wolfssl
+
+
+ForceInclude basetypes.h
+ForceInclude game_config.h
+
+Files {
+	Include scene/makefile.txt
+	Include script/makefile.txt
+	Include script_headers/makefile.txt
+    Include security/makefile.txt
+	Include shaders/makefile.txt
+	Include Stats/makefile.txt
+	Include streaming/makefile.txt
+	Include system/makefile.txt
+	Include task/makefile.txt
+}
+
+Libraries {
+	..\vs_project_lib_psc\game_lib_psc
+}

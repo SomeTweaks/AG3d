@@ -1,0 +1,49 @@
+@"
+# Тяжелые папки и сторонние исходники
+Othersource/
+assets/
+build*/
+Debug/
+
+x64/
+x86/
+.vs/
+.vscode/
+.opencode/
+
+# Скомпилированные бинарники и кэш компиляции (внутри AG3dC++ и game)
+*.exe
+*.dll
+*.obj
+*.pdb
+*.ilk
+*.lib
+*.a
+*.so
+*.pch
+*.ipch
+*.tlog
+*.lastbuildstate
+*.idb
+*.exp
+*.bin
+*.pak
+
+# Тяжелые медиа и архивы
+*.fbx
+*.gltf
+*.glb
+*.blend
+*.wav
+*.mp3
+*.ogg
+*.mp4
+*.zip
+*.7z
+*.rar
+
+# Логи и временные файлы
+*_log.txt
+temp_err.txt
+imgui.ini
+"@ | Set-Content -Encoding ASCII .gitignore

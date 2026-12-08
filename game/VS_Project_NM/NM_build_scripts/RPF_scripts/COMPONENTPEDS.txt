@@ -1,0 +1,8 @@
+# This file contains a list of the ped names to be included in
+# componentpeds.rpf and in peds.ide for the nm_test level.
+# NO SPACES BETWEEN LINES!
+# Run make_rpf_files_for_nm_build.rb to create the RPF files.
+singlemeshman
+superlod
+S_F_M_FIBOffice_01
+S_M_M_DockWork_01

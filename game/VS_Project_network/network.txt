@@ -1,0 +1,25 @@
+Project network
+
+RootDirectory ..
+
+ParserIgnore
+
+IncludePath $(ProjectDir)\..
+IncludePath $(RAGE_DIR)\base\src
+IncludePath $(RAGE_DIR)\suite\src
+IncludePath $(RAGE_DIR)\framework\src
+IncludePath $(RAGE_DIR)\naturalmotion\include
+IncludePath $(RAGE_DIR)\naturalmotion\src
+IncludePath $(RAGE_DIR)\script\src
+
+ForceInclude basetypes.h
+ForceInclude game_config.h
+
+Files {
+	Include network/makefile.txt
+}
+
+Libraries {
+	%RAGE_DIR%\framework\src\framework_lib_psc\framework_lib_psc
+	..\vs_project_lib_psc\game_lib_psc
+}

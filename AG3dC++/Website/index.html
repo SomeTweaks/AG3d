@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AG Engine — Advanced Generative 3D Engine | 26' Interactive</title>
+  <style>
+    :root {
+      --bg: #0b0c0e;
+      --surface: #131518;
+      --surface-2: #1a1d22;
+      --border: #262a31;
+      --text: #f0f2f5;
+      --muted: #8b93a1;
+      --steel: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 12, 14, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-size: 0.95rem;
+    }
+    .brand svg { width: 28px; height: 28px; }
+    .nav-links { display: flex; gap: 28px; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.9rem; transition: color 0.2s; }
+    .nav-links a:hover { color: var(--text); }
+    .hero {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 96px 24px 72px;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 48px;
+      align-items: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+    .hero h1 { font-size: clamp(2.4rem, 4.5vw, 3.8rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 20px; }
+    .hero h1 span { color: var(--muted); font-weight: 400; }
+    .hero p { color: var(--muted); font-size: 1.1rem; max-width: 600px; margin-bottom: 32px; }
+    .cta-group { display: flex; gap: 16px; flex-wrap: wrap; }
+    .btn-primary { padding: 14px 26px; background: var(--text); color: var(--bg); font-weight: 600; border-radius: 4px; text-decoration: none; font-size: 0.95rem; }
+    .btn-secondary { padding: 14px 26px; background: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 500; border-radius: 4px; text-decoration: none; font-size: 0.95rem; }
+    .spec-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 28px; }
+    .spec-header { display: flex; justify-content: space-between; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .spec-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(38, 42, 49, 0.5); font-size: 0.95rem; }
+    .spec-row:last-child { border-bottom: none; }
+    .spec-row span:first-child { color: var(--muted); }
+    .spec-row span:last-child { font-family: "Consolas", monospace; font-weight: 600; }
+    section { max-width: 1200px; margin: 0 auto; padding: 64px 24px; }
+    .section-title { font-size: 1.8rem; font-weight: 700; margin-bottom: 12px; }
+    .section-subtitle { color: var(--muted); margin-bottom: 40px; max-width: 650px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 28px; transition: border-color 0.2s, transform 0.2s; }
+    .card:hover { border-color: var(--steel); transform: translateY(-2px); }
+    .card-tag { font-family: "Consolas", monospace; font-size: 0.78rem; color: var(--steel); text-transform: uppercase; margin-bottom: 10px; display: block; }
+    .card h3 { font-size: 1.2rem; margin-bottom: 10px; }
+    .card p { color: var(--muted); font-size: 0.94rem; }
+    .roadmap-list { display: grid; gap: 16px; }
+    .roadmap-item { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .status { font-family: "Consolas", monospace; font-size: 0.8rem; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border); white-space: nowrap; }
+    .status.done { background: #17231c; color: #86efac; border-color: #234230; }
+    .status.wip { background: #241f14; color: #fde047; border-color: #42381c; }
+    .status.next { background: var(--surface-2); color: var(--muted); }
+    footer { border-top: 1px solid var(--border); padding: 40px 24px; text-align: center; color: var(--muted); font-size: 0.88rem; margin-top: 48px; }
+    @media (max-width: 860px) { .hero { grid-template-columns: 1fr; padding-top: 48px; } .nav-links { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-container">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" fill="none" xmlns="http://w3.org">
+          <polygon points="18,2 33,10.5 33,25.5 18,34 3,25.5 3,10.5" stroke="#F0F2F5" stroke-width="2.2"/>
+          <path d="M18 8L10 25H13.5L15.2 21H20.8L22.5 25H26L18 8ZM16.3 18.2L18 14.1L19.7 18.2H16.3Z" fill="#F0F2F5"/>
+        </svg>
+        <span>AG Engine</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#features">Технології</a>
+        <a href="#roadmap">Статус розробки</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="badge">26' Interactive Proprietary Tech</div>
+        <h1>Advanced Generative<br /><span>3D Engine</span></h1>
+        <p>
+          Нативний ігровий рушій нового покоління на C++20 та DirectX 12. Створений з нуля для безшовних відкритих світів площею 25–35 км², процедурної генерації мегаполісів та фізичної симуляції середовища без корпоративного баласту.
+        </p>
+        <div class="cta-group">
+          <a href="#features" class="btn-primary">Огляд систем рушія</a>
+          <a href="#roadmap" class="btn-secondary">Етапи розробки</a>
+        </div>
+      </div>
+
+      <div class="spec-panel">
+        <div class="spec-header">
+          <span>Engine Telemetry</span>
+          <span>Build v0.4-Alpha</span>
+        </div>
+        <div class="spec-row"><span>Core Language</span><span>Native C++20</span></div>
+        <div class="spec-row"><span>Graphics API</span><span>DirectX 12 (SM 6.0+)</span></div>
+        <div class="spec-row"><span>Target Platforms</span><span>Windows PC / Xbox Series S|X</span></div>
+        <div class="spec-row"><span>World Streaming</span><span>25–35 km² World Partition</span></div>
+        <div class="spec-row"><span>Target Frame Budget</span><span>30–60 FPS (RDNA 2 / 3.5)</span></div>
+      </div>
+    </section>
+    <section id="features">
+      <h2 class="section-title">Архітектура та модулі ядра AG Engine</h2>
+      <p class="section-subtitle">
+        Нативний інструментарій C++20 та DirectX 12, спроєктований для процедурної генерації великих світів, високої щільності геометрії та стабільного фреймтайму.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">AG::Render // Atmosphere</span>
+          <h3>Volumetric Cloud & Sky Pipeline</h3>
+          <p>
+            Повноекранний 3D-реймарчинг волюметричних хмар із фізичним розсіюванням світла, динамічними картами тіней на рельєфі та налаштуванням циклів доби.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::Physics // FluidSim</span>
+          <h3>Local 2D Shallow-Water Solver</h3>
+          <p>
+            Апаратна GPU-симуляція хвиль із інерцією навколо камери, розрахунком імпульсів від зіткнення об'єктів, заломленням, каустиками та аналітичним дальнім океаном.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::World // Partition</span>
+          <h3>Chunked Streaming & Auto-LOD</h3>
+          <p>
+            Потокове завантаження чанків 128×128 м на площах 25–35 км² із 5 рівнями деталізації (LOD 0–4), edge-stitching спідницями без швів та POM-матеріалами ґрунту.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::PCG // Generative</span>
+          <h3>Spline & Architectural PCG</h3>
+          <p>
+            Процедурна генерація доріг, рослинності з фізикою вітру та модульних будівель із автоматичним генеруванням LOD-ів (`meshoptimizer`) і Mipmap-ланцюжків.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::Assets // Pipeline</span>
+          <h3>Universal 3D & Texture Importer</h3>
+          <p>
+            Прямий імпорт `.glb`, `.gltf`, `.fbx`, `.obj` без втрати якості з квантуванням вершин у 16-bit Half-Float та автоматичним стрімінгом текстур (1× / 2× / 4× / 8×).
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::Platform // RHI</span>
+          <h3>DirectX 12 & Console Target</h3>
+          <p>
+            Низькорівневий шар рендерингу на базі DirectX 12 / Shader Model 5.0 (сумісно з WARP і старими драйверами) із оптимізацією під інтегровану графіку AMD RDNA 3.5 та консолі Xbox Series S|X (33.3 мс/кадр = 30 FPS на Series S, 60 FPS на Series X).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="roadmap">
+      <h2 class="section-title">Native C++20 Engine API</h2>
+      <p class="section-subtitle">
+        Чистий, модульний інтерфейс без важких макросів та зайвих залежностей для швидкої розробки власних проєктів.
+      </p>
+
+      <div class="spec-panel" style="font-family: 'Consolas', monospace; font-size: 0.9rem; overflow-x: auto; line-height: 1.55;">
+<pre style="color: #d8dee9;">#include &lt;AG/Core/Engine.h&gt;
+#include &lt;AG/World/LandscapeWorldPartition.h&gt;
+#include &lt;AG/Physics/FluidWaterSystem.h&gt;
+
+int main() {
+    AG::EngineConfig config{
+        .appName = "AG3D Viewport",
+        .targetFPS = 60,
+        .rhiBackend = AG::RHI::DirectX12
+    };
+
+    AG::Engine engine(config);
+    auto&amp; world = engine.CreateWorld({ .sizeMeters = 5000.0f, .chunkSize = 128.0f });
+    world.EnableVolumetricClouds(true);
+    world.EnableLocalFluidWater({ .gridSize = 256, .activeRadius = 50.0f });
+
+    return engine.Run();
+}</pre>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>&copy; 2026 <strong>26' Interactive</strong> — Advanced Generative 3D Engine (AG3D). Proprietary Game Engine Technology.</p>
+  </footer>
+</body>
+</html>

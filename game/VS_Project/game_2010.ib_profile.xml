@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<Profile FormatVersion="1">
+<Tools>
+	<Tool Filename="fx2cg_win32_debug" AllowRemote="true" />
+	<Tool Filename="fxc" AllowRemote="true" />
+	<Tool Filename="makeshader" AllowRemote="true" />
+	<Tool Filename="makeshaders" AllowRemote="true" />
+	<Tool Filename="cmd" AllowRemote="true" />
+	<Tool Filename="wave" AllowRemote="true" />
+</Tools>
+</Profile>

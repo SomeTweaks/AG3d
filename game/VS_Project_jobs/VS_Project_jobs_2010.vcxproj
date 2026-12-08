@@ -1,0 +1,680 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="BankRelease|PS3">
+      <Configuration>BankRelease</Configuration>
+      <Platform>PS3</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Beta|PS3">
+      <Configuration>Beta</Configuration>
+      <Platform>PS3</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|PS3">
+      <Configuration>Debug</Configuration>
+      <Platform>PS3</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Empty|PS3">
+      <Configuration>Empty</Configuration>
+      <Platform>PS3</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Final|PS3">
+      <Configuration>Final</Configuration>
+      <Platform>PS3</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="PreRelease|PS3">
+      <Configuration>PreRelease</Configuration>
+      <Platform>PS3</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Profile|PS3">
+      <Configuration>Profile</Configuration>
+      <Platform>PS3</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|PS3">
+      <Configuration>Release</Configuration>
+      <Platform>PS3</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectName>PS3_Jobs</ProjectName>
+    <ProjectGuid>{f8d2df02-2686-48a5-9dc5-cbe547a57348}</ProjectGuid>
+    <RootNamespace>PS3_Jobs</RootNamespace>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|PS3'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>SPU</PlatformToolset>
+    <SpursUsage>SpursJob</SpursUsage>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>SPU</PlatformToolset>
+    <SpursUsage>SpursJob</SpursUsage>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>SPU</PlatformToolset>
+    <SpursUsage>SpursJob</SpursUsage>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Final|PS3'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>SPU</PlatformToolset>
+    <SpursUsage>SpursJob</SpursUsage>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>SPU</PlatformToolset>
+    <SpursUsage>SpursJob</SpursUsage>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>SPU</PlatformToolset>
+    <SpursUsage>SpursJob</SpursUsage>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>SPU</PlatformToolset>
+    <SpursUsage>SpursJob</SpursUsage>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>SPU</PlatformToolset>
+    <SpursUsage>SpursJob</SpursUsage>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Platforms\PS3\PlatformToolsets\SPU\SCE.PS3.MultiSPURS.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|PS3'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Final|PS3'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'" Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <_ProjectFileVersion>10.0.40219.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">psn_bankrelease\</OutDir>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">psn_empty\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">psn_bankrelease\</IntDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">psn_empty\</IntDir>
+    <ExtensionsToDeleteOnClean Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)$(TargetName).ppu.obj;$(ExtensionsToDeleteOnClean)</ExtensionsToDeleteOnClean>
+    <ExtensionsToDeleteOnClean Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)$(TargetName).ppu.obj;$(ExtensionsToDeleteOnClean)</ExtensionsToDeleteOnClean>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">psn_beta\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">psn_beta\</IntDir>
+    <ExtensionsToDeleteOnClean Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)$(TargetName).ppu.obj;$(ExtensionsToDeleteOnClean)</ExtensionsToDeleteOnClean>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">psn_debug\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">psn_debug\</IntDir>
+    <ExtensionsToDeleteOnClean Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)$(TargetName).ppu.obj;$(ExtensionsToDeleteOnClean)</ExtensionsToDeleteOnClean>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">psn_final\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">psn_final\</IntDir>
+    <ExtensionsToDeleteOnClean Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)$(TargetName).ppu.obj;$(ExtensionsToDeleteOnClean)</ExtensionsToDeleteOnClean>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">psn_prerelease\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">psn_prerelease\</IntDir>
+    <ExtensionsToDeleteOnClean Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)$(TargetName).ppu.obj;$(ExtensionsToDeleteOnClean)</ExtensionsToDeleteOnClean>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">psn_profile\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">psn_profile\</IntDir>
+    <ExtensionsToDeleteOnClean Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)$(TargetName).ppu.obj;$(ExtensionsToDeleteOnClean)</ExtensionsToDeleteOnClean>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">psn_release\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">psn_release\</IntDir>
+    <ExtensionsToDeleteOnClean Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">*.obj;*.d;*.map;*.lst;*.pch;*.bin;$(TargetPath);$(OutDir)$(TargetName).ppu.obj;$(ExtensionsToDeleteOnClean)</ExtensionsToDeleteOnClean>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">$(ProjectName)</TargetName>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">empty</TargetName>
+    <SpuElfConversionUseInBuild Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">false</SpuElfConversionUseInBuild>
+    <SpuElfConversionUseInBuild Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">false</SpuElfConversionUseInBuild>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">$(ProjectName)</TargetName>
+    <SpuElfConversionUseInBuild Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">false</SpuElfConversionUseInBuild>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">$(ProjectName)</TargetName>
+    <SpuElfConversionUseInBuild Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">false</SpuElfConversionUseInBuild>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">$(ProjectName)</TargetName>
+    <SpuElfConversionUseInBuild Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">false</SpuElfConversionUseInBuild>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">$(ProjectName)</TargetName>
+    <SpuElfConversionUseInBuild Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">false</SpuElfConversionUseInBuild>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">$(ProjectName)</TargetName>
+    <SpuElfConversionUseInBuild Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">false</SpuElfConversionUseInBuild>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">$(ProjectName)</TargetName>
+    <SpuElfConversionUseInBuild Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">false</SpuElfConversionUseInBuild>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">$(VSI_CAFE_ROOT)\bin;$(SCE_PS3_ROOT)\host-win32\sn\bin;$(SCE_PS3_ROOT)\host-win32\ppu\bin;$(SCE_PS3_ROOT)\host-win32\spu\bin;$(SCE_PS3_ROOT)\host-win32\bin;$(SCE_PS3_ROOT)\host-win32\Cg\bin;$(SN_PS3_PATH)\bin;$(SN_COMMON_PATH)\bin;$(VCTargetsPath)\Platforms\PS3;$(PATH);</ExecutablePath>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">$(VSI_CAFE_ROOT)\bin;$(SCE_PS3_ROOT)\host-win32\sn\bin;$(SCE_PS3_ROOT)\host-win32\ppu\bin;$(SCE_PS3_ROOT)\host-win32\spu\bin;$(SCE_PS3_ROOT)\host-win32\bin;$(SCE_PS3_ROOT)\host-win32\Cg\bin;$(SN_PS3_PATH)\bin;$(SN_COMMON_PATH)\bin;$(VCTargetsPath)\Platforms\PS3;$(PATH);</ExecutablePath>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">$(VSI_CAFE_ROOT)\bin;$(SCE_PS3_ROOT)\host-win32\sn\bin;$(SCE_PS3_ROOT)\host-win32\ppu\bin;$(SCE_PS3_ROOT)\host-win32\spu\bin;$(SCE_PS3_ROOT)\host-win32\bin;$(SCE_PS3_ROOT)\host-win32\Cg\bin;$(SN_PS3_PATH)\bin;$(SN_COMMON_PATH)\bin;$(VCTargetsPath)\Platforms\PS3;$(PATH);</ExecutablePath>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">$(VSI_CAFE_ROOT)\bin;$(SCE_PS3_ROOT)\host-win32\sn\bin;$(SCE_PS3_ROOT)\host-win32\ppu\bin;$(SCE_PS3_ROOT)\host-win32\spu\bin;$(SCE_PS3_ROOT)\host-win32\bin;$(SCE_PS3_ROOT)\host-win32\Cg\bin;$(SN_PS3_PATH)\bin;$(SN_COMMON_PATH)\bin;$(VCTargetsPath)\Platforms\PS3;$(PATH);</ExecutablePath>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">$(VSI_CAFE_ROOT)\bin;$(SCE_PS3_ROOT)\host-win32\sn\bin;$(SCE_PS3_ROOT)\host-win32\ppu\bin;$(SCE_PS3_ROOT)\host-win32\spu\bin;$(SCE_PS3_ROOT)\host-win32\bin;$(SCE_PS3_ROOT)\host-win32\Cg\bin;$(SN_PS3_PATH)\bin;$(SN_COMMON_PATH)\bin;$(VCTargetsPath)\Platforms\PS3;$(PATH);</ExecutablePath>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">$(VSI_CAFE_ROOT)\bin;$(SCE_PS3_ROOT)\host-win32\sn\bin;$(SCE_PS3_ROOT)\host-win32\ppu\bin;$(SCE_PS3_ROOT)\host-win32\spu\bin;$(SCE_PS3_ROOT)\host-win32\bin;$(SCE_PS3_ROOT)\host-win32\Cg\bin;$(SN_PS3_PATH)\bin;$(SN_COMMON_PATH)\bin;$(VCTargetsPath)\Platforms\PS3;$(PATH);</ExecutablePath>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">$(VSI_CAFE_ROOT)\bin;$(SCE_PS3_ROOT)\host-win32\sn\bin;$(SCE_PS3_ROOT)\host-win32\ppu\bin;$(SCE_PS3_ROOT)\host-win32\spu\bin;$(SCE_PS3_ROOT)\host-win32\bin;$(SCE_PS3_ROOT)\host-win32\Cg\bin;$(SN_PS3_PATH)\bin;$(SN_COMMON_PATH)\bin;$(VCTargetsPath)\Platforms\PS3;$(PATH);</ExecutablePath>
+    <ExecutablePath Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">$(VSI_CAFE_ROOT)\bin;$(SCE_PS3_ROOT)\host-win32\sn\bin;$(SCE_PS3_ROOT)\host-win32\ppu\bin;$(SCE_PS3_ROOT)\host-win32\spu\bin;$(SCE_PS3_ROOT)\host-win32\bin;$(SCE_PS3_ROOT)\host-win32\Cg\bin;$(SN_PS3_PATH)\bin;$(SN_COMMON_PATH)\bin;$(VCTargetsPath)\Platforms\PS3;$(PATH);</ExecutablePath>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">.lib</TargetExt>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">
+    <ClCompile>
+      <AdditionalOptions>-fno-strict-aliasing -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SN_PS3_PATH)\spu\include\sn;$(SCE_PS3_ROOT)\target\spu\include;$(SCE_PS3_ROOT)\target\common\include;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>$(RAGE_DIR)/base/src/forceinclude/spu_psn_bankrelease.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizationLevel>Level2</OptimizationLevel>
+      <WarningsAsErrors>true</WarningsAsErrors>
+      <FunctionSections>true</FunctionSections>
+      <DataSections>true</DataSections>
+      <StackCheck>true</StackCheck>
+      <LdAdditionalOptions>@%(FileName).rsp %(LdAdditionalOptions)</LdAdditionalOptions>
+      <AdditionalDependencies>-lgcm_spu;-lsync2;-ldma;-latomic;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(RAGE_DIR)\lib;$(RAGE_DIR)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <GarbageCollection>true</GarbageCollection>
+    </ClCompile>
+    <PostBuildEvent>
+      <Command>$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">
+    <ClCompile>
+      <AdditionalOptions>-fno-strict-aliasing -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SN_PS3_PATH)\spu\include\sn;$(SCE_PS3_ROOT)\target\spu\include;$(SCE_PS3_ROOT)\target\common\include;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>$(RAGE_DIR)/base/src/forceinclude/spu_psn_bankrelease.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizationLevel>Level2</OptimizationLevel>
+      <WarningsAsErrors>true</WarningsAsErrors>
+      <FunctionSections>true</FunctionSections>
+      <DataSections>true</DataSections>
+      <StackCheck>true</StackCheck>
+      <LdAdditionalOptions>@%(FileName).rsp %(LdAdditionalOptions)</LdAdditionalOptions>
+      <AdditionalDependencies>-lgcm_spu;-lsync2;-ldma;-latomic;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(RAGE_DIR)\lib;$(RAGE_DIR)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <GarbageCollection>true</GarbageCollection>
+    </ClCompile>
+    <PostBuildEvent>
+      <Command>$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">
+    <ClCompile>
+      <AdditionalOptions>-fno-strict-aliasing -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SN_PS3_PATH)\spu\include\sn;$(SCE_PS3_ROOT)\target\spu\include;$(SCE_PS3_ROOT)\target\common\include;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>SN_TARGET_PS3_SPU;__GCC__;SPU;__MULTI_SPURS__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>$(RAGE_DIR)/base/src/forceinclude/spu_psn_beta.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizationLevel>Level2</OptimizationLevel>
+      <WarningsAsErrors>true</WarningsAsErrors>
+      <FunctionSections>true</FunctionSections>
+      <DataSections>true</DataSections>
+      <StackCheck>true</StackCheck>
+      <LdAdditionalOptions>@%(Filename).rsp %(LdAdditionalOptions)</LdAdditionalOptions>
+      <AdditionalDependencies>-lgcm_spu;-lsync2;-ldma;-latomic;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(RAGE_DIR)\lib;$(RAGE_DIR)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <GarbageCollection>true</GarbageCollection>
+    </ClCompile>
+    <PostBuildEvent>
+      <Command>$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">
+    <ClCompile>
+      <AdditionalOptions>-fno-strict-aliasing -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SN_PS3_PATH)\spu\include\sn;$(SCE_PS3_ROOT)\target\spu\include;$(SCE_PS3_ROOT)\target\common\include;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>$(RAGE_DIR)/base/src/forceinclude/spu_psn_debug.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizationLevel>Level2</OptimizationLevel>
+      <WarningsAsErrors>true</WarningsAsErrors>
+      <FunctionSections>true</FunctionSections>
+      <DataSections>true</DataSections>
+      <LdAdditionalOptions>@%(FileName).rsp %(LdAdditionalOptions)</LdAdditionalOptions>
+      <AdditionalDependencies>-lgcm_spu;-lsync2;-ldma;-latomic;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(RAGE_DIR)\lib;$(RAGE_DIR)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <GarbageCollection>true</GarbageCollection>
+      <StackCheck>true</StackCheck>
+    </ClCompile>
+    <PostBuildEvent>
+      <Command>$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">
+    <ClCompile>
+      <AdditionalOptions>-fno-strict-aliasing -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SN_PS3_PATH)\spu\include\sn;$(SCE_PS3_ROOT)\target\spu\include;$(SCE_PS3_ROOT)\target\common\include;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>$(RAGE_DIR)/base/src/forceinclude/spu_psn_final.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizationLevel>Level2</OptimizationLevel>
+      <WarningsAsErrors>true</WarningsAsErrors>
+      <FunctionSections>true</FunctionSections>
+      <DataSections>true</DataSections>
+      <LdAdditionalOptions>@%(FileName).rsp %(LdAdditionalOptions)</LdAdditionalOptions>
+      <AdditionalDependencies>-lgcm_spu;-lsync2;-ldma;-latomic;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(RAGE_DIR)\lib;$(RAGE_DIR)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <GarbageCollection>true</GarbageCollection>
+    </ClCompile>
+    <PostBuildEvent>
+      <Command>$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">
+    <ClCompile>
+      <AdditionalOptions>-fno-strict-aliasing -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SN_PS3_PATH)\spu\include\sn;$(SCE_PS3_ROOT)\target\spu\include;$(SCE_PS3_ROOT)\target\common\include;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>$(RAGE_DIR)/base/src/forceinclude/spu_psn_prerelease.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizationLevel>Level2</OptimizationLevel>
+      <WarningsAsErrors>true</WarningsAsErrors>
+      <FunctionSections>true</FunctionSections>
+      <DataSections>true</DataSections>
+      <LdAdditionalOptions>@%(FileName).rsp %(LdAdditionalOptions)</LdAdditionalOptions>
+      <AdditionalDependencies>-lgcm_spu;-lsync2;-ldma;-latomic;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(RAGE_DIR)\lib;$(RAGE_DIR)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <GarbageCollection>true</GarbageCollection>
+      <StackCheck>true</StackCheck>
+    </ClCompile>
+    <PostBuildEvent>
+      <Command>$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">
+    <ClCompile>
+      <AdditionalOptions>-fno-strict-aliasing -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SN_PS3_PATH)\spu\include\sn;$(SCE_PS3_ROOT)\target\spu\include;$(SCE_PS3_ROOT)\target\common\include;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>$(RAGE_DIR)/base/src/forceinclude/spu_psn_profile.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizationLevel>Level2</OptimizationLevel>
+      <WarningsAsErrors>true</WarningsAsErrors>
+      <FunctionSections>true</FunctionSections>
+      <DataSections>true</DataSections>
+      <LdAdditionalOptions>@%(FileName).rsp %(LdAdditionalOptions)</LdAdditionalOptions>
+      <AdditionalDependencies>-lgcm_spu;-lsync2;-ldma;-latomic;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(RAGE_DIR)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <GarbageCollection>true</GarbageCollection>
+    </ClCompile>
+    <PostBuildEvent>
+      <Command>$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">
+    <ClCompile>
+      <AdditionalOptions>-fno-strict-aliasing -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(SN_PS3_PATH)\spu\include\sn;$(SCE_PS3_ROOT)\target\spu\include;$(SCE_PS3_ROOT)\target\common\include;$(RAGE_DIR)\base\src;$(RAGE_DIR)\suite\src;$(RAGE_DIR)\framework\src;$(RAGE_DIR)\naturalmotion\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>SN_TARGET_PS3_SPU;NDEBUG;__GCC__;SPU;__MULTI_SPURS__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ForcedIncludeFiles>$(RAGE_DIR)/base/src/forceinclude/spu_psn_release.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizationLevel>Level2</OptimizationLevel>
+      <WarningsAsErrors>true</WarningsAsErrors>
+      <FunctionSections>true</FunctionSections>
+      <DataSections>true</DataSections>
+      <LdAdditionalOptions>@%(FileName).rsp %(LdAdditionalOptions)</LdAdditionalOptions>
+      <AdditionalDependencies>-lgcm_spu;-lsync2;-ldma;-latomic;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(RAGE_DIR)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <GarbageCollection>true</GarbageCollection>
+      <StackCheck>true</StackCheck>
+    </ClCompile>
+    <PostBuildEvent>
+      <Command>$(RS_TOOLSROOT)\script\coding\custom_steps\spurs_job_unity_postbuild.bat $(OutDir)</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\..\rage\base\src\audioengine\AmbisonicOptimizerJob_job.cpp" />
+    <ClCompile Include="..\..\rage\suite\src\softrasterizer\boxoccluder_job.cpp" />
+    <ClCompile Include="..\..\rage\suite\src\softrasterizer\boxselector_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\audioengine\CategoryControllerJob_job.cpp">
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</GenerateDebugInformation>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">Levels</OptimizationLevel>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</WarningsAsErrors>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</FunctionSections>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</DataSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</DataSections>
+    </ClCompile>
+    <ClCompile Include="..\..\rage\base\src\audioengine\CategoryUpdateJob_job.cpp">
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</GenerateDebugInformation>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">Levels</OptimizationLevel>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</WarningsAsErrors>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</FunctionSections>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</DataSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</DataSections>
+    </ClCompile>
+    <ClCompile Include="..\..\rage\framework\src\vfx\decal\decaldamage_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\rmcore\drawablespu_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\grcore\edgeExtractGeomSpu__job.cpp">
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</GenerateDebugInformation>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">Levels</OptimizationLevel>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</WarningsAsErrors>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</FunctionSections>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</DataSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</DataSections>
+    </ClCompile>
+    <ClCompile Include="..\..\rage\base\src\grcore\edgegeomspu_job.cpp">
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</GenerateDebugInformation>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">Levels</OptimizationLevel>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</WarningsAsErrors>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</FunctionSections>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</DataSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</DataSections>
+    </ClCompile>
+    <ClCompile Include="..\..\rage\base\src\audioengine\environmentupdatejob_job.cpp" />
+    <ClCompile Include="..\..\rage\suite\src\breakableglass\geometrybuilderspu_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\grcore\instancerendererspu_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\squish\squishspu_job.cpp" />
+    <ClCompile Include="..\..\rage\suite\src\softrasterizer\modelselector_job.cpp" />
+    <ClCompile Include="..\..\rage\naturalmotion\src\rockstar\NmRsCBU_DBMBalanceSolve_job.cpp" />
+    <ClCompile Include="..\..\rage\naturalmotion\src\rockstar\NmRsCBU_DBMFootPlacement_job.cpp" />
+    <ClCompile Include="..\..\rage\naturalmotion\src\rockstar\NmRsCBU_DBMPelvisControl_job.cpp" />
+    <ClCompile Include="..\..\rage\suite\src\rmptfx\ptxSpuDrawSprite_job.cpp" />
+    <ClCompile Include="..\..\rage\suite\src\rmptfx\ptxSpuDrawTrail_job.cpp" />
+    <ClCompile Include="..\..\rage\suite\src\rmptfx\ptxspuupdate_job.cpp" />
+    <ClCompile Include="..\..\rage\framework\src\fwrenderer\renderListSortJob_job.cpp" />
+    <ClCompile Include="..\..\rage\suite\src\softrasterizer\scan_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\physics\shapetestcapsulespu_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\physics\shapetestspherespu_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\physics\shapetestspu_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\physics\shapetestsweptspherespu_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\physics\shapetesttaperedsweptspherespu_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\audioengine\SoundUpdateJob_job.cpp">
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</GenerateDebugInformation>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">Levels</OptimizationLevel>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</WarningsAsErrors>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</FunctionSections>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</DataSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</DataSections>
+      <StackCheck Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">false</StackCheck>
+      <StackCheck Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">false</StackCheck>
+      <StackCheck Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">false</StackCheck>
+    </ClCompile>
+    <ClCompile Include="..\..\rage\suite\src\softrasterizer\stencilwriter_job.cpp" />
+	<ClCompile Include="..\..\rage\suite\src\softrasterizer\stencilcompareandgenerate_job.cpp" /> 
+    <ClCompile Include="..\..\rage\base\src\audiohardware\SubmixJob_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\audiosynth\synthcorejob_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\pheffects\UpdateCharacterCloth_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\pheffects\UpdateEnvironmentCloth_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\pheffects\UpdateEnvironmentRope_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\audiohardware\VirtualisationJob_job.cpp">
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">-fno-strict-aliasing -fpic -mspurs-job -Wno-multichar -Wno-reorder %(AdditionalOptions)</AdditionalOptions>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</GenerateDebugInformation>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">Levels</OptimizationLevel>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</WarningsAsErrors>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</FunctionSections>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='BankRelease|PS3'">true</DataSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Empty|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Beta|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Debug|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Final|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='PreRelease|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Profile|PS3'">true</DataSections>
+      <GenerateDebugInformation Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</GenerateDebugInformation>
+      <OptimizationLevel Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">Levels</OptimizationLevel>
+      <WarningsAsErrors Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</WarningsAsErrors>
+      <FunctionSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</FunctionSections>
+      <DataSections Condition="'$(Configuration)|$(Platform)'=='Release|PS3'">true</DataSections>
+    </ClCompile>
+    <ClCompile Include="..\..\rage\base\src\audiohardware\VoicemixJob_job.cpp" />
+    <ClCompile Include="..\..\rage\base\src\audiohardware\WavePlayerJob_job.cpp">
+      <OptimizationLevel>Levels</OptimizationLevel>
+    </ClCompile>
+    <ClCompile Include="..\..\rage\base\src\audiohardware\grainplayerjob_job.cpp" />
+    <ClCompile Include="..\..\rage\suite\src\softrasterizer\generatewatertris_job.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VS_Project\RageMisc\RageMisc_2010_unity.vcxproj">
+      <Project>{8e389b76-72c7-4d27-be63-a143654e2d6b}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Condition="'$(ConfigurationType)' == 'Makefile' and Exists('$(VCTargetsPath)\Platforms\$(Platform)\SCE.Makefile.$(Platform).targets')" Project="$(VCTargetsPath)\Platforms\$(Platform)\SCE.Makefile.$(Platform).targets">
+  </Import>
+  <Import Project="$(VCTargetsPath)\Platforms\PS3\PlatformToolsets\SPU\SCE.PS3.MultiSPURS.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

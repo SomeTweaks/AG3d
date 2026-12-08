@@ -1,0 +1,25 @@
+
+#ifndef __UNITYBUILD
+# define __UNITYBUILD
+#endif //
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/ArcadeAbilityEffects.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/Area.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/AssistedMovement.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/AssistedMovementStore.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/Action/ActionManager.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/Action/ActionFlags.cpp"
+#include "forceinclude/_unity_epilogue.h"
+#include "forceinclude/_unity_prologue.h"
+#include "../../Peds/Action/BrawlingStyle.cpp"
+#include "forceinclude/_unity_epilogue.h"

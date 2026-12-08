@@ -1,0 +1,18 @@
+-level "nm_test"
+-rag
+-usepackfiles
+-nocars
+-nopeds
+-noaudio
+-askbeforerestart
+-noautoload 
+-disablecacheloader
+-scaleform
+-nosignincheck
+-nopopups
+-rootdir=x:/NM_NOV_2010/build/dev/
+-rline_tty=display
+-net_tty=display
+-metrics_tty=error
+-nmfolder=x:/NM_NOV_2010/build/dev/naturalmotion/
+
