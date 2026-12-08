@@ -93,11 +93,11 @@ cbuffer Object : register(b1) {
 - **Smoke (3):** Large billowing column with swirl noise
 
 #### Integration Checklist
-- [ ] Allocate dynamic vertex buffer: `kMaxMaterialParticles + kMaxSandSprayParticles` × 6 verts
-- [ ] Upload per-frame: position, velocity, age, size, type, color
-- [ ] Bind `psoParticle` (alpha blend, no depth write)
-- [ ] Set ObjectCB: type in Extra.x, sizeMul in Extra.y, emissive in Extra.z
-- [ ] Sort back-to-front by camera distance for correct blending
+- Allocate dynamic vertex buffer: `kMaxMaterialParticles + kMaxSandSprayParticles` × 6 verts
+- Upload per-frame: position, velocity, age, size, type, color
+- Bind `psoParticle` (alpha blend, no depth write)
+- Set ObjectCB: type in Extra.x, sizeMul in Extra.y, emissive in Extra.z
+- Sort back-to-front by camera distance for correct blending
 
 ---
 
@@ -140,11 +140,11 @@ cbuffer Object : register(b1) {
 3. **Smoke Column (2):** Rising billowing column, dark→light gray, no emissive
 
 #### Integration Checklist
-- [ ] Spawn 18-vertex instance per explosion (3 layers)
-- [ ] Animate Extra.x (age) 0→1 over ~1.5s
-- [ ] Push flash light to deferred/clustered light buffer using Extra3
-- [ ] Enable heat-haze post-process when Extra2.w > 0
-- [ ] Sort layers: shockwave → fireball → smoke (additive → alpha)
+- Spawn 18-vertex instance per explosion (3 layers)
+- Animate Extra.x (age) 0→1 over ~1.5s
+- Push flash light to deferred/clustered light buffer using Extra3
+- Enable heat-haze post-process when Extra2.w > 0
+- Sort layers: shockwave → fireball → smoke (additive → alpha)
 
 ---
 
@@ -192,12 +192,12 @@ cbuffer Object : register(b1) {
 - **Usage:** Vertex shader reads buffer to render splash rings at impact points
 
 #### Integration Checklist
-- [ ] Spawn streak instances in camera frustum (cull by Extra3.x/y)
-- [ ] Update positions each frame: `pos += velocity * dt`
-- [ ] Respawn behind camera when lifetime expires
-- [ ] Scale instance count by `SkyParams.y` (rain intensity)
-- [ ] Optional: Dispatch CSMain to generate splash ring data
-- [ ] Render splash rings as separate pass (additive, expanding rings)
+- Spawn streak instances in camera frustum (cull by Extra3.x/y)
+- Update positions each frame: `pos += velocity * dt`
+- Respawn behind camera when lifetime expires
+- Scale instance count by `SkyParams.y` (rain intensity)
+- Optional: Dispatch CSMain to generate splash ring data
+- Render splash rings as separate pass (additive, expanding rings)
 
 ---
 
@@ -240,11 +240,11 @@ cbuffer Object : register(b1) {
 - `SV_TARGET`: float4 HDR, flash core >20× emissive, tracer head bright
 
 #### Integration Checklist
-- [ ] Flash: single 6-vert quad at muzzle position, age 0→1 in ~0.1s
-- [ ] Push flash light to light buffer using Extra3 (position, radius, intensity)
-- [ ] Tracer: emit segment chain (6 verts each) along bullet path
-- [ ] Animate tracer age; fade head→tail via uv.y
-- [ ] Enable heat-haze post when flash Extra2.w > 0
+- Flash: single 6-vert quad at muzzle position, age 0→1 in ~0.1s
+- Push flash light to light buffer using Extra3 (position, radius, intensity)
+- Tracer: emit segment chain (6 verts each) along bullet path
+- Animate tracer age; fade head→tail via uv.y
+- Enable heat-haze post when flash Extra2.w > 0
 
 ---
 
@@ -296,20 +296,20 @@ dxc.exe -nologo -Ges -T cs_5_0 -E CSMain -I src/Shaders -Fo out.cso src/Shaders/
 ## Integration Checklist (Editor Binding)
 
 ### Pipeline State Objects
-- [ ] Create `psoParticleV2`: Alpha blend, DepthTest=On, DepthWrite=Off, Cull=None
-- [ ] Create `psoExplosionV2`: Additive blend (fireball/shock), Alpha blend (smoke), DepthTest=On, DepthWrite=Off
-- [ ] Create `psoRainV2`: Alpha blend, DepthTest=On, DepthWrite=Off
-- [ ] Create `psoMuzzleFlashV2`: Additive blend, DepthTest=On, DepthWrite=Off
+- Create `psoParticleV2`: Alpha blend, DepthTest=On, DepthWrite=Off, Cull=None
+- Create `psoExplosionV2`: Additive blend (fireball/shock), Alpha blend (smoke), DepthTest=On, DepthWrite=Off
+- Create `psoRainV2`: Alpha blend, DepthTest=On, DepthWrite=Off
+- Create `psoMuzzleFlashV2`: Additive blend, DepthTest=On, DepthWrite=Off
 
 ### Vertex Buffers
-- [ ] Particle: Dynamic VB, stride=sizeof(MeshVertex)=48B, max 6144 verts (1024 particles × 6)
-- [ ] Explosion: Dynamic VB, 108 verts/frame (3 explosions × 18)
-- [ ] Rain: Dynamic VB, 30k verts (5k streaks × 6)
-- [ ] MuzzleFlash: Dynamic VB, 6 verts flash + 6×N tracer segments
+- Particle: Dynamic VB, stride=sizeof(MeshVertex)=48B, max 6144 verts (1024 particles × 6)
+- Explosion: Dynamic VB, 108 verts/frame (3 explosions × 18)
+- Rain: Dynamic VB, 30k verts (5k streaks × 6)
+- MuzzleFlash: Dynamic VB, 6 verts flash + 6×N tracer segments
 
 ### Constant Buffer Updates (per frame)
-- [ ] FrameCB: Standard (already uploaded by EditorApp)
-- [ ] ObjectCB: Per-effect-type (update Extra/Extra2/Extra3 before each draw)
+- FrameCB: Standard (already uploaded by EditorApp)
+- ObjectCB: Per-effect-type (update Extra/Extra2/Extra3 before each draw)
 
 ### Draw Calls (in Render3D order)
 1. **Opaque geometry** (terrain, buildings, props)
@@ -321,14 +321,14 @@ dxc.exe -nologo -Ges -T cs_5_0 -E CSMain -I src/Shaders -Fo out.cso src/Shaders/
 7. **Post-process** (bloom, heat-haze from explosion/flash alpha channel)
 
 ### Light Integration
-- [ ] Explosion flash: Push point light (Extra3.xyz, Extra3.w radius, Extra.z intensity) to light buffer for 1 frame
-- [ ] Muzzle flash: Push point light (Extra3.xyz, Extra3.w radius, Extra2.w intensity) for 1 frame
-- [ ] Tracer: Optional small light at head for tracer rounds
+- Explosion flash: Push point light (Extra3.xyz, Extra3.w radius, Extra.z intensity) to light buffer for 1 frame
+- Muzzle flash: Push point light (Extra3.xyz, Extra3.w radius, Extra2.w intensity) for 1 frame
+- Tracer: Optional small light at head for tracer rounds
 
 ### Heat Haze Post-Process
-- [ ] Read distortion strength from alpha channel of explosion/flash render target
-- [ ] Apply full-screen distortion pass before bloom composite
-- [ ] Mask by Extra2.w (explosion) / Extra2.w (flash)
+- Read distortion strength from alpha channel of explosion/flash render target
+- Apply full-screen distortion pass before bloom composite
+- Mask by Extra2.w (explosion) / Extra2.w (flash)
 
 ---
 

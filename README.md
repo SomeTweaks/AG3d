@@ -52,15 +52,15 @@ I can take a custom engine written in C++.
 
 ## Roadmap
 
--   [x] Core engine loop
--   [x] 3D rendering pipeline
--   [x] Basic physics and projectiles
--   [x] `PhysicsVehicles`
--   [x] `PhysicsWater`
--   [x] ImGui editor viewport
--   [x] Parameter inspector
--   [ ] More procedural mesh generation
--   [ ] Draw-call optimization
+-   Core engine loop
+-   3D rendering pipeline
+-   Basic physics and projectiles
+-   `PhysicsVehicles`
+-   `PhysicsWater`
+-   ImGui editor viewport
+-   Parameter inspector
+-   More procedural mesh generation
+-   Draw-call optimization
 
 ## Building
 

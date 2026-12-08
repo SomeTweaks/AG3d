@@ -329,34 +329,34 @@ blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
 
 ### Build + shader loading
 
-- [ ] Keep shader at `src\Shaders\v22ui\OverlayV2.hlsl`; `ShaderDirectory() + file` means use `CreateShaderFromFile("v22ui/OverlayV2.hlsl", ...)`.
-- [ ] `CreateShaderFromFile("v22ui/OverlayV2.hlsl", "VSMain", "vs_5_0", overlayV2VS, nullptr, nullptr);`
-- [ ] `CreateShaderFromFile("v22ui/OverlayV2.hlsl", "PSMain", "ps_5_0", overlayV2PS, nullptr, nullptr);`
-- [ ] `OverlayV2VS` / `OverlayV2PS` `ComPtr<ID3DBlob>`; on self-contained builds copy `v22ui/OverlayV2.hlsl` preserving `v22ui/`, or set `AG3D_SHADER_DIR`; executable `Shaders/` is checked. Source-tree fallback already points at `F:/AG3D/AG3dC++/src/Shaders/`.
-- [ ] No CMake change: runtime shader loading. If an install/package step snapshots only `src\Shaders\*.hlsl`, extend packaging separately **only in a later authorized change**; do not edit CMake in this task.
-- [ ] No `src\Editor`, `src\PCG`, `tools`, existing `src\Shaders`, `v22`, `v22fx`, `v22rh`, `ENGINE_DOCS.md`, or existing shader file changes.
+- Keep shader at `src\Shaders\v22ui\OverlayV2.hlsl`; `ShaderDirectory() + file` means use `CreateShaderFromFile("v22ui/OverlayV2.hlsl", ...)`.
+- `CreateShaderFromFile("v22ui/OverlayV2.hlsl", "VSMain", "vs_5_0", overlayV2VS, nullptr, nullptr);`
+- `CreateShaderFromFile("v22ui/OverlayV2.hlsl", "PSMain", "ps_5_0", overlayV2PS, nullptr, nullptr);`
+- `OverlayV2VS` / `OverlayV2PS` `ComPtr<ID3DBlob>`; on self-contained builds copy `v22ui/OverlayV2.hlsl` preserving `v22ui/`, or set `AG3D_SHADER_DIR`; executable `Shaders/` is checked. Source-tree fallback already points at `F:/AG3D/AG3dC++/src/Shaders/`.
+- No CMake change: runtime shader loading. If an install/package step snapshots only `src\Shaders\*.hlsl`, extend packaging separately **only in a later authorized change**; do not edit CMake in this task.
+- No `src\Editor`, `src\PCG`, `tools`, existing `src\Shaders`, `v22`, `v22fx`, `v22rh`, `ENGINE_DOCS.md`, or existing shader file changes.
 
 ### Root signature + CBV + resources
 
-- [ ] Reuse an unused `D3D12_ROOT_PARAMETER_TYPE_CBV` at shader register **`b0`**, or create a dedicated root signature. Do **not** accidentally leave AG3D `FrameCB` at `b0`; `OverlayV2CB` layout differs. Save / restore `b0` after this draw if subsequent passes expect `FrameCB`.
-- [ ] `D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT`.
-- [ ] `SetGraphicsRootConstantBufferView(b0RootParam, overlayV2CBAddress);`.
-- [ ] `overlayV2CB` `CreateUploadResource(... sizeof(OverlayV2CB) rounded ...)`, persistent per frame (`kFrameCount=2` recommended), map / copy, `CBV.BufferLocation`, `CBV.SizeInBytes`, `SetGraphicsRootConstantBufferView`.
-- [ ] Fill `ViewProj`, `CameraPos`, `Viewport`, `Time`, `RenderMode`, `Flags`, `DepthTest`, `PulseParams`, `HoverColor`, `GridFade`, `ExtraParams`, `LabelUVScale`. Zero padding. Set `RenderMode=OVERLAY_V2_MODE_SOLID`, `Flags=0`, `DepthTest=0`, `ExtraParams.y=0.5`, `PulseParams=(2,0.25,0,0.35)`, `HoverColor=(1,1,1,1.1)` as neutral starting values.
-- [ ] `Viewport=(width,height,1/width,1/height)` of the current render target.
-- [ ] `ExtraParams=(lineWidthPx,alphaTest,depthBias,0)`; `lineWidthPx` is caller-side; `depthBias` only affects shader-side `DepthTest`.
-- [ ] **Shader-side depth:** add `SceneDepth` SRV at `t0`, `D3D12_DESCRIPTOR_RANGE_TYPE_SRV`, bind read-only previous scene depth, set `SceneDepth` root descriptor table `register(t0)`, `FLAG_DEPTH_TEST`, or `DepthTest=1`. Do not read/write same depth subresource in one pass. `FLAG_DEPTH_REVERSED` only if projection uses reverse-Z. `D3D12_RESOURCE_STATE_DEPTH_READ` / `D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE`. Restore `D3D12_RESOURCE_STATE_DEPTH_WRITE` afterwards if required, as current `Render3D` does.
-- [ ] **Fixed-function depth:** leave shader `DepthTest=0`, choose `D3D12_DEPTH_STENCIL_DESC.DepthEnable`, `DepthWriteMask=ZERO`, `DepthFunc`, and attach read-only / writable matching `DSVFormat=DXGI_FORMAT_D32_FLOAT`; `SceneDepth` need not be bound. `DepthTest` CB alone does not change PSO state.
-- [ ] **Label atlas:** add SRV `t1`, clamp + linear sampler `s0`, `FLAG_LABEL_ATLAS`, `LabelUVScale`, `MODE_DISTANCE_LABEL`, `ExtraParams.y`; atlas in `D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE`. Bind dummy if shared root always requires `t1/s0`.
-- [ ] `SceneDepth`, `LabelAtlas`, `LabelSampler` are optional; compilation does not require runtime bindings.
+- Reuse an unused `D3D12_ROOT_PARAMETER_TYPE_CBV` at shader register **`b0`**, or create a dedicated root signature. Do **not** accidentally leave AG3D `FrameCB` at `b0`; `OverlayV2CB` layout differs. Save / restore `b0` after this draw if subsequent passes expect `FrameCB`.
+- `D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT`.
+- `SetGraphicsRootConstantBufferView(b0RootParam, overlayV2CBAddress);`.
+- `overlayV2CB` `CreateUploadResource(... sizeof(OverlayV2CB) rounded ...)`, persistent per frame (`kFrameCount=2` recommended), map / copy, `CBV.BufferLocation`, `CBV.SizeInBytes`, `SetGraphicsRootConstantBufferView`.
+- Fill `ViewProj`, `CameraPos`, `Viewport`, `Time`, `RenderMode`, `Flags`, `DepthTest`, `PulseParams`, `HoverColor`, `GridFade`, `ExtraParams`, `LabelUVScale`. Zero padding. Set `RenderMode=OVERLAY_V2_MODE_SOLID`, `Flags=0`, `DepthTest=0`, `ExtraParams.y=0.5`, `PulseParams=(2,0.25,0,0.35)`, `HoverColor=(1,1,1,1.1)` as neutral starting values.
+- `Viewport=(width,height,1/width,1/height)` of the current render target.
+- `ExtraParams=(lineWidthPx,alphaTest,depthBias,0)`; `lineWidthPx` is caller-side; `depthBias` only affects shader-side `DepthTest`.
+- **Shader-side depth:** add `SceneDepth` SRV at `t0`, `D3D12_DESCRIPTOR_RANGE_TYPE_SRV`, bind read-only previous scene depth, set `SceneDepth` root descriptor table `register(t0)`, `FLAG_DEPTH_TEST`, or `DepthTest=1`. Do not read/write same depth subresource in one pass. `FLAG_DEPTH_REVERSED` only if projection uses reverse-Z. `D3D12_RESOURCE_STATE_DEPTH_READ` / `D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE`. Restore `D3D12_RESOURCE_STATE_DEPTH_WRITE` afterwards if required, as current `Render3D` does.
+- **Fixed-function depth:** leave shader `DepthTest=0`, choose `D3D12_DEPTH_STENCIL_DESC.DepthEnable`, `DepthWriteMask=ZERO`, `DepthFunc`, and attach read-only / writable matching `DSVFormat=DXGI_FORMAT_D32_FLOAT`; `SceneDepth` need not be bound. `DepthTest` CB alone does not change PSO state.
+- **Label atlas:** add SRV `t1`, clamp + linear sampler `s0`, `FLAG_LABEL_ATLAS`, `LabelUVScale`, `MODE_DISTANCE_LABEL`, `ExtraParams.y`; atlas in `D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE`. Bind dummy if shared root always requires `t1/s0`.
+- `SceneDepth`, `LabelAtlas`, `LabelSampler` are optional; compilation does not require runtime bindings.
 
 ### Pipeline states
 
-- [ ] **Line PSO:** shaders `VSMain` + `PSMain`; `overlayV2Layout`, `_countof`; `D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE`; render target + `RTVFormats[0]`, `SampleDesc.Count` matching; `SampleMask=UINT_MAX`; `DSVFormat=DXGI_FORMAT_D32_FLOAT` or `UNKNOWN` matching whether DSV is attached; `FillMode=SOLID`; `CullMode=NONE`; `FrontCounterClockwise=FALSE`; `DepthClipEnable=TRUE`; alpha blend above; `DepthWriteMask=ZERO`.
-- [ ] **Quad PSO:** clone line PSO; `D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE`; same shaders / layout / render target; `CullMode=NONE`.
-- [ ] **RenderTarget vs display:** use `psoLineDisplay` equivalent on backbuffer `gpu.rtvFormat`, `DSVFormat=UNKNOWN`, `DepthEnable=FALSE`, no DSV, `DepthWriteMask=ZERO`, `DepthFunc=ALWAYS`, `renderTargetState=RENDER_TARGET`, backbuffer barriers restored; **or** scene-HDR `kSceneHdrFormat`, scene depth, scene blend + color conversion. Do not accidentally create `RTVFormats[0]=kSceneHdrFormat` while rendering backbuffer `gpu.rtvFormat`.
-- [ ] **`applyObject`:** call `applyObject({0,0,0},{0,0,0},{1,1,1},{1,1,1,1},{0,0,0,0},{0,0,0,0});` only if shared renderer expects `b1`; `OverlayV2` itself does not read `b1`. Existing `FrameCB`, `ObjectCB`, samplers at other registers do not need modification but `b0` must contain `OverlayV2CB` for this PSO.
-- [ ] `cmd->IASetVertexBuffers(0,1,&lineView);`, `cmd->IASetPrimitiveTopology(...);`, `cmd->DrawInstanced(vertexCount,1,0,0);`.
+- **Line PSO:** shaders `VSMain` + `PSMain`; `overlayV2Layout`, `_countof`; `D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE`; render target + `RTVFormats[0]`, `SampleDesc.Count` matching; `SampleMask=UINT_MAX`; `DSVFormat=DXGI_FORMAT_D32_FLOAT` or `UNKNOWN` matching whether DSV is attached; `FillMode=SOLID`; `CullMode=NONE`; `FrontCounterClockwise=FALSE`; `DepthClipEnable=TRUE`; alpha blend above; `DepthWriteMask=ZERO`.
+- **Quad PSO:** clone line PSO; `D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE`; same shaders / layout / render target; `CullMode=NONE`.
+- **RenderTarget vs display:** use `psoLineDisplay` equivalent on backbuffer `gpu.rtvFormat`, `DSVFormat=UNKNOWN`, `DepthEnable=FALSE`, no DSV, `DepthWriteMask=ZERO`, `DepthFunc=ALWAYS`, `renderTargetState=RENDER_TARGET`, backbuffer barriers restored; **or** scene-HDR `kSceneHdrFormat`, scene depth, scene blend + color conversion. Do not accidentally create `RTVFormats[0]=kSceneHdrFormat` while rendering backbuffer `gpu.rtvFormat`.
+- **`applyObject`:** call `applyObject({0,0,0},{0,0,0},{1,1,1},{1,1,1,1},{0,0,0,0},{0,0,0,0});` only if shared renderer expects `b1`; `OverlayV2` itself does not read `b1`. Existing `FrameCB`, `ObjectCB`, samplers at other registers do not need modification but `b0` must contain `OverlayV2CB` for this PSO.
+- `cmd->IASetVertexBuffers(0,1,&lineView);`, `cmd->IASetPrimitiveTopology(...);`, `cmd->DrawInstanced(vertexCount,1,0,0);`.
 
 ### Replace / adapt `UploadLines`
 
@@ -370,16 +370,16 @@ void UploadLines(ID3D12GraphicsCommandList*, const std::vector<LineVertex>&);
 // DrawInstanced(lines.size(),1,0,0);
 ```
 
-- [ ] Keep `UploadLines` untouched for `psoLine` / `psoLineDisplay`; add `UploadLinesV2` rather than changing its meaning.
-- [ ] `UploadLinesV2(cmd, lines, mode, flags, depthTest, topology, pso)` or per-draw `OverlayV2Draw`; verify `!lines.empty()`, `lineMapped`, `lines.size() <= lineCapacity`, byte capacity `sizeof(LineVertex)*lines.size()`, and `UINT` narrowing.
-- [ ] `memcpy(lineMapped, lines.data(), sizeof(LineVertex)*lines.size());`; `lineView.SizeInBytes=UINT(sizeof(LineVertex)*lines.size());`; `lineView.StrideInBytes=sizeof(LineVertex);`.
-- [ ] Upload `OverlayV2CB`; `SetPipelineState(pso);`; `SetGraphicsRootConstantBufferView(...);`; bind optional `t0/t1/s0`; `IASetPrimitiveTopology`; `IASetVertexBuffers`; `DrawInstanced`.
-- [ ] `LINELIST` requires even `vertexCount`; every two `LineVertex`s form one segment. `TRIANGLELIST` quads require `vertexCount % 6 == 0`. `MODE_LINE_AA_QUAD` requires matching expanded quads + per-vertex `COLOR0` repeated as needed. `MODE_CITY_NODE_HANDLE` + `FLAG_NODE_DISC`, `MODE_DISTANCE_LABEL`, and `MODE_LINE_AA_QUAD` require matching six-vertex quads as noted.
-- [ ] **Replace one combined `UploadLines(cmd, overlayLines)` call only after grouping.** Current `overlayLines` contains mixed audio, selection, sculpt, foliage, terrain, water, city, road, grid packets. `RenderMode` / `Flags` are per draw, not per `LineVertex`, so either:
+- Keep `UploadLines` untouched for `psoLine` / `psoLineDisplay`; add `UploadLinesV2` rather than changing its meaning.
+- `UploadLinesV2(cmd, lines, mode, flags, depthTest, topology, pso)` or per-draw `OverlayV2Draw`; verify `!lines.empty()`, `lineMapped`, `lines.size() <= lineCapacity`, byte capacity `sizeof(LineVertex)*lines.size()`, and `UINT` narrowing.
+- `memcpy(lineMapped, lines.data(), sizeof(LineVertex)*lines.size());`; `lineView.SizeInBytes=UINT(sizeof(LineVertex)*lines.size());`; `lineView.StrideInBytes=sizeof(LineVertex);`.
+- Upload `OverlayV2CB`; `SetPipelineState(pso);`; `SetGraphicsRootConstantBufferView(...);`; bind optional `t0/t1/s0`; `IASetPrimitiveTopology`; `IASetVertexBuffers`; `DrawInstanced`.
+- `LINELIST` requires even `vertexCount`; every two `LineVertex`s form one segment. `TRIANGLELIST` quads require `vertexCount % 6 == 0`. `MODE_LINE_AA_QUAD` requires matching expanded quads + per-vertex `COLOR0` repeated as needed. `MODE_CITY_NODE_HANDLE` + `FLAG_NODE_DISC`, `MODE_DISTANCE_LABEL`, and `MODE_LINE_AA_QUAD` require matching six-vertex quads as noted.
+- **Replace one combined `UploadLines(cmd, overlayLines)` call only after grouping.** Current `overlayLines` contains mixed audio, selection, sculpt, foliage, terrain, water, city, road, grid packets. `RenderMode` / `Flags` are per draw, not per `LineVertex`, so either:
   - split `overlayLines` into per-mode vectors; or
   - add `UploadLinesV2(..., mode, flags, ...)` calls per feature; or
   - render all as `MODE_SOLID` if no v2 feature is desired.
-- [ ] Map existing calls without changing their contents:
+- Map existing calls without changing their contents:
   - `PushBoxLines` selection `RenderMode=OVERLAY_V2_MODE_SELECTION_OUTLINE`; `Flags |= FLAG_PULSE`, `DepthTest`, `FLAG_HOVER`, `FLAG_SELECTED` per draw.
   - sculpt `PushCircleLines` + sculpt lines `RenderMode=OVERLAY_V2_MODE_BRUSH_CIRCLE`; terrain `COLOR0=(1,.72,.25,1)`; suggested stem lines can remain `MODE_SOLID`.
   - foliage `PushCircleLines` `RenderMode=OVERLAY_V2_MODE_BRUSH_CIRCLE`; add `(0.42,.95,.36,1)` / erase `(1,.35,.28,1)`.
@@ -391,23 +391,23 @@ void UploadLines(ID3D12GraphicsCommandList*, const std::vector<LineVertex>&);
   - `CreateGrid` minor / major split `RenderMode=OVERLAY_V2_MODE_GRID_MINOR` / `GRID_MAJOR`; `FLAG_GRID_FADE`; axes `MODE_SOLID`.
   - audio `PushCircleLines` + stem can remain `MODE_SOLID`, or use `MODE_BRUSH_CIRCLE` only if semantics should share hover/pulse.
   - water boundary `MODE_SOLID` or `MODE_CITY_BOUNDARY`, per-vertex `COLOR0=(.35,.85,1,.9)`.
-- [ ] Add `MODE_DISTANCE_LABEL`, `MODE_GIZMO_TRANSLATE`, `MODE_GIZMO_ROTATE`, `MODE_GIZMO_SCALE`, `MODE_HOVER` draws when corresponding editor packets are implemented. They are not synthesized by `UploadLines`.
-- [ ] Keep `overlayLines`, `overlayVisibleNodes`, `lineBuffer`, `lineView`, `lineMapped`, `lineCapacity`, `CreateLineBuffer`, `LineVertex`, `PushBoxLines`, `PushCircleLines`, `kMaxCityBoundaryNodes`, `cityBoundary*`, `roadDraft`, `applyObject` semantics intact unless a later authorized renderer change says otherwise.
+- Add `MODE_DISTANCE_LABEL`, `MODE_GIZMO_TRANSLATE`, `MODE_GIZMO_ROTATE`, `MODE_GIZMO_SCALE`, `MODE_HOVER` draws when corresponding editor packets are implemented. They are not synthesized by `UploadLines`.
+- Keep `overlayLines`, `overlayVisibleNodes`, `lineBuffer`, `lineView`, `lineMapped`, `lineCapacity`, `CreateLineBuffer`, `LineVertex`, `PushBoxLines`, `PushCircleLines`, `kMaxCityBoundaryNodes`, `cityBoundary*`, `roadDraft`, `applyObject` semantics intact unless a later authorized renderer change says otherwise.
 
 ### Verification after later authorized wiring
 
-- [ ] Existing renderer compile + smoke test (not done in this shader-only task).
-- [ ] Render solid line + quad; verify `POSITION` + `COLOR0` + 28-byte stride; verify `ViewProj` transpose.
-- [ ] Verify per-vertex RGBA, `Time`, pulse `speed/amount/phase`, hover tint + blend, selected state.
-- [ ] Verify `DepthTest=0/1`, `SceneDepth`, `DepthBias`, forward / reverse-Z, `DepthWriteMask=ZERO`, read-only depth barriers; verify no pipeline + shader double rejection surprises.
-- [ ] Verify translate / rotate / scale geometry, clockwise winding, `CullMode`, axis colors, hovered / dragged axis; verify gizmo picking separately.
-- [ ] Verify terrain / water / foliage brush circles, radius, projection, `+offset`, per-brush colors; verify brush hit tracking separately.
-- [ ] Verify city `N=0/1/2`, open / closed, `cityBoundaryDraggedNode`, `FLAG_SELECTED`, node `visibleNodes`, `nodeStride`, last-node handling, capacity, terrain height sampling.
-- [ ] Verify road `N=0/1/2`, `RoadDraft`, `CommitRoadDraft`, road type / width only in renderer; verify current last segment + optional preview.
-- [ ] Verify `CreateGrid` minor / major split, `GridFade` start < end, `FLAG_GRID_FADE`, `FLT_MAX`, axes, CPU culling; compare distance scale in world units.
-- [ ] Verify label six-vertex order, `QuadUV`, `ExtraParams.y`, `FLAG_ALPHA_TEST`, `MODE_DISTANCE_LABEL`, `DepthTest`, optional atlas rect + alpha, color space; no font atlas implementation in this shader.
-- [ ] Verify `MODE_LINE_AA_QUAD` expanded quads, `Q`, `A`,`B`,`P`,`halfWidth`, `fwidth`, endpoint caps, perpendicular choice, DSR render resolution, `CullMode`; verify ordinary `LINELIST` fallback.
-- [ ] GPU-profile 30 FPS / 33.3 ms target on RDNA 3.5 / Xbox Series S; verify 60 FPS on Series X if relevant; verify FSR 4 + Dynamic Resolution Scaling interaction separately. No frame-time or GPU memory measurement was performed for this shader-only change.
+- Existing renderer compile + smoke test (not done in this shader-only task).
+- Render solid line + quad; verify `POSITION` + `COLOR0` + 28-byte stride; verify `ViewProj` transpose.
+- Verify per-vertex RGBA, `Time`, pulse `speed/amount/phase`, hover tint + blend, selected state.
+- Verify `DepthTest=0/1`, `SceneDepth`, `DepthBias`, forward / reverse-Z, `DepthWriteMask=ZERO`, read-only depth barriers; verify no pipeline + shader double rejection surprises.
+- Verify translate / rotate / scale geometry, clockwise winding, `CullMode`, axis colors, hovered / dragged axis; verify gizmo picking separately.
+- Verify terrain / water / foliage brush circles, radius, projection, `+offset`, per-brush colors; verify brush hit tracking separately.
+- Verify city `N=0/1/2`, open / closed, `cityBoundaryDraggedNode`, `FLAG_SELECTED`, node `visibleNodes`, `nodeStride`, last-node handling, capacity, terrain height sampling.
+- Verify road `N=0/1/2`, `RoadDraft`, `CommitRoadDraft`, road type / width only in renderer; verify current last segment + optional preview.
+- Verify `CreateGrid` minor / major split, `GridFade` start < end, `FLAG_GRID_FADE`, `FLT_MAX`, axes, CPU culling; compare distance scale in world units.
+- Verify label six-vertex order, `QuadUV`, `ExtraParams.y`, `FLAG_ALPHA_TEST`, `MODE_DISTANCE_LABEL`, `DepthTest`, optional atlas rect + alpha, color space; no font atlas implementation in this shader.
+- Verify `MODE_LINE_AA_QUAD` expanded quads, `Q`, `A`,`B`,`P`,`halfWidth`, `fwidth`, endpoint caps, perpendicular choice, DSR render resolution, `CullMode`; verify ordinary `LINELIST` fallback.
+- GPU-profile 30 FPS / 33.3 ms target on RDNA 3.5 / Xbox Series S; verify 60 FPS on Series X if relevant; verify FSR 4 + Dynamic Resolution Scaling interaction separately. No frame-time or GPU memory measurement was performed for this shader-only change.
 
 ## Performance notes
 

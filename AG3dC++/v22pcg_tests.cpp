@@ -531,6 +531,26 @@ int main() {
         ValidateMesh(dgRes.lod[0]);
     }
 
+    // Stress: long cable-stayed span with heavy traffic deck.
+    {
+        BridgeParams longSpan;
+        longSpan.style = BridgeStyle::CableStayed;
+        longSpan.start[0] = -150.0f;
+        longSpan.start[1] = 9.0f;
+        longSpan.end[0] = 150.0f;
+        longSpan.end[1] = 9.0f;
+        longSpan.deckWidth = 14.0f;
+        longSpan.clearance = 8.0f;
+        longSpan.seed = 4242;
+        const BridgeResult lsRes = BridgeGenerator::Generate(longSpan);
+        float lsM[3];
+        lsRes.SampleCenterline(0.5f, lsM);
+        Require(lsM[1] >= longSpan.clearance - 1.0e-3f);
+        for (int lod = 0; lod < 2; ++lod) {
+            Require(!lsRes.lod[lod].Empty());
+            ValidateMesh(lsRes.lod[lod]);
+        }
+
     // -------------------------------------------------------------------------
     //  C. StreetFurniture
     // -------------------------------------------------------------------------

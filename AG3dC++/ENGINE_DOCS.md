@@ -200,13 +200,13 @@ immutable.
 
 ### Changelog (v22)
 
-- [general] Fixed a deterministic energy pump in `ActiveRagdoll::SolveDistanceJoints()`:
+- Fixed a deterministic energy pump in `ActiveRagdoll::SolveDistanceJoints()`:
   bone velocity must not be folded into positional constraint corrections,
   because `Step()` derives velocity from position change (amplified by 1/dt per
   solver iteration). Explosion moves from frame 2 to ~frame 25; the remaining
   ground/cone/distance instability still fails `ragdoll_tests` and is documented
   in `docs\TESTS_v22.md` as out of scope for this release.
-- [general] Completed `ProjectSerializer::BuildArchive()` — all nine remaining
+- Completed `ProjectSerializer::BuildArchive()` — all nine remaining
   typed sections (terrain chunks, model refs, interior zones with prop overrides,
   map icons, buildings, road splines, vehicles, missions, audio bindings) are
   count-prefixed binary payloads. `SaveArchive`/`LoadArchive` now use format v2
@@ -214,13 +214,13 @@ immutable.
   loadable, unknown versions are rejected, and corrupt section ranges are
   validated. `FindSectionPayload`/`ExtractArchiveSections` decode archive data;
   round-trip, legacy and corruption tests were added to `SceneSerializer_tests.cpp`.
-- [general] `tools\v22_verify.cmd`: all 40 HLSL entry points found in
+- `tools\v22_verify.cmd`: all 40 HLSL entry points found in
   `src\Shaders` are dxc-compiled (`PhotorealWeathering.hlsl` has no entry point),
   and the headless editor run now also asserts a zero exit code, the
   `AG3D_QUIT_AFTER reached` / main-loop-exited / clean-shutdown log markers, and
   no `editor_crash.txt` (stale crash files are removed before the run).
-- [TODO pcg-coder] Insert the PCG agent's landed v22 items here.
-- [TODO render-tech] Insert the render agent's landed v22 items here.
+- Insert the PCG developer's landed v22 items here.
+- Insert the render developer's landed v22 items here.
 
 ## Version
 ag3dc++ v2026.12 - Deterministic C++20 Game Engine Framework

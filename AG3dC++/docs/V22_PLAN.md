@@ -1,6 +1,6 @@
 # AG3D v22 — Plan, Ownership Map and Integration Checklist
 
-**Status:** draft for the v22 lead (main agent).
+**Status:** draft for the v22 lead (main developer).
 **Date:** 2026-12-08.
 **Scope of this document:** what landed in the `general B` workstream, who owns
 what in the v22 wave, what the lead still has to wire up, and what can go
@@ -11,7 +11,7 @@ wrong.
 
 ---
 
-## 1. What landed (general agent B — this workstream)
+## 1. What landed (general  — this workstream)
 
 | File | Kind | Purpose |
 |------|------|---------|
@@ -21,14 +21,14 @@ wrong.
 | `AG3dC++/tools/v22/bench.cmd` | new tool | Perf/stability smoke bench: shader-matrix wall clock, feature-test build+run, 5× repeated-run output stability. |
 | `AG3dC++/docs/V22_PLAN.md` | new doc | This file. |
 
-No existing file was modified by agent B. CMake registration, `ENGINE_DOCS.md`
+No existing file was modified by . CMake registration, `ENGINE_DOCS.md`
 changelog entries and shader swaps are the lead's job (§4).
 
 ---
 
-## 2. Agent ownership map (v22 wave)
+## 2. developer ownership map (v22 wave)
 
-| Agent | Model / workstream | Owns (write access) | Landed in v22 |
+| Workstream | Notes | Owns (write access) | Landed in v22 |
 |-------|--------------------|---------------------|---------------|
 | **main (lead)** | integration | `CMakeLists.txt`, `ENGINE_DOCS.md`, `Release\v22`, `tools\v22_verify.cmd` | Shutdown double-free fix (audit S1), defensive texture/particle guards, editor per-frame perf pass, `ProjectSerializer` archive **v2** with section table, `tools\v22_verify.cmd` (40-entry dxc gate), ragdoll energy-pump fix. |
 | **general A** | tests + docs | `*_tests.cpp` (existing), `ENGINE_DOCS.md` changelog, `docs/TESTS_v22.md` | Extended `SceneSerializer_tests.cpp` with `.agproj` round-trip / legacy-v1 / corruption cases; recorded the v22 ctest baseline (17/18, `ragdoll_tests` failing) in `docs/TESTS_v22.md`. |
@@ -38,14 +38,14 @@ changelog entries and shader swaps are the lead's job (§4).
 | **render-tech** | shaders / renderer | `src/Shaders/**`, `src/Renderer/**` | `src/Shaders/v22fx/` (Particle/Explosion/Rain/MuzzleFlash, 9 entry points), `src/Shaders/v22rh/` (ReHuman V2 set — **headers/stubs only, see R4**), `src/Shaders/v22ui/OverlayV2.hlsl` (2 entry points), `src/Shaders/v22/AG3DV22Common.hlsli` (shared helpers, `AG_`-prefixed so it cannot collide with `AG3DCommon.hlsli`). Docs: `SHADERS_v22FX.md`, `SHADERS_v22RH.md`, `SHADERS_v22UI.md`. |
 | **explore** | read-only audit | `docs/AUDIT_v22.md` | Crash root-cause (double-free of `whiteTexture`), contract table, 10 perf hotspots, 5 determinism violations. |
 
-**Collision rule that worked:** agent B's `v22_feature_tests.cpp` includes
+**Collision rule that worked:** 's `v22_feature_tests.cpp` includes
 `src/PCG/BuildingGenerator.h` **for the `BuildingVertex` layout only**. It
 uses no PCG symbol and links no PCG library, so PCG-side churn cannot break it.
 See §5 (I1) for the residual risk.
 
 ---
 
-## 3. Shader matrix result (agent B, `tools/v22/shader_matrix.py`)
+## 3. Shader matrix result (, `tools/v22/shader_matrix.py`)
 
 Run on the working tree at 2026-12-08 22:37:35 with
 `dxc.exe 1.9 (10.0.26100.0)`, targets `vs_5_0` / `ps_5_0` / `cs_5_0`,
@@ -131,7 +131,7 @@ repo's `include_directories()` block (`AG3dC++`, `vendor/tinygltf`,
 100% tests passed out of 1
 ```
 
-Also wire the other two new v22 suites (agents D and pcg-coder). Both are
+Also wire the other two new v22 suites (developer D and pcg-coder). Both are
 plain `main()` executables and need their sources listed explicitly:
 
 ```cmake
@@ -169,7 +169,7 @@ same way — but confirm with pcg-coder first whether a test file exists for it.
 2. **v22fx and v22ui compile but are not wired.** `v22fx` (particle, explosion,
    rain, muzzle flash) and `v22ui/OverlayV2.hlsl` need PSO creation, vertex
    buffer setup and draw calls in `EditorApp.cpp`. `docs/SHADERS_v22FX.md` and
-   `docs/SHADERS_v22UI.md` contain the full integration checklists. Agent B
+   `docs/SHADERS_v22UI.md` contain the full integration checklists. 
    verified only that they **compile**; runtime binding is untested.
 3. **Extend the dxc gate in `tools/v22_verify.cmd`.** Its hard-coded job list
    has 40 entries and misses the 11 from `v22fx/` + `v22ui/`. Either paste the
@@ -214,7 +214,7 @@ cmd /c F:\AG3D\AG3dC++\tools\v22_verify.cmd
 
 ---
 
-## 5. Verification status (agent B)
+## 5. Verification status ()
 
 | Check | Command | Result |
 |-------|---------|--------|
@@ -223,7 +223,7 @@ cmd /c F:\AG3D\AG3dC++\tools\v22_verify.cmd
 | CMake wiring of the new test (scratch project, repo include dirs) | `cmake --build build --config Release --target v22_feature_tests` + `ctest` | **PASS** — `1/1 Passed` |
 | Shader matrix | `python tools\v22\shader_matrix.py` | **PASS** — 51/51 entry points, 0 failures, 2.4 s |
 | Bench | `cmd /c tools\v22\bench.cmd` | **PASS** — 51 entries / 0 failures / 2.5 s wall; 5/5 repeated runs byte-identical |
-| Full repo build (agent B's own build dir) | `cmake --build ... --config Release --parallel` | **PASS** — editor + all 18 test targets |
+| Full repo build ('s own build dir) | `cmake --build ... --config Release --parallel` | **PASS** — editor + all 18 test targets |
 | Full repo ctest baseline | `ctest --test-dir ... -C Release` | **17/18 pass**; only `ragdoll_tests` fails (known, documented in `docs/TESTS_v22.md` as out of scope for v22) |
 
 The baseline ctest run was done on a tree that already contained the v22
@@ -244,12 +244,12 @@ encoded in `tools\v22_verify.cmd`.
 | **R3** | **`src/PCG/v22/` and `src/PCG/v22b/` are not in CMake.** `v22pcgd_tests.cpp` compiles standalone but is not a target; `src/PCG/v22/` (`InteriorGenerator`, `StreetFurniture`, `BridgeGenerator`) has no library target and no test target at all. | Medium | Lead + pcg-coder: agree the library split, then wire (§4.1). |
 | **R4** | **`v22fx` / `v22ui` shaders compile but are unwired.** They are green in the matrix but no PSO or draw call exists, so a visual feature claimed in the changelog would not actually render. | Medium | render-tech + lead: use the checklists in `docs/SHADERS_v22FX.md` / `docs/SHADERS_v22UI.md`. Do not claim them as shipped features until the editor run in `v22_verify.cmd` shows them. |
 | **R5** | **`v22_feature_tests.cpp` includes `src/PCG/BuildingGenerator.h`** for the `BuildingVertex` layout only. If pcg-coder changes the vertex layout (the contract says 48 bytes stays), the `static_assert` fires and the suite fails — which is the *intended* behaviour, but it can look like a PCG bug. | Low | The static_assert is the point of the check. If pcg-coder legitimately changes the layout, the v22 contract in `ENGINE_DOCS.md` must change too, and this assert with it. |
-| **R6** | **Golden values are frozen.** The RNG and hash goldens were computed from an independent Python model of the documented algorithms. If a future agent "improves" the RNG or the hash mixer, this suite fails. That is intended (determinism is a contract), but it must be a deliberate, documented change — not a silent refactor. | Low | Document any RNG/hash change in `ENGINE_DOCS.md` and regenerate the goldens in the same commit. |
+| **R6** | **Golden values are frozen.** The RNG and hash goldens were computed from an independent Python model of the documented algorithms. If a future developer "improves" the RNG or the hash mixer, this suite fails. That is intended (determinism is a contract), but it must be a deliberate, documented change — not a silent refactor. | Low | Document any RNG/hash change in `ENGINE_DOCS.md` and regenerate the goldens in the same commit. |
 | **R7** | **`ragdoll_tests` still fails** (4 checks). `tools/v22_verify.cmd` tolerates exactly this one suite. If it regresses to failing *more* suites, the verify script aborts. | Medium | Known and accepted for v22 (`docs/TESTS_v22.md`). A proper solver redesign is out of scope. |
 | **R8** | **Shader model contract.** Everything compiles as `*_5_0`, but dxc promotes those profiles to 6.0 internally. The engine still uses `D3DCompile` (fxc) with `vs_5_0`/`ps_5_0` targets at runtime, so the dxc matrix is a *syntax/semantics* gate, not a byte-identical preview of what fxc emits. | Low | `tools/validate_shaders.py` still runs fxc over the runtime list; keep both gates. Never raise the profile above 5.0 without updating `ENGINE_DOCS.md` and `Website/index.html` (audit notes the website already mis-claims SM 6.0+). |
-| **R9** | **Untracked helper files in the repo root** (`args.rsp`, `dir.txt`, `test_minimal.cpp`, `test_vector3.cpp`) and `tools/v22d/*.bat` scratch scripts. They are build detritus from the agent wave. | Low | Lead: delete before the release commit; they are not referenced by any CMake target. |
+| **R9** | **Untracked helper files in the repo root** (`args.rsp`, `dir.txt`, `test_minimal.cpp`, `test_vector3.cpp`) and `tools/v22d/*.bat` scratch scripts. They are build detritus from the developer wave. | Low | Lead: delete before the release commit; they are not referenced by any CMake target. |
 | **R10** | **The `v22_feature_tests` binary writes temp files** (`ag3d_v22_feature_scene.*`, `ag3d_v22_feature_project.*`) into `%TEMP%` and removes them at the end of the test. A crash mid-test would leave them behind. | Low | Harmless; they are in the system temp directory and are overwritten on the next run. |
-| **R11** | **Two agents write `tools/v22/`.** Agent B owns `compile_v22_tests.cmd`, `shader_matrix.py`, `bench.cmd`. If the lead adds `tools/v22_verify.cmd`-style helpers into the same folder, name them distinctly (`v22_verify.cmd` already lives one level up in `tools/`, so there is no clash today). | Low | Keep new helper names unique inside `tools/v22/`. |
+| **R11** | **Two developer write `tools/v22/`.**  owns `compile_v22_tests.cmd`, `shader_matrix.py`, `bench.cmd`. If the lead adds `tools/v22_verify.cmd`-style helpers into the same folder, name them distinctly (`v22_verify.cmd` already lives one level up in `tools/`, so there is no clash today). | Low | Keep new helper names unique inside `tools/v22/`. |
 | **R12** | **`src/Shaders/v22/` currently holds only a shared `.hlsli`.** If render-tech lands new `.hlsl` files there later, the recursive matrix picks them up automatically — but `tools/v22_verify.cmd`'s hard-coded list will *not*, so the two gates will disagree until the list is refreshed. | Low | Lead: switch `v22_verify.cmd` to the discovery script (§4.2 item 3). |
 
 ---
