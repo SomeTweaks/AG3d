@@ -5,7 +5,7 @@
 //  Pure C++20. No renderer deps; depends only on src/Core/Math (AGMath.h) and
 //  v22b/DistrictTheming.h.
 // =============================================================================
-#include "v22b/CityStyleProfile.h"
+#include "PCG/v22b/CityStyleProfile.h"
 
 #include <cmath>
 #include <cstring>

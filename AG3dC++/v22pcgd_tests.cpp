@@ -11,8 +11,8 @@
 //    F:\WinTemp\v22pcgd_tests.exe
 // =============================================================================
 
-#include "v22b/DistrictTheming.h"
-#include "v22b/CityStyleProfile.h"
+#include "PCG/v22b/DistrictTheming.h"
+#include "PCG/v22b/CityStyleProfile.h"
 
 #include <cmath>
 #include <cstdint>

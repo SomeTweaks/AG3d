@@ -110,34 +110,32 @@
       "name": "AnyModel",
       "models": {
         "hy4-flash-free": {
-          "name": "Hy4 Flash Free (1B token context cap, #high thinking; on RPM limit fall back to nvidia/mistralai/mistral-large-4-1t-a52b#high)",
-          "limit": {
-            "context": 1000000000,
-            "output": 1000000000
-          }
+          "name": "Hy4 Flash Free (#high; provider real limit 256K ctx — safe caps set to avoid 400s)",
+          "limit": { "context": 262144, "output": 32768 }
         },
         "nemotron-3.5-lightning-free": {
-          "name": "Nemotron 3.5 Lightning (NVIDIA model via AnyModel; 1B cap, #xhigh; spreads load off hy4)",
-          "limit": {
-            "context": 1000000000,
-            "output": 1000000000
-          }
+          "name": "Nemotron 3.5 Lightning via AnyModel (#xhigh)",
+          "limit": { "context": 262144, "output": 32768 }
         },
         "nemotron-3.5-super-vl-free": {
-          "name": "Nemotron 3.5 Super VL (NVIDIA model via AnyModel; 1B cap, #xhigh)",
-          "limit": { "context": 1000000000, "output": 1000000000 }
+          "name": "Nemotron 3.5 Super VL via AnyModel (#xhigh)",
+          "limit": { "context": 262144, "output": 32768 }
         },
         "deepseek-v4.1-flash-free": {
-          "name": "Claude Fable 5.2 (1B cap, #max)",
-          "limit": { "context": 1000000000, "output": 1000000000 }
+          "name": "Claude Fable 5.2 (#max)",
+          "limit": { "context": 262144, "output": 32768 }
         },
         "flint-40b-free": {
-          "name": "Flint 40B (1B cap, #max)",
-          "limit": { "context": 1000000000, "output": 1000000000 }
+          "name": "Flint 40B (#max)",
+          "limit": { "context": 262144, "output": 32768 }
         },
         "seaglass-alpha-free": {
-          "name": "Seaglass Alpha (1B cap, #max)",
-          "limit": { "context": 1000000000, "output": 1000000000 }
+          "name": "Seaglass Alpha (#max)",
+          "limit": { "context": 262144, "output": 32768 }
+        },
+        "tidepool-alpha-free": {
+          "name": "Tidepool Alpha (#max)",
+          "limit": { "context": 262144, "output": 32768 }
         },
         "deepseek-v4.1-flash-free": {
           "name": "Claude Fable 5.2"

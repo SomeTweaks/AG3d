@@ -4,7 +4,7 @@
 //
 //  Pure C++20. No renderer deps; depends only on src/Core/Math (AGMath.h).
 // =============================================================================
-#include "v22b/DistrictTheming.h"
+#include "PCG/v22b/DistrictTheming.h"
 
 #include <cmath>
 #include <cstring>
@@ -124,7 +124,7 @@ constexpr BuildingPalette kPalettePastelMiami{
     {0.92f, 0.72f, 0.42f},  // trim (mango)
     {0.80f, 0.70f, 0.62f},  // roof (sand)
     {1.00f, 0.45f, 0.60f},  // accent (neon pink)
-}
+};
 
 }  // namespace
 

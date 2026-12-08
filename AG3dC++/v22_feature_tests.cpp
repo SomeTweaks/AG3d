@@ -31,6 +31,7 @@
 #include "src/PCG/BuildingGenerator.h"
 
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -241,8 +242,8 @@ void TestDeterministicRngGoldenStream() {
         Check(identical, "two rngs with the same seed must produce identical streams");
 
         ag3d::DeterministicRng c(0x12345678u);
-        c.NextUInt32();
-        c.NextUInt32();
+        static_cast<void>(c.NextUInt32());
+        static_cast<void>(c.NextUInt32());
         const std::uint32_t saved = c.State();
         const std::uint32_t expected = c.NextUInt32();
         c.SetState(saved);
@@ -283,8 +284,11 @@ void TestApproxEqual() {
     Check(!ag3d::ApproxEqual(1.0f, 1.0f + 5.0e-4f), "ApproxEqual must reject larger deltas");
     Check(ag3d::ApproxEqual(1.0f, 1.0f + 5.0e-4f, 1.0e-3f),
           "ApproxEqual must honour a custom epsilon");
-    Check(ag3d::ApproxEqual(1.0f, 1.0f + 1.0e-4f), "ApproxEqual epsilon is inclusive");
-    Check(!ag3d::ApproxEqual(1.0f, 1.0f + 1.1e-4f), "ApproxEqual epsilon is inclusive");
+    // 0.0f baseline: the delta is then exactly representable in float, so the
+    // inclusive epsilon boundary can be checked without rounding noise.
+    Check(ag3d::ApproxEqual(0.0f, 1.0e-4f), "ApproxEqual epsilon is inclusive");
+    Check(!ag3d::ApproxEqual(0.0f, std::nextafter(1.0e-4f, 2.0f)),
+          "ApproxEqual epsilon is inclusive");
     Check(ag3d::ApproxEqual(1.0f, 1.0f + 5.0e-4f) == ag3d::ApproxEqual(1.0f + 5.0e-4f, 1.0f),
           "ApproxEqual must be symmetric");
     Check(!ag3d::ApproxEqual(0.0f, -0.0f + 1.0f), "ApproxEqual must not accept far values");
@@ -553,13 +557,13 @@ void TestProjectArchiveVersions() {
           "ExtractArchiveSections must succeed");
     Check(parsed.terrain_chunks.size() == 1 && parsed.terrain_chunks[0].resolution == 128u,
           "AGPROJ terrain section must round-trip");
-    Check(parsed.models.size() == 1 && parsed.models[0].model_path == "Models/oak.obj",
+    Check(parsed.model_refs.size() == 1 && parsed.model_refs[0].model_path == "Models/oak.obj",
           "AGPROJ model section must round-trip");
     Check(parsed.buildings.size() == 1 && parsed.buildings[0].id == "bld_1",
           "AGPROJ building section must round-trip");
     Check(parsed.missions.size() == 1 && parsed.missions[0].id == "m_1",
           "AGPROJ mission section must round-trip");
-    Check(parsed.audio_bindings.size() == 1 && parsed.audio_bindings[0].id == "engine",
+    Check(parsed.audio_bindings.size() == 1 && parsed.audio_bindings[0].sound_name == "engine",
           "AGPROJ audio section must round-trip");
 
     // Unknown archive versions must be rejected.
