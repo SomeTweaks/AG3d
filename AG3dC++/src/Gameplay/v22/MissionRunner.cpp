@@ -47,8 +47,9 @@ void MissionRunner::Reset() noexcept {
     m_tuning.timeoutSeconds = std::max(0.0f, m_tuning.timeoutSeconds);
     m_tuning.defaultCameraSeconds = std::max(0.0f, m_tuning.defaultCameraSeconds);
 
-    // (Re)build the spline from the definition's control points.
-    std::vector<Vector3> points = m_definition.splinePoints;
+    // (Re)build the spline from the definition's control points (the ctor
+    // copies them, so a span over the definition's vector is enough).
+    const std::vector<Vector3>& points = m_definition.splinePoints;
     m_spline = spline::SpatialSpline(std::span<const Vector3>(points.data(), points.size()));
 
     m_lengthDirty = true;
@@ -88,7 +89,6 @@ void MissionRunner::BuildSchedule() noexcept {
         ScheduledEvent scheduled{};
         scheduled.def = def;
         scheduled.def.t = std::clamp(def.t, 0.0f, 1.0f);
-        scheduled.def.count = def.count; // count is unsigned; 0 stays 0 (payload-less event)
         m_schedule.push_back(scheduled);
     }
 
@@ -101,7 +101,7 @@ void MissionRunner::BuildSchedule() noexcept {
 
 void MissionRunner::Step(float dt) noexcept {
     if (m_status != MissionStatus::Running) {
-        // A finished mission is inert: Queued events remain drainable so the
+        // A finished mission is inert: queued events remain drainable so the
         // host can still flush them on the frame the mission ended.
         return;
     }

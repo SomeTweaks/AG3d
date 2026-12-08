@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="D3D12 SM5.0 renderer; C++20; deterministic core; procedural city/roads/buildings; water/sand; atmosphere/weather; ReHuman; editor with ImGui; 33.3ms/30FPS Series S budget." />
+  <title>AG Engine — Технічні деталі D3D12 SM5.0</title>
+  <style>
+    :root {
+      --bg: #0b0c0e;
+      --surface: #131518;
+      --surface-2: #1a1d22;
+      --border: #262a31;
+      --text: #f0f2f5;
+      --muted: #8b93a1;
+      --steel: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 12, 14, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-size: 0.95rem;
+    }
+    .brand svg { width: 28px; height: 28px; }
+    .nav-links { display: flex; gap: 28px; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.9rem; transition: color 0.2s; }
+    .nav-links a:hover { color: var(--text); }
+    .hero {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 96px 24px 72px;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 48px;
+      align-items: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+    .hero h1 { font-size: clamp(2.4rem, 4.5vw, 3.8rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 20px; }
+    .hero h1 span { color: var(--muted); font-weight: 400; }
+    .hero p { color: var(--muted); font-size: 1.1rem; max-width: 600px; margin-bottom: 32px; }
+    .cta-group { display: flex; gap: 16px; flex-wrap: wrap; }
+    .btn-primary { padding: 14px 26px; background: var(--text); color: var(--bg); font-weight: 600; border-radius: 4px; text-decoration: none; font-size: 0.95rem; }
+    .btn-secondary { padding: 14px 26px; background: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 500; border-radius: 4px; text-decoration: none; font-size: 0.95rem; }
+    .spec-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 28px; }
+    .spec-header { display: flex; justify-content: space-between; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .spec-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(38, 42, 49, 0.5); font-size: 0.95rem; }
+    .spec-row:last-child { border-bottom: none; }
+    .spec-row span:first-child { color: var(--muted); }
+    .spec-row span:last-child { font-family: "Consolas", monospace; font-weight: 600; }
+    section { max-width: 1200px; margin: 0 auto; padding: 64px 24px; }
+    .section-title { font-size: 1.8rem; font-weight: 700; margin-bottom: 12px; }
+    .section-subtitle { color: var(--muted); margin-bottom: 40px; max-width: 650px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 28px; transition: border-color 0.2s, transform 0.2s; }
+    .card:hover { border-color: var(--steel); transform: translateY(-2px); }
+    .card-tag { font-family: "Consolas", monospace; font-size: 0.78rem; color: var(--steel); text-transform: uppercase; margin-bottom: 10px; display: block; }
+    .card h3 { font-size: 1.2rem; margin-bottom: 10px; }
+    .card p { color: var(--muted); font-size: 0.94rem; }
+    .roadmap-list { display: grid; gap: 16px; }
+    .roadmap-item { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .status { font-family: "Consolas", monospace; font-size: 0.8rem; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border); white-space: nowrap; }
+    .status.done { background: #17231c; color: #86efac; border-color: #234230; }
+    .status.wip { background: #241f14; color: #fde047; border-color: #42381c; }
+    .status.next { background: var(--surface-2); color: var(--muted); }
+    footer { border-top: 1px solid var(--border); padding: 40px 24px; text-align: center; color: var(--muted); font-size: 0.88rem; margin-top: 48px; }
+    @media (max-width: 860px) { .hero { grid-template-columns: 1fr; padding-top: 48px; } .nav-links { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-container">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" fill="none" xmlns="http://w3.org">
+          <polygon points="18,2 33,10.5 33,25.5 18,34 3,25.5 3,10.5" stroke="#F0F2F5" stroke-width="2.2"/>
+          <path d="M18 8L10 25H13.5L15.2 21H20.8L22.5 25H26L18 8ZM16.3 18.2L18 14.1L19.7 18.2H16.3Z" fill="#F0F2F5"/>
+        </svg>
+        <span>AG Engine</span>
+      </div>
+      <nav class="nav-links">
+        <a href="index.html">Головна</a>
+        <a href="features.html">Технології</a>
+        <a href="roadmap.html">Статус розробки</a>
+        <a href="tech.html">Технічні деталі</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="badge">AG3D v22 // Technical</div>
+        <h1>D3D12 SM5.0 renderer.<br /><span>Детерміноване ядро.</span></h1>
+        <p>
+          Архітектура AG Engine: C++20; DirectX 12 (D3D12); SM5.0 / SM 5.0; 33.3ms/30FPS Series S budget; Windows PC та Xbox
+          Series S|X; процедурна генерація; детермінована симуляція; редактор
+          на базі ImGui.
+        </p>
+        <div class="cta-group">
+          <a href="features.html" class="btn-primary">Можливості</a>
+          <a href="roadmap.html" class="btn-secondary">Roadmap</a>
+        </div>
+      </div>
+
+      <div class="spec-panel">
+        <div class="spec-header"><span>Engine Telemetry</span><span>Build v22</span></div>
+        <div class="spec-row"><span>Core Language</span><span>Native C++20</span></div>
+        <div class="spec-row"><span>Graphics API</span><span>DirectX 12 / D3D12</span></div>
+        <div class="spec-row"><span>Shader Level</span><span>SM5.0 / SM 5.0</span></div>
+        <div class="spec-row"><span>Renderer</span><span>D3D12 SM5.0</span></div>
+        <div class="spec-row"><span>Series S Budget</span><span>33.3 ms / 30 FPS</span></div>
+        <div class="spec-row"><span>Series S Exact</span><span>33.3ms/30FPS</span></div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2 class="section-title">Архітектура та межі модулів</h2>
+      <p class="section-subtitle">
+        Детерміновані модулі симуляції окремо від рендерера, редактора та
+        платформозалежного коду.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">Core</span>
+          <h3>Ядро C++20</h3>
+          <p>
+            Core: AGMath; DeterministicRng; Spline; SceneSerializer;
+            ProjectSerializer; EngineSettings. Похідні модулі використовують
+            тільки Core/Math/AGMath.h і нижчі рівні; tuning structs; Step();
+            tests. Нові модулі лінкуються у hybrid_engine.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Gameplay // Building</span>
+          <h3>Будівельні модулі</h3>
+          <p>
+            Gameplay/Building; PlaceBuildingPiece; модульні будинки; sockets;
+            floors; pieces; інтеграція з PCG BuildingGenerator; контракти
+            BuildingVertex; тести BuildingGenerator_tests.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">PCG</span>
+          <h3>Процедурна генерація</h3>
+          <p>
+            PCG CityRoadGridGenerator; BuildingGenerator; v22 interiors;
+            bridges/overpasses; street furniture; v22b district theming; style
+            profiles; deterministic output; seeded generation; AGSC persistence.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Physics</span>
+          <h3>Фізика</h3>
+          <p>
+            PlayerController; ActiveRagdoll; PhysicsVehicles; PhysicsWater;
+            Buoyancy; WaterHeight; WaterQuads; prop destruction; capsule vs
+            AABB/plane; fixed step; vehicles; projectiles; sand/water
+            interactions.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Environment</span>
+          <h3>Атмосфера та погода</h3>
+          <p>
+            Environment/Atmosphere: TimeCycle; WeatherSystem; presets; blending;
+            wind; wetness; lightning; keyframes; sky/fog/exposure; volumetric
+            clouds; day-night.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Characters</span>
+          <h3>ReHuman</h3>
+          <p>
+            Characters/ReHuman: renderer-free parametric humans; skeleton;
+            mesh; groom; animator; physics; materials; LOD; serializer; .rehuman;
+            OBJ+MTL; HLSL shader source; editor integration.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="renderer">
+      <h2 class="section-title">D3D12 SM5.0 renderer</h2>
+      <p class="section-subtitle">
+        Низькорівневий renderer на DirectX 12 / SM5.0;
+        shaders compile targeting SM 5.0; renderer isolated from simulation.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">RHI // D3D12</span>
+          <h3>DirectX 12 backend</h3>
+          <p>
+            D3D12 SM5.0 renderer; Windows; Xbox Series S|X; WARP-сумісність;
+            старі драйвери; DX12 ImGui backend; pipeline; resources; frames;
+            render targets; shadows; HDR scene target; ACES tonemap. CPU-side
+            renderer code окремо від renderer-free core.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Shaders // SM5.0</span>
+          <h3>SM5.0 / SM 5.0</h3>
+          <p>
+            HLSL shaders; dxc; SM 5.0; SM5.0; vs_5_0; ps_5_0; all shaders in
+            src/Shaders; renderer shader pipeline; procedural sky; clouds;
+            terrain; buildings; roads; water; sand; foliage; ReHuman; v22fx;
+            v22rh; v22ui. No external shader assets required for web pages.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Renderer // Building</span>
+          <h3>Building rendering</h3>
+          <p>
+            BuildingPBR; BuildingVertex 48 bytes; concrete; glass; metal; lit
+            windows; emissive signs; interior mapping; night lights; flicker;
+            micro-grain normals; procedural weathering; UV in meters; material
+            slots; wetness; per-partition-cell culling.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Renderer // Terrain</span>
+          <h3>Terrain rendering</h3>
+          <p>
+            Terrain height/paint maps; sand; grass; rock; mud; water; terrain
+            following roads; shadows; grass SSS; POM-style details in engine
+            documentation; LOD; chunks; streaming; height queries. Renderer
+            consumes deterministic data; simulation does not depend on renderer.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Renderer // WaterSand</span>
+          <h3>Water &amp; sand shading</h3>
+          <p>
+            ProceduralWater; WaterSimulation; TerrainSandSimulation; water
+            simulation state; sand simulation state; wetness; puddles; shore
+            foam; sand water film; sand particles; caustics; reflections;
+            refraction; underwater. SM5.0 shaders.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Renderer // Post</span>
+          <h3>Пост-обробка</h3>
+          <p>
+            Single-pass ACES tonemap; no double gamma; HBAO-lite SSAO; CAS
+            sharpening; min/max clamp; vignette; temporal grain; moon disc;
+            cloud composite; sky/cloud depth; transparency ordering; FPS-aware
+            rendering budget.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="determinism">
+      <h2 class="section-title">Deterministic core</h2>
+      <p class="section-subtitle">
+        Повна відтворюваність: однакові seed, вхідні дані та кроки дають
+        однаковий результат.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">Determinism // Timing</span>
+          <h3>Фіксований крок</h3>
+          <p>
+            Fixed time step; зазвичай 1/60 с; substeps; no rand(); no time in
+            simulation; no renderer/platform dependencies; stable ordering;
+            deterministic RNG; explicit seeding; ApproxEqual; AGMath.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Determinism // Math</span>
+          <h3>Математичні гарантії</h3>
+          <p>
+            DeterministicRng xorshift; provided math primitives; float epsilon;
+            reproducible outputs; unit tests; property tests; no hidden global
+            state in simulation; pure Step(deltaSeconds); stable scene output.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Determinism // ReHuman</span>
+          <h3>Детерміновані персонажі</h3>
+          <p>
+            ReHuman renderer-free; sanitised descriptors; deterministic clip
+            baking; procedural animation; fixed-step motion; physics springs;
+            stable LOD evaluation; reproducible scene export.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="budget">
+      <h2 class="section-title">33.3ms/30FPS Series S budget</h2>
+      <p class="section-subtitle">
+        Фрейм-бюджет цільової консолі та бюджети вищого рівня.
+      </p>
+
+      <div class="spec-panel">
+        <div class="spec-header"><span>Performance</span><span>Series S</span></div>
+        <div class="spec-row"><span>Series S budget</span><span>33.3ms/30FPS</span></div>
+        <div class="spec-row"><span>Frame time</span><span>33.3 ms</span></div>
+        <div class="spec-row"><span>Target FPS</span><span>30 FPS</span></div>
+        <div class="spec-row"><span>Series S exact</span><span>33.3ms/30FPS Series S budget</span></div>
+        <div class="spec-row"><span>Series S docs</span><span>33.3 ms/frame (30 FPS)</span></div>
+        <div class="spec-row"><span>Series X</span><span>16.6 ms/frame (60 FPS)</span></div>
+        <div class="spec-row"><span>Hardware</span><span>RDNA 3.5 / Series S</span></div>
+      </div>
+    </section>
+
+    <section id="editor-tech">
+      <h2 class="section-title">Редактор на базі ImGui</h2>
+      <p class="section-subtitle">
+        Інспектор, viewport, сцени та процедурна генерація всередині редактора.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">Editor // ImGui</span>
+          <h3>ImGui interface</h3>
+          <p>
+            ImGui-based editor with viewport and parameter inspector; DX12;
+            Win32; immediate-mode panels; tuning fields; runtime sliders;
+            preset selection; scene editing. UI is strictly isolated from
+            deterministic simulation.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Editor // City</span>
+          <h3>City / Roads</h3>
+          <p>
+            City / Roads tab; boundary; generated grid; manual roads; junctions;
+            road types; widths; elevations; AGSC; regeneration; buildable lots;
+            districts; terrain grading; markings; sidewalks; curbs; road
+            surfaces.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Editor // ReHuman</span>
+          <h3>ReHuman tab</h3>
+          <p>
+            ReHuman tab; parametric character creation; face; body; hair;
+            outfit; materials; animation preview; .rehuman; OBJ+MTL; spawn in
+            scene. Renderer-free data remains reproducible.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="world">
+      <h2 class="section-title">Світ, потоковання та сцени</h2>
+      <p class="section-subtitle">
+        Додаткові задокументовані можливості світу та збереження.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">World // Partition</span>
+          <h3>SpatialOctree &amp; WorldStreamer</h3>
+          <p>
+            SpatialOctree: 3D octree; radius; AABB; frustum; de-duplicated
+            queries. WorldStreamer: Tier 0 enterable interiors; Tier 1 detailed
+            exteriors; Tier 2 HLOD proxies; hysteresis; distance-based
+            streaming. Chunked terrain; LOD; seams; streaming cells.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Scene // AGSC</span>
+          <h3>AGSC та ProjectSerializer</h3>
+          <p>
+            AGSC version 3 for City/Roads; lane nodes; splines; boundary; grid;
+            road splines; lot metadata; versions 1/2 loadable. ProjectSerializer
+            format v2; v1 legacy; complete sections; buildings; terrain; roads;
+            missions; vehicles; map icons.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Missions // Splines</span>
+          <h3>Spline missions</h3>
+          <p>
+            CreateSplineMission; 3D spline points; node events; SpawnNPC;
+            CameraFlythrough; Explosion; delivery-style mission payloads;
+            deterministic event scheduling; persistence of mission data.
+          </p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <p>&copy; 2026 <strong>26' Interactive</strong> — Advanced Generative 3D Engine (AG3D). Proprietary Game Engine Technology.</p>
+    <p style="margin-top: 12px;">
+      <a href="index.html" style="color: var(--muted); text-decoration: none;">Головна</a> ·
+      <a href="features.html" style="color: var(--muted); text-decoration: none;">Технології</a> ·
+      <a href="roadmap.html" style="color: var(--muted); text-decoration: none;">Статус розробки</a> ·
+      <a href="tech.html" style="color: var(--muted); text-decoration: none;">Технічні деталі</a>
+    </p>
+  </footer>
+</body>
+</html>

@@ -14,7 +14,8 @@ set "AFTER=%TMP%\v22_mtimes_after.txt"
 set "CTESTLOG=%TMP%\v22_ctest.txt"
 set "DXCOUT=%TMP%\v22_dxc"
 set "JOBS=%TMP%\v22_dxc_jobs.txt"
-set "LOG=%OUT%\editor_log.txt"
+rem The shipped editor hard-codes its log at the Release root.
+set "LOG=F:\AG3D\Release\editor_log.txt"
 set "SHOT=%TMP%\v22_verify.bmp"
 set "CRASH=F:\AG3D\Release\editor_crash.txt"
 set /a FAILS=0
@@ -146,13 +147,18 @@ set /a FAILS+=1
 goto :eof
 
 :snapshot
-setlocal
+setlocal EnableDelayedExpansion
 set "SNAPFILE=%~1"
 if exist "%SNAPFILE%" del /f /q "%SNAPFILE%"
 for %%D in (v17 v18 v19 v20 v21) do (
-    for /r "F:\AG3D\Release\%%D" %%F in (*) do (
-        >> "%SNAPFILE%" echo %%~fF,%%~zF,%%~tF
+    if exist "F:\AG3D\Release\%%D" (
+        for /r "F:\AG3D\Release\%%D" %%F in (*) do (
+            >> "%SNAPFILE%" echo %%~fF,%%~zF,%%~tF
+        )
     )
+)
+if not exist "%SNAPFILE%" (
+    echo (snapshot empty) > "%SNAPFILE%"
 )
 sort "%SNAPFILE%" /o "%SNAPFILE%.sorted"
 move /y "%SNAPFILE%.sorted" "%SNAPFILE%" >nul

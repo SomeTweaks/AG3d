@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AG3D: procedural city/roads/buildings, water/sand sim, atmosphere/weather, ReHuman characters, deterministic core, D3D12 SM5.0 renderer, editor with ImGui." />
+  <title>AG Engine — Можливості рушія</title>
+  <style>
+    :root {
+      --bg: #0b0c0e;
+      --surface: #131518;
+      --surface-2: #1a1d22;
+      --border: #262a31;
+      --text: #f0f2f5;
+      --muted: #8b93a1;
+      --steel: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 12, 14, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-size: 0.95rem;
+    }
+    .brand svg { width: 28px; height: 28px; }
+    .nav-links { display: flex; gap: 28px; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.9rem; transition: color 0.2s; }
+    .nav-links a:hover { color: var(--text); }
+    .hero {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 96px 24px 72px;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 48px;
+      align-items: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+    .hero h1 { font-size: clamp(2.4rem, 4.5vw, 3.8rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 20px; }
+    .hero h1 span { color: var(--muted); font-weight: 400; }
+    .hero p { color: var(--muted); font-size: 1.1rem; max-width: 600px; margin-bottom: 32px; }
+    .cta-group { display: flex; gap: 16px; flex-wrap: wrap; }
+    .btn-primary { padding: 14px 26px; background: var(--text); color: var(--bg); font-weight: 600; border-radius: 4px; text-decoration: none; font-size: 0.95rem; }
+    .btn-secondary { padding: 14px 26px; background: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 500; border-radius: 4px; text-decoration: none; font-size: 0.95rem; }
+    .spec-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 28px; }
+    .spec-header { display: flex; justify-content: space-between; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .spec-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(38, 42, 49, 0.5); font-size: 0.95rem; }
+    .spec-row:last-child { border-bottom: none; }
+    .spec-row span:first-child { color: var(--muted); }
+    .spec-row span:last-child { font-family: "Consolas", monospace; font-weight: 600; }
+    section { max-width: 1200px; margin: 0 auto; padding: 64px 24px; }
+    .section-title { font-size: 1.8rem; font-weight: 700; margin-bottom: 12px; }
+    .section-subtitle { color: var(--muted); margin-bottom: 40px; max-width: 650px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 28px; transition: border-color 0.2s, transform 0.2s; }
+    .card:hover { border-color: var(--steel); transform: translateY(-2px); }
+    .card-tag { font-family: "Consolas", monospace; font-size: 0.78rem; color: var(--steel); text-transform: uppercase; margin-bottom: 10px; display: block; }
+    .card h3 { font-size: 1.2rem; margin-bottom: 10px; }
+    .card p { color: var(--muted); font-size: 0.94rem; }
+    .roadmap-list { display: grid; gap: 16px; }
+    .roadmap-item { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .status { font-family: "Consolas", monospace; font-size: 0.8rem; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border); white-space: nowrap; }
+    .status.done { background: #17231c; color: #86efac; border-color: #234230; }
+    .status.wip { background: #241f14; color: #fde047; border-color: #42381c; }
+    .status.next { background: var(--surface-2); color: var(--muted); }
+    footer { border-top: 1px solid var(--border); padding: 40px 24px; text-align: center; color: var(--muted); font-size: 0.88rem; margin-top: 48px; }
+    @media (max-width: 860px) { .hero { grid-template-columns: 1fr; padding-top: 48px; } .nav-links { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-container">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" fill="none" xmlns="http://w3.org">
+          <polygon points="18,2 33,10.5 33,25.5 18,34 3,25.5 3,10.5" stroke="#F0F2F5" stroke-width="2.2"/>
+          <path d="M18 8L10 25H13.5L15.2 21H20.8L22.5 25H26L18 8ZM16.3 18.2L18 14.1L19.7 18.2H16.3Z" fill="#F0F2F5"/>
+        </svg>
+        <span>AG Engine</span>
+      </div>
+      <nav class="nav-links">
+        <a href="index.html">Головна</a>
+        <a href="features.html">Технології</a>
+        <a href="roadmap.html">Статус розробки</a>
+        <a href="tech.html">Технічні деталі</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="badge">AG3D v22 // Engine Features</div>
+        <h1>Процедурний світ.<br /><span>Детерміноване ядро.</span></h1>
+        <p>
+          Нативний ігровий рушій C++20 / DirectX 12. Нижче — реальні системи,
+          реалізовані в кодовій базі та задокументовані: procedural
+          city/roads/buildings, water/sand sim, atmosphere/weather, ReHuman
+          characters, deterministic core, D3D12 SM5.0 renderer, editor with ImGui.
+        </p>
+        <div class="cta-group">
+          <a href="roadmap.html" class="btn-primary">Статус розробки</a>
+          <a href="tech.html" class="btn-secondary">Технічні деталі</a>
+          <a href="index.html" class="btn-secondary">Головна</a>
+        </div>
+      </div>
+
+      <div class="spec-panel">
+        <div class="spec-header"><span>Engine Snapshot</span><span>v22</span></div>
+        <div class="spec-row"><span>Core</span><span>C++20</span></div>
+        <div class="spec-row"><span>Renderer</span><span>D3D12 SM5.0</span></div>
+        <div class="spec-row"><span>Frame Budget</span><span>33.3 ms / 30 FPS</span></div>
+        <div class="spec-row"><span>Platforms</span><span>Series S / Series X</span></div>
+        <div class="spec-row"><span>Editor</span><span>ImGui</span></div>
+      </div>
+    </section>
+
+    <section id="procedural-city">
+      <h2 class="section-title">Процедурне місто, дороги та будівлі</h2>
+      <p class="section-subtitle">
+        CityRoadGridGenerator, BuildingGenerator та модулі PCG створюють
+        детерміновану геометрію міста з нуля, без готових ассетів.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">PCG // City Roads</span>
+          <h3>Генерація міської сітки доріг</h3>
+          <p>
+            Редактор, вкладка City / Roads: замкнена межа на рельєфі;
+            детермінована повернута сітка вулиць; змінні відступи між кварталами;
+            проспекти 7.5 м; вулиці та провулки 4.5 м; поділ кварталів на
+            зоновані будівельні ділянки. Сполучені спрямовані сплайни смуг руху
+            містять розраховані повороти на перехрестях. Рослинність прибирається
+            із зони доріг та тротуарів; рельєф вирівнюється під дорогами з м'яким
+            початком похилу; асфальт повторює рельєф і ділиться на перехрестях.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">PCG // Road Surfaces</span>
+          <h3>Покриття, розмітка, тротуари</h3>
+          <p>
+            Підняті тротуари; сегментовані бордюрні філе; дорожня розмітка;
+            пішохідні переходи; люки; зливні отвори; поверхні доріг і деталі
+            обрізані межами й перехрестями. Геометрія будується по клітинах
+            рельєфу для кулінгу видимості; серіалізація AGSC версії 3 зберігає
+            межі, параметри сітки, дороги, з'єднання, смуги та метадані ділянок.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">PCG // Buildings</span>
+          <h3>Процедурні будинки та архітектура</h3>
+          <p>
+            BuildingGenerator — генератор міських будинків і небосхилих: чисті
+            індексовані трикутні меші BuildingVertex (48 байт); поверхи; вхідні
+            двері; скло; інтер'єрні приміщення; матеріали; UV у метрах.
+            Модульне розміщення частин через PlaceBuildingPiece з socket-сіткою;
+            будівлі створюються як детерміновані компоненти, які потім
+            заповнюють будівельні ділянки міста.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">PCG v22 // Extensions</span>
+          <h3>Інтер'єри, мости, декор міста</h3>
+          <p>
+            Модулі PCG v22: плани інтер'єрів; мости та об'їзні шляхи; вуличний
+            декор. PCG v22b: тематичне оформлення районів зі стильовими профілями
+            MiamiVice, GTA6Leonida, NightCity. Модульна генерація доріг та
+            будівель залишається детермінованою; геометрія створюється кодом, а
+            не з імпортованих сцен.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">PCG // Foliage Clearance</span>
+          <h3>Рослинність навколо міста</h3>
+          <p>
+            Дерева, кущі та трава не розміщуються всередині зони
+            дорого-тротуарного очищення. Процедурні міста, які заповнюють
+            великі території, отримують чисті під'їзди, переходи та будівельні
+            ділянки; решта рельєфу лишається для фольєджу.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">PCG // Building Pieces</span>
+          <h3>Окремі частини будинків</h3>
+          <p>
+            PlaceBuildingPiece розміщує частини (наприклад, foundation) із
+            заданим типом, кількістю поверхів і socket-сіткою; модульні будинки
+            поєднуються в більші конструкції. Контракти мешів: Y-up, left-handed,
+            CW winding; BuildingVertex 48 байт; стабільні матеріали по слотах.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="water-sand">
+      <h2 class="section-title">Симуляція води та піску</h2>
+      <p class="section-subtitle">
+        water/sand sim: GPU-симуляції камеро-центрованої води та піску на
+        рельєфі з локальними взаємодіями; фізика плавучості поверх водних
+        поверхонь.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">Hydro // Shallow Water</span>
+          <h3>Вода: Gerstner + shallow-water</h3>
+          <p>
+            ProceduralWater: камеро-центрована інтерактивна вода; Gerstner-закиди;
+            GPU shallow-water поле висоти/швидкості 256×256; до 64 взаємодій;
+            кільця на воді від об'єктів; піна; каустика; Beer-Lambert поглинання;
+            GGX sun glint; Schlick Fresnel; відбитки неба, хмар і рельєфу;
+            підводний вигляд; заломлене Snell-вікно; дощові рябинки; wetness;
+            берегова піна; забарвлені водні типи; аналітичний дальній океан.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Hydro // Water Volume</span>
+          <h3>Водні об'єми та хвилі</h3>
+          <p>
+            CreateWaterVolume створює пласку водну поверхню на заданій висоті з
+            кількістю компонентів Gerstner і множником швидкості хвиль. Рендер
+            води поєднує Gerstner-закиди з симуляційним полем висоти; дорожні
+            лужа-відбитки масштабуються вологістю; берегові зони отримують
+            вологу плівку; піщані ділянки зберігають власну плівку.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Sand // Terrain Sand</span>
+          <h3>Пісок на рельєфі</h3>
+          <p>
+            TerrainSandSimulation — GPU-симуляція піску на замальованих
+            піщаних зонах рельєфу. Вікно 256×256 навколо камери слідує за
+            переміщенням; локальні взаємодії формують западини, обідки та
+            переміщення висоти; кут відпочинку (repose) формує профіль обідка;
+            поточний стан зберігається між кадрами. Поза активним радіусом нові
+            зміни не застосовуються; висота обмежена; симуляція діє лише там,
+            де sandMask дозволяє пісок.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Sand // Particles</span>
+          <h3>Піщані частинки та бризки</h3>
+          <p>
+            Редактор рендерить піщаний пил і бризки навколо взаємодій з піском;
+            буфери частинок обмежені; захисні перевірки на валідність вершин
+            запобігають переповненню. Рельєф позначає піщане покриття, яке
+            керує маскою симуляції та береговим мокрим шаром.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Physics // Buoyancy</span>
+          <h3>Плавучість і висота води</h3>
+          <p>
+            Фізика Water: запити висоти води, плавучість та взаємодія тіл з
+            водною поверхнею; експериментальна PhysicsWater. Об'єкти у воді
+            генерують взаємодії, які штовхають хвилі; берегові зони поєднують
+            воду, піщану вологу та суху поверхню.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Sand // Weather Wetness</span>
+          <h3>Вологість і лужа</h3>
+          <p>
+            Погода накопичує wetness та puddle; дороги отримують лужа-відбитки;
+            мокрий асфальт і піщаний shoreline підсилюють відбиття; після
+            осадження погоди волога спадає. Атмосферний WeatherSystem керує
+            осадженням; симуляції води й піску реагують на локальні взаємодії
+            сцени.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="atmosphere">
+      <h2 class="section-title">Атмосфера та погода</h2>
+      <p class="section-subtitle">
+        atmosphere/weather: детермінований 24-годинний цикл, машина станів
+        погоди, волюметричні хмари та небо.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">AG::Atmosphere // TimeCycle</span>
+          <h3>24-годинний цикл доби</h3>
+          <p>
+            TimeCycle: 24-годинний цикл з редагованими ключовими кадрами;
+            кубічна Ерміт-інтерполяція; позиції сонця/місяця; кольори сонця,
+            місяця, неба; туман; експозиція; вивід sky color, fog density,
+            wind vector. Висота та інтенсивність світил керуються ключовими
+            кадрами дня та ночі.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::Atmosphere // WeatherSystem</span>
+          <h3>Погодні пресети та переходи</h3>
+          <p>
+            WeatherSystem: змішування пресетів; поривистий вітер; накопичення
+            wetness та puddle; блискавка; пресети Clear, Overcast, TropicalStorm,
+            Foggy, NeonNight. SetWeather приймає пресет і transition_seconds;
+            перехід між станами погоди плавний і детермінований.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::Render // Clouds</span>
+          <h3>Волюметричні хмари та небо</h3>
+          <p>
+            Повноекранний 3D-реймарчинг волюметричних хмар; фізичне розсіювання
+            світла; тіні хмар; цикли доби; аерозоль, озон, Мі; зірки; повний
+            місяць; золота година; композитинг хмар над рельєфом, будинками,
+            водою та фольєджем; аналітичне небо для відбитків.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::Render // Fog</span>
+          <h3>Туман і експозиція</h3>
+          <p>
+            Туман керується параметрами погоди та TimeCycle; експозиція
+            змінюється за часом доби та пресетом; погодні пресети Foggy та
+            Overcast посилюють туман; NeonNight додає нічну атмосферу; Clear
+            повертає чисте небо. Пост-обробка включає тонмапінг і віньєтування.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::Render // Wetness</span>
+          <h3>Волога поверхня</h3>
+          <p>
+            TropicalStorm і дощові стани посилюють wetness; лужа накопичується
+            на рівних ділянках; мокрий асфальт, бордюри, розмітка, піщаний
+            shoreline і будівельні поверхні отримують відповідні відбитки;
+            вітер впливає на хмари, дощові рябинки та рослинність.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">AG::Render // Night</span>
+          <h3>Нічна атмосфера</h3>
+          <p>
+            Нічна атмосфера: місяць, зірки, інтер'єрне нічне освітлення в
+            будинках, мерехтливі вікна; NeonNight-пресет; освітлені вікна;
+            нічні деталі міста залишаються видимими в обмеженому фрейм-бюджеті.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="rehuman">
+      <h2 class="section-title">Персонажі ReHuman</h2>
+      <p class="section-subtitle">
+        ReHuman characters: детерміновані параметричні людиноподібні персонажі,
+        процедурні меші, риг, анімації, волосся та одяг.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">ReHuman // Descriptor</span>
+          <h3>Параметричний опис персонажа</h3>
+          <p>
+            Descriptor: ідентичність; пропорції тіла; ~20 параметрів обличчя;
+            колір/параметри шкіри; очей; волосся; outfit та fabrics; опційна
+            внутрішня анатомія; перевірка/санітизація параметрів. Опис персонажа
+            зберігається у форматі .rehuman; експорт OBJ+MTL; редактор має вкладку
+            ReHuman для створення персонажів.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">ReHuman // Mesh</span>
+          <h3>Процедурне тіло та деталі</h3>
+          <p>
+            Процедурні body/head/hands/feet; очі; райдужна оболонка; зуби;
+            язик; нігті; одяг; оболонки тканин; опційні внутрішні частини під
+            одягом. Меші створюються кодом, без готових зовнішніх ассетів;
+            матеріали для шкіри, очей, волосся, тканини.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">ReHuman // Rig</span>
+          <h3>Скелет на 60 кісток</h3>
+          <p>
+            Риг: 60 кісток, зокрема пальці, стопи, очі, повіки, щелепа; корінь
+            таза; хребет; груди; шия; голова; руки; передпліччя; стегна; гомілки.
+            Двокістковий IK для ніг; аналітичний IK у модулі ActiveRagdoll для
+            ніг і рук; окремий детермінований режим ragdoll на 13 кісток.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">ReHuman // Animation</span>
+          <h3>Анімації та процедурність</h3>
+          <p>
+            Анімації: idle, walk, jog, sprint, crouch, strafe, turn, jump, fall,
+            land; IK стоп; моргання; дихання; look-at; рух пальців; щелепа;
+            вторинні пружинні рухи; Verlet-динаміка напрямних волосся; детерміноване
+            запікання кліпів. Анімація залишається рендерер-незалежною логікою.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">ReHuman // Groom</span>
+          <h3>Волосся, брови, вії, борода</h3>
+          <p>
+            Groom: напрямні волосся; картки волосся, брів, вій, бороди; окремі
+            типи волосся; масштабування за LOD; процедурні текстури без зовнішніх
+            ресурсів; волосся поєднується з процедурними мешами голови.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">ReHuman // LOD</span>
+          <h3>Рівні деталізації</h3>
+          <p>
+            LOD: Cinematic / Hero / Gameplay / Background / Proxy; оцінювання
+            бюджету 60 FPS у модулі LOD; потокова доставка персонажів у межах
+            33.3ms/30FPS Series S budget; скорочення деталей для фонових
+            персонажів. Документація ReHuman описує procedural foundation;
+            фотореалізм потребує авторських сканів і текстур.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="deterministic-core">
+      <h2 class="section-title">Детерміноване ядро</h2>
+      <p class="section-subtitle">
+        deterministic core: серверна авторитетна архітектура; чиста логіка без
+        рендерера та платформозалежностей; повна відтворюваність.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">Core // Simulation</span>
+          <h3>Чиста детермінована симуляція</h3>
+          <p>
+            Усі модулі — фізика, геймплей, атмосфера — це чиста детермінована
+            логіка без залежностей від рендерера чи платформи. Рендеринг і UI
+            ізольовані в Editor/ та Shaders/. У симуляції не викликаються rand()
+            чи time; фіксований крок, зазвичай 1/60 с; потрібне субкрокання.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Core // Math</span>
+          <h3>AGMath та DeterministicRng</h3>
+          <p>
+            Використовуються лише примітиви AGMath.h; DeterministicRng —
+            xorshift з явним засіванням; ApproxEqual з epsilon; фіксовані
+            порівняння float; Step(deltaSeconds); стабільні математичні
+            контракти. Жодних time-based функцій у коді симуляції.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Core // Contracts</span>
+          <h3>Контракти сцени та геометрії</h3>
+          <p>
+            Y-up; left-handed; CW winding; BuildingVertex 48 байт; monotonic
+            tier taper; C++20/D3D12; SM5.0. Оси, одиниці (метри,
+            секунди, радіани); трансформації; стабільні матеріали; серіалізація
+            без втрати полів.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Core // Player</span>
+          <h3>PlayerController</h3>
+          <p>
+            Детермінований fixed-step контролер капсули, first-person і
+            third-person; walk; sprint; jump з coyote time і buffer; crouch з
+            перевіркою headroom; slope sliding; step-up; зіткнення з
+            AABB/plane; PlayerState з позицією, швидкістю, ground status,
+            speed, stamina, move state; PlayerTuning для налаштування.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Core // Ragdoll</span>
+          <h3>ActiveRagdoll</h3>
+          <p>
+            Детермінована position-based dynamics ragdoll; cone-limited joints;
+            контакт із землею; спрямовані удари; hitbox multipliers; hit
+            propagation; двокістковий IK; 13 кісток; 12 з'єднань; зональні
+            множники урону. Поза геймплейною сценою залишаються тести стабільності.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Core // Serialization</span>
+          <h3>Збереження світу</h3>
+          <p>
+            SceneSerializer; ProjectSerializer; формат v2 з секційною таблицею;
+            v1 завантажується; невідомі версії відхиляються; перевірка меж
+            секцій; round-trip; legacy; corruption tests. Типізовані секції:
+            terrain chunks; mesh references; interior zones; map icons; buildings;
+            road splines; vehicles; missions; audio bindings.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="editor">
+      <h2 class="section-title">Редактор на базі ImGui</h2>
+      <p class="section-subtitle">
+        editor with ImGui: повний інспектор параметрів, viewport, робота зі
+        сценою; City / Roads; ReHuman; рельєф; матеріали.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">Editor // Viewport</span>
+          <h3>В'юпорт і рендеринг D3D12</h3>
+          <p>
+            Редактор на базі ImGui з DX12 і Win32 бекендами; в'юпорт;
+            навігація камерою; вибір об'єктів; трансформації; рендеринг у
+            реальному часі; бюджет 33.3 мс/кадр (30 FPS) на Series S; headless
+            режим для перевірок.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Editor // Parameters</span>
+          <h3>Панель параметрів</h3>
+          <p>
+            Кожен модуль має tuning struct з публічними полями для ImGui;
+            параметри фізики, атмосфери, води, піску, PCG, міста, рельєфу та
+            матеріалів; inspector показує поточні значення; пресети погоди;
+            редагування ключових кадрів TimeCycle.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Editor // CityRoads</span>
+          <h3>Вкладка City / Roads</h3>
+          <p>
+            Малювання межі; генерація міської сітки; параметри кварталів;
+            типи ділянок; ручне креслення доріг; ручні полілінії; чотирьохсторонні
+            перехрестя; типи Avenue / Street / Alley / Highway / Ramp; ширини;
+            висоти; збереження AGSC; перегенерація геометрії доріг і будинків.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Editor // ReHuman</span>
+          <h3>Вкладка ReHuman</h3>
+          <p>
+            Створення параметричних персонажів ReHuman; редагування обличчя;
+            тіла; волосся; одягу; матеріалів; перегляд анімацій; експорт .rehuman
+            та OBJ+MTL; розміщення персонажа у сцені. Параметри персонажа
+            санітизуються; результат залишається детермінованим.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Editor // Terrain</span>
+          <h3>Рельєф, маски, матеріали</h3>
+          <p>
+            Редагування висоти; замальовування матеріалів; піщана маска для
+            TerrainSandSimulation; водні типи; трава; фольєдж; вирівнювання під
+            дороги; зони інтер'єрів; імпорт та збереження; per-partition-cell
+            будівельні частини.
+          </p>
+        </div>
+
+        <div class="card">
+          <span class="card-tag">Editor // Scene</span>
+          <h3>Сцени та проєкти</h3>
+          <p>
+            AGSC-сцени; ProjectSerializer; SceneSerializer; збереження міських
+            доріг, кордонів, смуг, ділянок, будинків, транспорту, місій,
+            аудіо-прив'язок, мап-іконок та інтер'єрів. Проєкти залишаються
+            відтворюваними: той самий seed і вхідні параметри дають той самий
+            результат.
+          </p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <p>&copy; 2026 <strong>26' Interactive</strong> — Advanced Generative 3D Engine (AG3D). Proprietary Game Engine Technology.</p>
+    <p style="margin-top: 12px;">
+      <a href="index.html" style="color: var(--muted); text-decoration: none;">Головна</a> ·
+      <a href="features.html" style="color: var(--muted); text-decoration: none;">Технології</a> ·
+      <a href="roadmap.html" style="color: var(--muted); text-decoration: none;">Статус розробки</a> ·
+      <a href="tech.html" style="color: var(--muted); text-decoration: none;">Технічні деталі</a>
+    </p>
+  </footer>
+</body>
+</html>

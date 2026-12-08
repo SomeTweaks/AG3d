@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AG3D v22 roadmap: deterministic core, D3D12 SM5.0 renderer, procedural city/roads/buildings, water/sand, atmosphere/weather, ReHuman, editor with ImGui, 33.3ms/30FPS Series S budget." />
+  <title>AG Engine — Статус розробки та roadmap</title>
+  <style>
+    :root {
+      --bg: #0b0c0e;
+      --surface: #131518;
+      --surface-2: #1a1d22;
+      --border: #262a31;
+      --text: #f0f2f5;
+      --muted: #8b93a1;
+      --steel: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11, 12, 14, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-size: 0.95rem;
+    }
+    .brand svg { width: 28px; height: 28px; }
+    .nav-links { display: flex; gap: 28px; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.9rem; transition: color 0.2s; }
+    .nav-links a:hover { color: var(--text); }
+    .hero {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 96px 24px 72px;
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 48px;
+      align-items: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 6px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+    .hero h1 { font-size: clamp(2.4rem, 4.5vw, 3.8rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; margin-bottom: 20px; }
+    .hero h1 span { color: var(--muted); font-weight: 400; }
+    .hero p { color: var(--muted); font-size: 1.1rem; max-width: 600px; margin-bottom: 32px; }
+    .cta-group { display: flex; gap: 16px; flex-wrap: wrap; }
+    .btn-primary { padding: 14px 26px; background: var(--text); color: var(--bg); font-weight: 600; border-radius: 4px; text-decoration: none; font-size: 0.95rem; }
+    .btn-secondary { padding: 14px 26px; background: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 500; border-radius: 4px; text-decoration: none; font-size: 0.95rem; }
+    .spec-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 28px; }
+    .spec-header { display: flex; justify-content: space-between; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .spec-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(38, 42, 49, 0.5); font-size: 0.95rem; }
+    .spec-row:last-child { border-bottom: none; }
+    .spec-row span:first-child { color: var(--muted); }
+    .spec-row span:last-child { font-family: "Consolas", monospace; font-weight: 600; }
+    section { max-width: 1200px; margin: 0 auto; padding: 64px 24px; }
+    .section-title { font-size: 1.8rem; font-weight: 700; margin-bottom: 12px; }
+    .section-subtitle { color: var(--muted); margin-bottom: 40px; max-width: 650px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 28px; transition: border-color 0.2s, transform 0.2s; }
+    .card:hover { border-color: var(--steel); transform: translateY(-2px); }
+    .card-tag { font-family: "Consolas", monospace; font-size: 0.78rem; color: var(--steel); text-transform: uppercase; margin-bottom: 10px; display: block; }
+    .card h3 { font-size: 1.2rem; margin-bottom: 10px; }
+    .card p { color: var(--muted); font-size: 0.94rem; }
+    .roadmap-list { display: grid; gap: 16px; }
+    .roadmap-item { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .status { font-family: "Consolas", monospace; font-size: 0.8rem; padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border); white-space: nowrap; }
+    .status.done { background: #17231c; color: #86efac; border-color: #234230; }
+    .status.wip { background: #241f14; color: #fde047; border-color: #42381c; }
+    .status.next { background: var(--surface-2); color: var(--muted); }
+    footer { border-top: 1px solid var(--border); padding: 40px 24px; text-align: center; color: var(--muted); font-size: 0.88rem; margin-top: 48px; }
+    @media (max-width: 860px) { .hero { grid-template-columns: 1fr; padding-top: 48px; } .nav-links { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-container">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" fill="none" xmlns="http://w3.org">
+          <polygon points="18,2 33,10.5 33,25.5 18,34 3,25.5 3,10.5" stroke="#F0F2F5" stroke-width="2.2"/>
+          <path d="M18 8L10 25H13.5L15.2 21H20.8L22.5 25H26L18 8ZM16.3 18.2L18 14.1L19.7 18.2H16.3Z" fill="#F0F2F5"/>
+        </svg>
+        <span>AG Engine</span>
+      </div>
+      <nav class="nav-links">
+        <a href="index.html">Головна</a>
+        <a href="features.html">Технології</a>
+        <a href="roadmap.html">Статус розробки</a>
+        <a href="tech.html">Технічні деталі</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="badge">AG3D v22 // Roadmap</div>
+        <h1>Статус розробки.<br /><span>Що зроблено, що далі.</span></h1>
+        <p>
+          Етапи засновані на документації рушія: реліз v22, changelog,
+          контракти, бюджети та плани. Статуси позначають реально описані
+          можливості, незавершені пункти та наступні кроки.
+        </p>
+        <div class="cta-group">
+          <a href="features.html" class="btn-primary">Можливості рушія</a>
+          <a href="tech.html" class="btn-secondary">Технічні деталі</a>
+        </div>
+      </div>
+
+      <div class="spec-panel">
+        <div class="spec-header"><span>Release</span><span>v22</span></div>
+        <div class="spec-row"><span>Core</span><span>C++20</span></div>
+        <div class="spec-row"><span>Renderer</span><span>D3D12 SM5.0</span></div>
+        <div class="spec-row"><span>Series S</span><span>33.3 ms / 30 FPS</span></div>
+        <div class="spec-row"><span>Series X</span><span>16.6 ms / 60 FPS</span></div>
+        <div class="spec-row"><span>Platforms</span><span>Win PC / Xbox</span></div>
+      </div>
+    </section>
+
+    <section id="roadmap-done">
+      <h2 class="section-title">Зроблено</h2>
+      <p class="section-subtitle">
+        Пункти зі статусом DONE описані в ENGINE_DOCS, README та v22 changelog.
+      </p>
+
+      <div class="roadmap-list">
+        <div class="roadmap-item"><span><strong>Детерміноване ядро C++20.</strong> Чисті модулі; фіксований крок; DeterministicRng; ApproxEqual; AGMath; тести на кожен модуль; відтворюваність.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Серверна авторитетна архітектура.</strong> Симуляція незалежна від рендерера та платформи; рендеринг/UI ізольовані.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>D3D12 SM5.0 renderer.</strong> DirectX 12; shader level SM5.0; усі шейдери компілюються; renderer pipeline; 3D rendering pipeline.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Рендеринг світу.</strong> Рельєф; PBR будинків/рельєфу/пропсів; дороги; розмітка; переходи; тротуари; бордюри; тіні; фольєдж.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Atmosphere v22.</strong> Покращене небо; аерозоль; озон; Мі; зірки; місяць; золота година; хмари; погода; wetness; вологі поверхні.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Water v22.</strong> Gerstner; shallow-water; Beer-Lambert; GGX; Fresnel; rain ripples; foam; wetness; shore; underwater; sand water film.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Sand v22.</strong> TerrainSandSimulation; піщана маска; локальні взаємодії; частинки; захисні перевірки; sand-particle vertex clamp.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Procedural City Roads v22.</strong> City / Roads; 7.5 м проспекти; 4.5 м вулиці/провулки; будівельні ділянки; смуги; повороти; розмітка; перехрестя; AGSC v3.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Manual roads v22.</strong> Avenue / Street / Alley / Highway / Ramp; чотирьохсторонні перехрестя; висоти; ширини; at-grade та grade-separated; ramps; AGSC road splines.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Buildings v22.</strong> BuildingGenerator; BuildingVertex; поверхи; двері; скло; інтер'єр; матеріали; міські ділянки; PlaceBuildingPiece; модульні частини.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>PCG v22.</strong> Інтер'єрні плани; мости; об'їзні шляхи; вуличний декор.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>PCG v22b.</strong> District theming; style profiles MiamiVice / GTA6Leonida / NightCity; 860/860 checks.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>ReHuman.</strong> Параметричні персонажі; 60 кісток; процедурні меші; волосся; одяг; анімації; IK; LOD; .rehuman; OBJ+MTL; вкладка редактора.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Renderer v22 shader rounds.</strong> Пост-обробка; AO; CAS; тонмапінг; віньєтування; будинки; дороги; вода; рельєф; фольєдж.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Renderer v22 shader sets.</strong> v22fx; v22rh; v22ui; SM5.0 dxc verification; particles; explosion; rain; muzzle flash; ReHuman shaders; overlay.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Editor with ImGui.</strong> Viewport; inspector; City / Roads; ReHuman; рельєф; матеріали; сцена; headless checks.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Serialization v22.</strong> ProjectSerializer v2; v1 legacy; section table; всі типізовані секції; round-trip; corruption; missions; buildings; roads; vehicles.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Core engine loop.</strong> Головний цикл; камера; ввід; фізика; projectiles; PhysicsVehicles; PhysicsWater; ImGui viewport.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Ragdoll fix v22.</strong> Виправлено deterministic energy pump у ActiveRagdoll::SolveDistanceJoints(); velocity derived from position change.</span><span class="status done">DONE</span></div>
+        <div class="roadmap-item"><span><strong>Crash/shutdown fixes v22.</strong> Виправлено shutdown heap corruption; whiteTexture alias; shutdown guards; mip bounds; frameIndex checks.</span><span class="status done">DONE</span></div>
+      </div>
+    </section>
+
+    <section id="roadmap-budgets">
+      <h2 class="section-title">Бюджети та контракти</h2>
+      <p class="section-subtitle">
+        Опубліковані цілі продуктивності та форматні контракти релізу v22.
+      </p>
+
+      <div class="grid-3">
+        <div class="card">
+          <span class="card-tag">Performance // Series S</span>
+          <h3>33.3ms/30FPS Series S budget</h3>
+          <p>
+            33.3 мс/кадр (30 FPS) на RDNA 3.5 / Xbox Series S; 33.3ms/30FPS
+            Series S budget. Мінімальна платформа, під яку проєктується фреймтайм;
+            оптимізації зберігають кадр у межах 33.3 мс.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Performance // Series X</span>
+          <h3>16.6 ms / 60 FPS на Series X</h3>
+          <p>
+            16.6 мс/кадр (60 FPS) на Xbox Series X; Windows PC. Та сама
+            детермінована симуляція; рендерер масштабується в межах бюджету.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-tag">Contracts // Format</span>
+          <h3>Форматні контракти</h3>
+          <p>
+            Y-up; left-handed; CW winding; 48-byte BuildingVertex; monotonic
+            tier taper; C++20/D3D12; SM5.0. Release-збірки
+            попередніх версій залишаються незмінними.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="roadmap-wip">
+      <h2 class="section-title">У роботі</h2>
+      <p class="section-subtitle">Задокументовані обмеження та незавершені пункти.</p>
+
+      <div class="roadmap-list">
+        <div class="roadmap-item"><span><strong>ActiveRagdoll stability.</strong> Deterministic energy pump виправлено; залишаються ground/cone/distance нестабільності; ragdoll test exception задокументовано; поза обсягом v22.</span><span class="status wip">WIP</span></div>
+        <div class="roadmap-item"><span><strong>ReHuman photoreal foundation.</strong> Процедурні меші, риг, анімації та shaders є; фотореалізм потребує авторських сканів, текстур і skinned render path.</span><span class="status wip">WIP</span></div>
+        <div class="roadmap-item"><span><strong>Audio acoustics phase 1.</strong> Окреме аудіо-ядро v22: осцилятори, ADSR, biquads, reverb, occlusion muffling, engine pitch, gunshots, footsteps. Acoustics scene integration — наступний етап.</span><span class="status wip">WIP</span></div>
+      </div>
+    </section>
+
+    <section id="roadmap-next">
+      <h2 class="section-title">Наступні кроки</h2>
+      <p class="section-subtitle">З README roadmap, ENGINE_DOCS та v22 планів.</p>
+
+      <div class="roadmap-list">
+        <div class="roadmap-item"><span><strong>More procedural mesh generation.</strong> Розширення PCG-геометрії для міст, будинків, інтер'єрів, мостів, декору та рельєфу.</span><span class="status next">NEXT</span></div>
+        <div class="roadmap-item"><span><strong>Draw-call optimization.</strong> Групування; per-partition-cell; LOD; HLOD; кулінг; стабільні матеріали.</span><span class="status next">NEXT</span></div>
+        <div class="roadmap-item"><span><strong>Audio Acoustics phase 2.</strong> Wall occlusion muffling; reverb zones for tunnels/interiors; procedural engine RPM pitch; distant gunshot echo.</span><span class="status next">NEXT</span></div>
+        <div class="roadmap-item"><span><strong>World streaming expansion.</strong> SpatialOctree; WorldStreamer tiers; chunks; LOD; HLOD proxies; interiors; enterable spaces; streaming budgets.</span><span class="status next">NEXT</span></div>
+        <div class="roadmap-item"><span><strong>AGSC evolution.</strong> Розширення сцени; збереження нових систем; backwards compatibility; corruption safety.</span><span class="status next">NEXT</span></div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <p>&copy; 2026 <strong>26' Interactive</strong> — Advanced Generative 3D Engine (AG3D). Proprietary Game Engine Technology.</p>
+    <p style="margin-top: 12px;">
+      <a href="index.html" style="color: var(--muted); text-decoration: none;">Головна</a> ·
+      <a href="features.html" style="color: var(--muted); text-decoration: none;">Технології</a> ·
+      <a href="roadmap.html" style="color: var(--muted); text-decoration: none;">Статус розробки</a> ·
+      <a href="tech.html" style="color: var(--muted); text-decoration: none;">Технічні деталі</a>
+    </p>
+  </footer>
+</body>
+</html>
