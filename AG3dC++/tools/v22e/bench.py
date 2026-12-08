@@ -459,7 +459,7 @@ def aggregate(runs: list[dict], exe_dir: pathlib.Path, exe: pathlib.Path,
     raytest_all = [v for r in runs for v in r["_parsed"]["raytest_max_err"]]
     runs_failed = sum(1 for r in runs if not r["ok"])
     runs_with_returncode_fail = sum(
-        1 for r in runs if r["returncode"] not in (0, None) or r["timed_out"])
+        1 for r in runs if r.get("returncode") not in (0, None) or r.get("timed_out"))
 
     # Clean public per-run records (drop internals).
     public_runs = []
@@ -668,11 +668,12 @@ def render_markdown(report: dict) -> str:
         note = (r.get("error") or "").replace("|", "\\|")
         maxerr = "" if r.get("raytest_max_err") is None else fmt(r["raytest_max_err"])
         lines.append(
-            f"| {r['run']} | {'PASS' if r['ok'] else 'FAIL'} "
+            f"| {r.get('run', '')} | {'PASS' if r.get('ok') else 'FAIL'} "
             f"| {'' if r.get('returncode') is None else r.get('returncode')} "
-            f"| {r['render_samples']} | {fmt(r['frame_ms_mean'])} | {fmt(r['frame_ms_p95'])} "
-            f"| {fmt(r['fps_mean'],1)} | {maxerr} | {r['error_count']} "
-            f"| {r['duration_seconds']} | {note} |")
+            f"| {r.get('render_samples', 0)} | {fmt(r.get('frame_ms_mean', 0.0))} "
+            f"| {fmt(r.get('frame_ms_p95', 0.0))} "
+            f"| {fmt(r.get('fps_mean', 0.0),1)} | {maxerr} | {r.get('error_count', 0)} "
+            f"| {r.get('duration_seconds', 0.0)} | {note} |")
     lines.append("")
     if report["runs_detail"]:
         saved = [r["log_saved"] for r in report["runs_detail"] if r.get("log_saved")]
@@ -732,7 +733,7 @@ def build_report(exe_dir: pathlib.Path, runs: int, quit_after: int,
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--exe-dir", required=True,
+    parser.add_argument("--exe-dir", required=True, type=pathlib.Path,
                         help=r"Release\vXX directory containing ag3d_editor.exe, e.g. F:\AG3D\Release\v21")
     parser.add_argument("--runs", type=int, default=3,
                         help="number of headless runs (default 3)")

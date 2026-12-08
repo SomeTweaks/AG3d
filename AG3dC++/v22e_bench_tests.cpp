@@ -277,15 +277,15 @@ void test_parse_render_line() {
 void test_parse_raytest() {
     double err = -1.0;
     CHECK(v22e::parseRaytestMaxErr(kRealRaytest, err));
-    CHECK_APPROX(err, 0.000, 1e-12);
+    CHECK_APPROX_EPS(err, 0.000, 1e-12);
 
     double err2 = -1.0;
     CHECK(v22e::parseRaytestMaxErr("RAYTEST maxErr=1.500px meanErr=0.250px samples=45", err2));
-    CHECK_APPROX(err2, 1.500, 1e-12);
+    CHECK_APPROX_EPS(err2, 1.500, 1e-12);
 
     double err3 = -1.0;
     CHECK(v22e::parseRaytestMaxErr("RAYTEST maxErr=0.125", err3)); // px optional
-    CHECK_APPROX(err3, 0.125, 1e-12);
+    CHECK_APPROX_EPS(err3, 0.125, 1e-12);
 
     double sink = 99.0;
     CHECK(!v22e::parseRaytestMaxErr("RAYTEST frame=150 samples=45", sink));

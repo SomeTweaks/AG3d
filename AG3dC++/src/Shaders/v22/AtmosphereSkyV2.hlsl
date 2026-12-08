@@ -27,14 +27,14 @@ cbuffer Object : register(b1) {
 Texture2D<float> HeightMap : register(t2);   // heightmap for foam (optional)
 SamplerState HeightMapSampler : register(s1);
 
-struct VSOut {
+struct SkyVSOut {
     float4 pos : SV_POSITION;
     float3 wpos : TEXCOORD0;
     float2 uv : TEXCOORD1;
 };
 
-VSOut VSMain(uint vertexID : SV_VertexID) {
-    VSOut out;
+SkyVSOut VSMain(uint vertexID : SV_VertexID) {
+    SkyVSOut out;
     // Full-screen quad
     float2 p = float2((vertexID << 1) & 2, vertexID & 2);
     out.uv = p;
@@ -54,7 +54,7 @@ float3 ComputeSkyColor(float3 sunDir, float3 sunColor, float worldY, float time)
 }
 
 // Main pixel shader
-float4 PSMain(VSOut input) : SV_TARGET {
+float4 PSMain(SkyVSOut input) : SV_TARGET {
     // Simple sky color based on sun direction and world Y (height)
     float3 sunDir = gSunDir;
     float3 sunColor = gSunColor;

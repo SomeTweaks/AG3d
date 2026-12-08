@@ -513,9 +513,194 @@ void AddLots(const std::vector<CityPoint>& polygon,
                         lot.frontDirection = axisV;
                     lot.boundsMinimum = {minX, minZ};
                     lot.boundsMaximum = {maxX, maxZ};
+
+                    // v22: deterministic per-lot building placement hint.
+                    // Center at lot centroid, align yaw to front direction,
+                    // footprint inset from lot bounds by sidewalk + 2 m.
+                    const float inset = settings.sidewalkWidth + 2.0f;
+                    const float footprintX = std::max(6.0f, maxX - minX - inset * 2.0f);
+                    const float footprintZ = std::max(6.0f, maxZ - minZ - inset * 2.0f);
+                    lot.buildingCenter = {(minX + maxX) * 0.5f, (minZ + maxZ) * 0.5f};
+                    lot.buildingYaw = std::atan2(lot.frontDirection.x, lot.frontDirection.z);
+                    lot.buildingFootprintX = footprintX;
+                    lot.buildingFootprintZ = footprintZ;
+                    // Map district to DistrictStyle for BuildingGenerator (kept as uint8_t).
+                    static const std::uint8_t kStyleMap[4] = {
+                        4, // DowntownHighRise -> DowntownDiagonalSlopedGlass
+                        2, // MidtownShops -> MidtownShopBlock
+                        3, // Industrial -> WaterfrontWarehouse
+                        11 // Suburban -> BrickWalkUp (v22)
+                    };
+                    lot.buildingStyleHint = kStyleMap[static_cast<unsigned>(district)];
+
                     lots.push_back(std::move(lot));
                     if (lots.size() >= kMaximumGeneratedLots)
                         return;
+                }
+            }
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+//  Intersection curb fillets & precise crossing markings (v22).
+//  Emits corner radius arcs (CurbFillet marking type would be ideal but we
+//  reuse EdgeLine with arc approximation) and aligns crosswalk zebras and
+//  stop lines to the actual curb lines instead of the road centre.
+// -----------------------------------------------------------------------------
+void AddIntersectionDetail(const std::vector<CityPoint>& polygon,
+                           const std::vector<GridLine>& uLines,
+                           const std::vector<GridLine>& vLines,
+                           const CityRoadGridSettings& settings,
+                           CityPoint origin, CityPoint axisU, CityPoint axisV,
+                           CityRoadGrid& output) {
+    output.roadMarkings.clear();
+    output.roadMarkings.reserve(2048);
+    const std::uint32_t seed = settings.seed;
+    const float curbRadius = 3.0f;  // 3 m corner radius at every intersection
+
+    // Iterate over all grid-line crossings that lie inside the boundary.
+    for (const GridLine& uLine : uLines) {
+        for (const GridLine& vLine : vLines) {
+            const CityPoint local{uLine.position, vLine.position};
+            if (!CityRoadGridGenerator::ContainsPoint(polygon, local))
+                continue;
+
+            const CityPoint center = ToWorld(local, origin, axisU, axisV);
+            const float uHalf = uLine.width * 0.5f;
+            const float vHalf = vLine.width * 0.5f;
+            const float uSidewalk = settings.sidewalkWidth;
+            const float vSidewalk = settings.sidewalkWidth;
+
+            // Four curb corners: (±(uHalf+uSidewalk), ±(vHalf+vSidewalk)) in local.
+            const CityPoint corners[4] = {
+                { uHalf + uSidewalk,  vHalf + vSidewalk},
+                {-uHalf - uSidewalk,  vHalf + vSidewalk},
+                {-uHalf - uSidewalk, -vHalf - vSidewalk},
+                { uHalf + uSidewalk, -vHalf - vSidewalk}
+            };
+
+            // For each corner, emit a quarter-circle curb fillet as a series
+            // of short EdgeLine segments (approximating the arc).
+            for (int ci = 0; ci < 4; ++ci) {
+                const CityPoint cornerLocal = corners[ci];
+                const CityPoint cornerWorld = ToWorld(cornerLocal, origin, axisU, axisV);
+                const CityPoint radial = Subtract(cornerLocal, local);
+                const float startAng = std::atan2(radial.x, radial.z); // x=sin, z=cos
+                const float sweep = 1.57079633f; // 90 deg
+                const int arcSegs = 6;
+                for (int seg = 0; seg < arcSegs; ++seg) {
+                    const float a0 = startAng + sweep * static_cast<float>(seg) / arcSegs;
+                    const float a1 = startAng + sweep * static_cast<float>(seg + 1) / arcSegs;
+                    const CityPoint p0 = {cornerLocal.x - std::sin(a0) * curbRadius,
+                                          cornerLocal.z - std::cos(a0) * curbRadius};
+                    const CityPoint p1 = {cornerLocal.x - std::sin(a1) * curbRadius,
+                                          cornerLocal.z - std::cos(a1) * curbRadius};
+                    const CityPoint w0 = ToWorld(p0, origin, axisU, axisV);
+                    const CityPoint w1 = ToWorld(p1, origin, axisU, axisV);
+                    const CityPoint mid = {(w0.x + w1.x) * 0.5f, (w0.z + w1.z) * 0.5f};
+                    const CityPoint dir = {(w1.x - w0.x), (w1.z - w0.z)};
+                    const float len = std::sqrt(dir.x * dir.x + dir.z * dir.z);
+                    if (len > 0.1f) {
+                        const float yaw = std::atan2(dir.x, dir.z);
+                        output.roadMarkings.push_back(
+                            {mid, yaw, len, 0.15f,
+                             CityRoadMarkingType::EdgeLine, 0xffffffffu, 0xffffffffu});
+                    }
+                }
+            }
+
+            // Crosswalk zebras on all four approaches (only for pedestrian roads).
+            const bool uPedestrian = uLine.type == CityRoadType::Avenue ||
+                                     uLine.type == CityRoadType::Street ||
+                                     uLine.type == CityRoadType::Alley;
+            const bool vPedestrian = vLine.type == CityRoadType::Avenue ||
+                                     vLine.type == CityRoadType::Street ||
+                                     vLine.type == CityRoadType::Alley;
+
+            if (uPedestrian || vPedestrian) {
+                const int numZebras = std::max(4, static_cast<int>(std::max(uLine.width, vLine.width) / 0.6f));
+                const float zebraWidth = 0.45f;
+                const float zebraGap = 0.45f;
+                const float crossingLength = std::max(uLine.width, vLine.width) + 2.0f * settings.sidewalkWidth;
+
+                // U-axis crosswalks (crossing the V road) - two sides.
+                if (vPedestrian) {
+                    for (int side = -1; side <= 1; side += 2) {
+                        const float vOffset = side * (vHalf + vSidewalk + 0.3f);
+                        for (int zi = 0; zi < numZebras; ++zi) {
+                            const float uStart = -crossingLength * 0.5f +
+                                                 zi * (zebraWidth + zebraGap);
+                            const CityPoint p0 = {uStart, vOffset};
+                            const CityPoint p1 = {uStart + zebraWidth, vOffset};
+                            const CityPoint w0 = ToWorld(p0, origin, axisU, axisV);
+                            const CityPoint w1 = ToWorld(p1, origin, axisU, axisV);
+                            const CityPoint mid = {(w0.x + w1.x) * 0.5f, (w0.z + w1.z) * 0.5f};
+                            const CityPoint dir = {(w1.x - w0.x), (w1.z - w0.z)};
+                            const float len = std::sqrt(dir.x * dir.x + dir.z * dir.z);
+                            const float yaw = std::atan2(dir.x, dir.z);
+                            output.roadMarkings.push_back(
+                                {mid, yaw, len, 0.6f,
+                                 CityRoadMarkingType::CrosswalkStripe, 0xffffffffu, 0xffffffffu});
+                        }
+                    }
+                }
+
+                // V-axis crosswalks (crossing the U road) - two sides.
+                if (uPedestrian) {
+                    for (int side = -1; side <= 1; side += 2) {
+                        const float uOffset = side * (uHalf + uSidewalk + 0.3f);
+                        for (int zi = 0; zi < numZebras; ++zi) {
+                            const float vStart = -crossingLength * 0.5f +
+                                                 zi * (zebraWidth + zebraGap);
+                            const CityPoint p0 = {uOffset, vStart};
+                            const CityPoint p1 = {uOffset, vStart + zebraWidth};
+                            const CityPoint w0 = ToWorld(p0, origin, axisU, axisV);
+                            const CityPoint w1 = ToWorld(p1, origin, axisU, axisV);
+                            const CityPoint mid = {(w0.x + w1.x) * 0.5f, (w0.z + w1.z) * 0.5f};
+                            const CityPoint dir = {(w1.x - w0.x), (w1.z - w0.z)};
+                            const float len = std::sqrt(dir.x * dir.x + dir.z * dir.z);
+                            const float yaw = std::atan2(dir.x, dir.z);
+                            output.roadMarkings.push_back(
+                                {mid, yaw, len, 0.6f,
+                                 CityRoadMarkingType::CrosswalkStripe, 0xffffffffu, 0xffffffffu});
+                        }
+                    }
+                }
+
+                // Stop lines: 1.5 m back from each crosswalk.
+                const float stopOffset = 1.5f;
+                if (vPedestrian) {
+                    for (int side = -1; side <= 1; side += 2) {
+                        const float vOffset = side * (vHalf + vSidewalk + stopOffset);
+                        const CityPoint p0 = {-uHalf - uSidewalk - 0.5f, vOffset};
+                        const CityPoint p1 = { uHalf + uSidewalk + 0.5f, vOffset};
+                        const CityPoint w0 = ToWorld(p0, origin, axisU, axisV);
+                        const CityPoint w1 = ToWorld(p1, origin, axisU, axisV);
+                        const CityPoint mid = {(w0.x + w1.x) * 0.5f, (w0.z + w1.z) * 0.5f};
+                        const CityPoint dir = {(w1.x - w0.x), (w1.z - w0.z)};
+                        const float len = std::sqrt(dir.x * dir.x + dir.z * dir.z);
+                        const float yaw = std::atan2(dir.x, dir.z);
+                        output.roadMarkings.push_back(
+                            {mid, yaw, len, 0.4f,
+                             CityRoadMarkingType::StopLine, 0xffffffffu, 0xffffffffu});
+                    }
+                }
+                if (uPedestrian) {
+                    for (int side = -1; side <= 1; side += 2) {
+                        const float uOffset = side * (uHalf + uSidewalk + stopOffset);
+                        const CityPoint p0 = {uOffset, -vHalf - vSidewalk - 0.5f};
+                        const CityPoint p1 = {uOffset,  vHalf + vSidewalk + 0.5f};
+                        const CityPoint w0 = ToWorld(p0, origin, axisU, axisV);
+                        const CityPoint w1 = ToWorld(p1, origin, axisU, axisV);
+                        const CityPoint mid = {(w0.x + w1.x) * 0.5f, (w0.z + w1.z) * 0.5f};
+                        const CityPoint dir = {(w1.x - w0.x), (w1.z - w0.z)};
+                        const float len = std::sqrt(dir.x * dir.x + dir.z * dir.z);
+                        const float yaw = std::atan2(dir.x, dir.z);
+                        output.roadMarkings.push_back(
+                            {mid, yaw, len, 0.4f,
+                             CityRoadMarkingType::StopLine, 0xffffffffu, 0xffffffffu});
+                    }
                 }
             }
         }
@@ -1313,6 +1498,13 @@ bool CityRoadGridGenerator::Generate(
                         output.roads);
     AddIntersections(localPolygon, uLines, vLines, origin, axisU, axisV,
                      output.intersections);
+
+    // v22: intersection curb fillets (corner radius arcs) and precise
+    // crosswalk/stop-line markings. Emitted as roadMarkings so the renderer
+    // can draw them as painted geometry on the asphalt.
+    AddIntersectionDetail(localPolygon, uLines, vLines, settings, origin,
+                          axisU, axisV, output);
+
     AddLots(localPolygon, uLines, vLines, settings, district, origin,
             axisU, axisV, output.lots);
 

@@ -2845,6 +2845,85 @@ void Factory::EmitFacadeDetailed(Building& b, const Tier& t, MeshEmitter& em,
                         top - 0.55f, top - 0.10f, t.wallTint,
                         MaterialSlot::ConcreteWall);
         }
+
+        // Ground-tier storefront awnings & stoop (LOD0 only).
+        if (t.isGround && lod == LODLevel::LOD0 && side == 0) {
+            // Awnings: slanted canvas over each shop bay.
+            if (t.awnings) {
+                const float awningY = t.groundHead + 0.15f;
+                const float awningProj = 1.35f;
+                const float awningDrop = 0.45f;
+                for (int j = 0; j < bays; ++j) {
+                    const std::size_t idx =
+                        static_cast<std::size_t>(0) * bays + j; // ground floor
+                    const StructuralCell& panel = grid.panel[idx];
+                    if (panel.type != CellType::GlassPanel ||
+                        (panel.flags & kCellDoor) != 0)
+                        continue; // skip doorway bay
+                    const float along = bayWidth * static_cast<float>(j);
+                    const float margin = bayWidth * 0.08f;
+                    // Valance front face.
+                    wallQuad(along + margin, bayWidth - margin * 2.0f,
+                             awningY, awningY + awningDrop, awningProj,
+                             t.awningTint, MaterialSlot::ConcreteWall);
+                    // Top face (slanted back to wall).
+                    {
+                        float o[3];
+                        SidePoint(t, side, along + margin, awningY, awningProj, o);
+                        const float r[3] = {dir[0] * (bayWidth - margin * 2.0f), 0.0f,
+                                            dir[2] * (bayWidth - margin * 2.0f)};
+                        const float u[3] = {0.0f, 0.0f, -awningProj};
+                        em.Quad(o, r, u, bayWidth - margin * 2.0f, awningProj,
+                                t.awningTint, MaterialSlot::ConcreteWall,
+                                along + margin, awningY);
+                    }
+                    // Side returns.
+                    float oL[3], oR[3];
+                    SidePoint(t, side, along + margin, awningY, 0.0f, oL);
+                    SidePoint(t, side, along + margin, awningY, awningProj, oR);
+                    const float rSide[3] = {0.0f, awningDrop, 0.0f};
+                    const float uSide[3] = {nrm[0] * awningProj, 0.0f,
+                                            nrm[2] * awningProj};
+                    em.Quad(oL, rSide, uSide, awningDrop, awningProj,
+                            t.awningTint, MaterialSlot::ConcreteWall);
+                    SidePoint(t, side, along + bayWidth - margin, awningY, 0.0f, oL);
+                    SidePoint(t, side, along + bayWidth - margin, awningY, awningProj, oR);
+                    const float uSideR[3] = {-nrm[0] * awningProj, 0.0f,
+                                             -nrm[2] * awningProj};
+                    em.Quad(oL, rSide, uSideR, awningDrop, awningProj,
+                            t.awningTint, MaterialSlot::ConcreteWall);
+                }
+            }
+            // Stoop: entrance steps + small canopy over the door.
+            if (t.stoop) {
+                const int doorBay = bays / 2;
+                const float along = bayWidth * static_cast<float>(doorBay);
+                const float doorW = std::min(kDoorWidth, bayWidth * 0.72f);
+                const float sideStrip = (bayWidth - doorW) * 0.5f;
+                const float stepDepth = 1.2f;
+                const float stepH = 0.22f;
+                const int numSteps = 3;
+                for (int s = 0; s < numSteps; ++s) {
+                    const float yStep = t.baseY + static_cast<float>(s) * stepH;
+                    const float proj = stepDepth - static_cast<float>(s) * 0.15f;
+                    wallQuad(along + sideStrip, doorW, yStep, yStep + stepH,
+                             proj, t.wallTint, MaterialSlot::ConcreteWall);
+                }
+                // Canopy over the door.
+                const float canopyY = t.baseY + numSteps * stepH + 0.15f;
+                const float canopyProj = 0.9f;
+                const float canopyThick = 0.10f;
+                wallQuad(along + sideStrip, doorW, canopyY, canopyY + canopyThick,
+                         canopyProj, t.trimTint, MaterialSlot::ConcreteWall);
+                // Canopy fascia.
+                float o[3];
+                SidePoint(t, side, along + sideStrip, canopyY, canopyProj, o);
+                const float r[3] = {dir[0] * doorW, 0.0f, dir[2] * doorW};
+                const float u[3] = {0.0f, canopyThick, 0.0f};
+                em.Quad(o, r, u, doorW, canopyThick, t.trimTint,
+                        MaterialSlot::MetalTrim);
+            }
+        }
     }
 }
 

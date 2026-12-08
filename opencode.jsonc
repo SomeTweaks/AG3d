@@ -143,5 +143,5 @@
       }
     }
   },
-  "model": "nvidia/minimaxai/minimax-m3.1-flash#thinking"
+  "model": "nvidia/z-ai/glm-5.3-flash#thinking"
 }

@@ -96,10 +96,13 @@ void ValidateMesh(const MeshData& mesh) {
 }  // namespace
 
 int main() {
-    // Styles 0..3 are the legacy districts, 4..8 the Miami downtown
-    // archetypes (DiagonalSlopedGlass, WhiteRibbedPodium, CantileveredCrown,
-    // CurvedSail, LimestoneBlock).
-    for (int style = 0; style < 9; ++style) {
+    // Styles 0..3: legacy districts
+    // Styles 4..8: Miami downtown archetypes (DiagonalSlopedGlass, WhiteRibbedPodium,
+    //              CantileveredCrown, CurvedSail, LimestoneBlock).
+    // Styles 9..13: v22 facade archetypes (MiamiArtDeco, ModernGlassTower,
+    //               BrickWalkUp, ArtNouveau, Brutalist).
+    // All downtown (4..8) and v22 (9..13) styles are non-destructible.
+    for (int style = 0; style < 14; ++style) {
         for (int seed = 1; seed <= 3; ++seed) {
             BuildingParams params;
             params.style = static_cast<DistrictStyle>(style);
@@ -132,8 +135,8 @@ int main() {
                 Require(tiers[ti].z1 <= tiers[ti - 1].z1 + 1.0e-3f);
             }
 
-            // Downtown archetypes are indestructible: an impact must not
-            // open holes, spawn debris or change the meshes.
+            // Downtown (4..8) and v22 (9..13) archetypes are indestructible:
+            // an impact must not open holes, spawn debris or change the meshes.
             if (style >= 4) {
                 const float impact[3] = {params.position[0], 5.0f,
                                          params.position[2]};

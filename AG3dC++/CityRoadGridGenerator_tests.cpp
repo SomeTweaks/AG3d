@@ -327,5 +327,49 @@ int main() {
         Require(a.roadIndex == b.roadIndex);
         Require(a.intersectionIndex == b.intersectionIndex);
     }
+
+    // --- v22: lot building placement hints ---
+    for (const CityLot& lot : grid.lots) {
+        Require(std::isfinite(lot.buildingCenter.x));
+        Require(std::isfinite(lot.buildingCenter.z));
+        Require(std::isfinite(lot.buildingYaw));
+        Require(lot.buildingFootprintX >= 6.0f);
+        Require(lot.buildingFootprintZ >= 6.0f);
+        Require(lot.buildingStyleHint != 0);
+    }
+
+    // --- v22: intersection curb fillets & crossing markings ---
+    Require(!grid.roadMarkings.empty());
+    Require(grid.roadMarkings.size() <= 16384u);
+    std::size_t edgeLineCount = 0;
+    std::size_t crosswalkCount = 0;
+    std::size_t stopLineCount = 0;
+    for (const CityRoadMarking& mark : grid.roadMarkings) {
+        Require(std::isfinite(mark.position.x));
+        Require(std::isfinite(mark.position.z));
+        Require(std::isfinite(mark.yaw));
+        Require(mark.length > 0.0f);
+        Require(mark.width > 0.0f);
+        switch (mark.type) {
+            case CityRoadMarkingType::EdgeLine:
+                ++edgeLineCount;
+                break;
+            case CityRoadMarkingType::CrosswalkStripe:
+                ++crosswalkCount;
+                break;
+            case CityRoadMarkingType::StopLine:
+                ++stopLineCount;
+                break;
+            default:
+                break;
+        }
+    }
+    Require(edgeLineCount > 0);   // curb fillets
+    Require(crosswalkCount > 0);  // zebra crossings
+    Require(stopLineCount > 0);   // stop bars
+
+    // Waterfront grid also gets intersection detail.
+    Require(!promoGrid.roadMarkings.empty());
+
     return 0;
 }
