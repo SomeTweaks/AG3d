@@ -170,7 +170,7 @@ Vector3 SpatialSpline::PointOnSegment(std::size_t seg, float t) const noexcept {
         p0 = p[0];
         p1 = p[0];
         p2 = p.size() > 2 ? p[2] : p[1];
-        p3 = p.size() > 3 ? p[3] : p[2];
+        p3 = p.size() > 3 ? p[3] : p[p.size() - 1];
     } else if (seg >= p.size() - 2) {
         // Last segment: p3 = p_last (clamp), p2 = p_last-1, p1 = p_last-2, p0 = p_last-3 (or earlier)
         std::size_t last = p.size() - 1;
@@ -207,7 +207,7 @@ Vector3 SpatialSpline::TangentOnSegment(std::size_t seg, float t) const noexcept
         p0 = p[0];
         p1 = p[0];
         p2 = p.size() > 2 ? p[2] : p[1];
-        p3 = p.size() > 3 ? p[3] : p[2];
+        p3 = p.size() > 3 ? p[3] : p[p.size() - 1];
     } else if (seg >= p.size() - 2) {
         std::size_t last = p.size() - 1;
         p3 = p[last];

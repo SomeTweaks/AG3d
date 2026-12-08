@@ -264,6 +264,12 @@ add_library(AudioV22 STATIC
 )
 target_include_directories(AudioV22 PUBLIC src)
 
+add_library(GameplayV22 STATIC
+    src/Gameplay/v22/MissionRunner.cpp
+    src/Gameplay/v22/PickupSpawner.cpp
+)
+target_include_directories(GameplayV22 PUBLIC src)
+
 if(BUILD_TESTING)
     add_executable(city_road_grid_tests CityRoadGridGenerator_tests.cpp)
     target_link_libraries(city_road_grid_tests PRIVATE CityRoadGridGenerator)
@@ -342,6 +348,11 @@ if(BUILD_TESTING)
     target_include_directories(v22c_audio_tests PRIVATE src)
     target_link_libraries(v22c_audio_tests PRIVATE AudioV22)
     add_test(NAME v22c_audio_tests COMMAND v22c_audio_tests)
+
+    add_executable(v22f_gameplay_tests v22f_gameplay_tests.cpp)
+    target_include_directories(v22f_gameplay_tests PRIVATE src)
+    target_link_libraries(v22f_gameplay_tests PRIVATE GameplayV22 Spline)
+    add_test(NAME v22f_gameplay_tests COMMAND v22f_gameplay_tests)
 endif()
 
 if(WIN32)
