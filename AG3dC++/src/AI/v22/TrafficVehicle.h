@@ -56,7 +56,7 @@ inline constexpr float kTrafficEpsilon = 1.0e-6f;
 [[nodiscard]] inline float Hash01(std::uint32_t value,
                                   std::uint32_t seed) noexcept {
     std::uint32_t h = seed ^ 0x9E3779B9u;
-    h ^= value + 0x9E3779B9uu + (h << 6u) + (h >> 2u);
+    h ^= value + 0x9E3779B9u + (h << 6u) + (h >> 2u);
     h ^= h >> 15u;
     h *= 0x2C1B3C6Du;
     h ^= h >> 12u;
@@ -114,6 +114,7 @@ struct TrafficTuning {
     float laneChangeMinDuration = 1.2f;   // [s]
     float laneChangeMaxDuration = 6.0f;   // [s]
     float laneChangeTargetClearDistance = 35.0f;
+    float laneChangeMinSeparation = 0.25f; // [m] minimum lateral separation
 };
 
 enum class TrafficVehicleMode : std::uint8_t {

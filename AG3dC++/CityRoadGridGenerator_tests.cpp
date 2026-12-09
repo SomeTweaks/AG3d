@@ -255,6 +255,15 @@ int main() {
     std::size_t trafficLightCount = 0;
     std::size_t parkedCarCount = 0;
     std::size_t palmCount = 0;
+    std::size_t benchCount = 0;
+    std::size_t trashBinCount = 0;
+    std::size_t hydrantCount = 0;
+    std::size_t streetSignCount = 0;
+    std::size_t bollardCount = 0;
+    std::size_t busShelterCount = 0;
+    std::size_t planterCount = 0;
+    std::size_t cafeUmbrellaCount = 0;
+    std::size_t mailboxCount = 0;
     for (const CityStreetProp& prop : grid.streetProps) {
         Require(std::isfinite(prop.position.x));
         Require(std::isfinite(prop.position.z));
@@ -293,6 +302,33 @@ int main() {
             case CityStreetPropType::PalmTree:
                 ++palmCount;
                 break;
+            case CityStreetPropType::Bench:
+                ++benchCount;
+                break;
+            case CityStreetPropType::TrashBin:
+                ++trashBinCount;
+                break;
+            case CityStreetPropType::FireHydrant:
+                ++hydrantCount;
+                break;
+            case CityStreetPropType::StreetSign:
+                ++streetSignCount;
+                break;
+            case CityStreetPropType::Bollard:
+                ++bollardCount;
+                break;
+            case CityStreetPropType::BusShelter:
+                ++busShelterCount;
+                break;
+            case CityStreetPropType::Planter:
+                ++planterCount;
+                break;
+            case CityStreetPropType::CafeUmbrella:
+                ++cafeUmbrellaCount;
+                break;
+            case CityStreetPropType::Mailbox:
+                ++mailboxCount;
+                break;
             default:
                 break;
         }
@@ -301,6 +337,10 @@ int main() {
     Require(trafficLightCount > 0);
     Require(parkedCarCount > 0);
     Require(palmCount > 0); // midtown lots
+    // New v22 prop types should also appear (at least some of them)
+    Require(benchCount + trashBinCount + hydrantCount + streetSignCount +
+            bollardCount + busShelterCount + planterCount + cafeUmbrellaCount +
+            mailboxCount > 0);
 
     // The waterfront grid gets palms along the promenade ribbon.
     std::size_t promoPalmCount = 0;

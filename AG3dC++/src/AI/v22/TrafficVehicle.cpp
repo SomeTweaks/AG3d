@@ -245,7 +245,7 @@ void TrafficNetwork::Rebuild() {
             segmentLengths[s] = Length(lane.points[s + 1] - lane.points[s]);
             segmentTangents[s] =
                 Normalize(lane.points[s + 1] - lane.points[s], Vector3{0.0f, 0.0f, 1.0f});
-    }
+        }
         lane.tangents.assign(lane.points.size(), Vector3{0.0f, 0.0f, 1.0f});
         for (std::size_t p = 0; p < lane.points.size(); ++p) {
             Vector3 tangent{};
@@ -417,7 +417,7 @@ Vector3 TrafficNetwork::LaneTangent(std::uint32_t lane, float distance) const no
     }
     segment = std::min(segment, info.tangents.size() - 2);
     const float span = info.cumulative[segment + 1] - info.cumulative[segment];
-    const float t = span > kTrafficEponential : 0.0f;
+    const float t = span > kTrafficEpsilon ? (d - info.cumulative[segment]) / span : 0.0f;
     return Normalize(Lerp(info.tangents[segment], info.tangents[segment + 1], t),
                       info.tangents[segment]);
 }
@@ -860,7 +860,7 @@ void TrafficNetwork::UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo&
             continue;
         }
         const float separation = Absf(LaneSeparation(state.lane, candidate, fraction));
-        if (separation < 0.25f * m_tuning.laneWidth) {
+        if (separation < m_tuning.laneChangeMinSeparation) {
             continue;  // the lanes are not really separated, nothing to gain
         }
         const float duration = clamp(separation / 2.5f, m_tuning.laneChangeMinDuration,

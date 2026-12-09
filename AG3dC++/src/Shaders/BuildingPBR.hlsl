@@ -309,7 +309,7 @@ InteriorSample InteriorMapping(float2 uv, float3 N, float3 V, float3 tint,
     const float3 roomAmbient =
         float3(0.10f, 0.12f, 0.16f) * (0.45f + 0.55f * night);
     const float3 roomLight =
-        roomAmbient + lampCol * (0.22f + 1.95f * litGlow) * lampAtten;
+        roomAmbient + lampCol * (0.30f + 2.60f * litGlow) * lampAtten;
 
     float3 albedo = wallCol;
     float3 emissive = float3(0.0f, 0.0f, 0.0f);
