@@ -78,8 +78,8 @@ ActiveRagdoll::ActiveRagdoll(RagdollTuning tuning) : m_tuning(tuning) {
         m_tuning.sleepSpeed = 0.06f;
         m_tuning.sleepSeconds = 0.7f;
         m_tuning.animationWeight = 0.0f;
-        m_tuning.animationSpring = 28.0f;
-        m_tuning.animationDamping = 8.0f;
+        m_tuning.animationSpring = 100.0f;
+        m_tuning.animationDamping = 18.0f;
         m_tuning.knockbackScale = 1.0f;
         m_tuning.hitImpulseScale = 1.0f;
         m_tuning.hitPropagation = 0.45f;

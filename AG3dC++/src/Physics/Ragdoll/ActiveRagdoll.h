@@ -50,8 +50,8 @@ struct RagdollTuning {
     // Active blending: 0 = pure ragdoll, 1 = strongly follows the animation
     // pose supplied through SetAnimationPose.
     float animationWeight = 0.0f;
-    float animationSpring = 28.0f;
-    float animationDamping = 8.0f;
+    float animationSpring = 100.0f;
+    float animationDamping = 18.0f;
 
     float knockbackScale = 1.0f;
     float hitImpulseScale = 1.0f;

@@ -58,8 +58,8 @@ int g_passes = 0;
     return std::memcmp(&lhs, &rhs, sizeof(float)) == 0;
 }
 
-[[nodiscard]] bool SameName(const QualityPreset& p, const char* expected) {
-    return std::strcmp(p.name, expected) == 0;
+[[nodiscard]] bool SameName(const QualityPreset& p, std::string_view expected) {
+    return std::string_view(p.name) == expected;
 }
 
 // Field-wise preset equality (no memcmp: struct padding is unspecified).
@@ -384,7 +384,7 @@ void TestParseMalformedAndBounds() {
     weird.frameBudgetMs = -5.0f;
     weird.foliageDensity = 0.5f;
     const QualityPreset fixed = ClampToPhysicalBounds(weird);
-    Require(fixed.shadowResolution == 2);
+    Require(fixed.shadowResolution == 256); // 3 clamps to the 256 minimum (pow2)
     Require(BitEqual(fixed.frameBudgetMs, kMinFrameBudgetMs));
     Require(SameName(fixed, "Medium")); // clamp never touches the name
 }
