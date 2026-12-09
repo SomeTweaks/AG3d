@@ -1147,12 +1147,12 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         const float fraction = source.length > kTrafficEpsilon
                                    ? ClampValue(state.distanceAlong / source.length, 0.0f, 1.0f)
                                    : 0.0f;
-        commandedOffset =
+        referenceOffset =
             LaneSeparation(state.lane, state.targetLane, fraction) *
             SmoothStep01(state.laneChangeProgress);
     }
     const float lateralAcceleration =
-        -m_tuning.lateralStiffness * (vehicle.m_lateralOffset - commandedOffset) -
+        -m_tuning.lateralStiffness * vehicle.m_lateralOffset -
         m_tuning.lateralDamping * vehicle.m_lateralRate + vehicle.m_camber -
         m_tuning.centrifugalResidual * state.speed * state.speed * curvature;
     vehicle.m_lateralRate +=
@@ -1162,8 +1162,8 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     vehicle.m_lateralOffset = ClampValue(vehicle.m_lateralOffset, -4.0f, 4.0f);
 
     state.position = LanePoint(state.lane, state.distanceAlong) +
-                     right * (vehicle.m_lateralOffset - commandedOffset);
-    state.lateralError = vehicle.m_lateralOffset - commandedOffset;
+                     right * (referenceOffset + vehicle.m_lateralOffset);
+    state.lateralError = vehicle.m_lateralOffset;
     state.yaw = YawFromDirectionXZ(tangent);
     state.forward = DirectionFromYawXZ(state.yaw);
 

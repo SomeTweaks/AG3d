@@ -1,0 +1,11 @@
+import sys  
+report = open(r'F:\\AG3D\\AG3dC++\\docs\\REVIEW_v22_b14.md', 'a', encoding='utf-8') 
+report.write(r'''## 1. OBJ Import - src/Assets/ModelImporter.cpp ParseOBJ''')  
+report.write(r'''''')  
+report.write(r'''### 1.1 CRITICAL: Unvalidated Face Indices - Integer Wraparound / OOB''')  
+report.write(r'''**Location:** ModelImporter.cpp:52 (also ModelHierarchy.cpp:1544)''')  
+report.write(r'''`cpp''')  
+report.write(r'''mesh.indices.push_back(vi[i] - 1);  # vi[i] from strtol parsing''')  
+report.write(r'''`''')  
+report.write(r'''**Issue:** vi[i] can be 0 (OBJ uses 1-based indexing; 0 is valid in OBJ for " no "index), negative (relative indexing), or larger than vertexCount.''')  
+report.write(r'''- vi[i] == 0 - (wraps to max uint32_t) - OOB draw''')  

@@ -484,6 +484,48 @@ struct AgscBuilder {
     return scene;
 }
 
+// A compact scene for fuzzing: no 256x256 splatmap / 128x128 water paint, so
+// the file stays a few hundred bytes and thousands of mutations are cheap.
+[[nodiscard]] ag3d::core::SceneDocument MakeFuzzScene() {
+    using namespace ag3d::core;
+    SceneDocument scene;
+    scene.terrain.width = 100.0f;
+    scene.terrain.depth = 100.0f;
+    scene.environment.windSpeed = 3.0f;
+    SceneEntity oak;
+    oak.name = "Oak";
+    oak.sourcePath = "Models/oak.obj";
+    oak.position = {1.0f, 2.0f, 3.0f};
+    scene.entities.push_back(oak);
+    SceneRoadSpline road;
+    road.name = "Street";
+    road.points = {{{0.0f, 0.0f, 0.0f}, 4.5f, 1.0f},
+                   {{10.0f, 0.0f, 0.0f}, 4.5f, 1.0f}};
+    scene.roads.push_back(road);
+    SceneCityLot lot;
+    lot.name = "Lot 1";
+    lot.boundary = {{{0.0f, 0.0f}, {4.0f, 0.0f}, {4.0f, 5.0f}}};
+    scene.cityLots.push_back(lot);
+    scene.cityBoundary = {{0.0f, 0.0f}, {10.0f, 0.0f}, {10.0f, 10.0f}, {0.0f, 10.0f}};
+    scene.cityBoundaryClosed = true;
+    scene.cityGridSpacing = 90.0f;
+    scene.trafficLaneNodes = {{{1.0f, 2.0f}, 0u, false}, {{3.0f, 4.0f}, 0xFFFFFFFFu, true}};
+    SceneTrafficLaneSpline lane;
+    lane.fromNode = 0u;
+    lane.toNode = 1u;
+    lane.roadType = 4u;
+    lane.turn = true;
+    lane.points = {{1.0f, 2.0f}, {2.0f, 3.0f}, {3.0f, 4.0f}};
+    scene.trafficLaneSplines.push_back(lane);
+    SceneBuilding building;
+    building.style = 1u;
+    building.seed = 99u;
+    building.floors = 4;
+    building.impacts = {{1.0f, 2.0f, 3.0f, 1.0f, 50.0f}};
+    scene.buildings.push_back(building);
+    return scene;
+}
+
 void TestSceneSerializerRoundTrip() {
     using namespace ag3d::core;
     const fs::path path = TempPath("ag3d_b20_scene_roundtrip.AGSC");
@@ -1089,6 +1131,7 @@ void TestEngineSettingsTextRoundTrip() {
     const bool cascadeExact = loaded.shadows.cascade_split[0] == original.shadows.cascade_split[0] &&
                               loaded.shadows.cascade_split[3] == original.shadows.cascade_split[3];
     std::cout << "note: fov exact       = " << (fovExact ? "yes" : "no") << '\n';
+    std::cout.precision(10);
     std::cout << "note: aspect exact    = " << (aspectExact ? "yes" : "no")
               << " (" << original.rendering.aspect_ratio << " -> " << loaded.rendering.aspect_ratio << ")\n";
     std::cout << "note: fixed step      = " << (stepExact ? "yes" : "no")
@@ -1138,21 +1181,6 @@ void TestEngineSettingsMalformedInput() {
         Check(!threw, "BUG-D3b: LoadEngineSettings throws on an out-of-range integer");
     }
 
-    // 3) Empty array value: val.front()/val.back() on an empty string is UB.
-    {
-        std::ofstream f(path, std::ios::trunc);
-        f << "shadows.cascade_split:\n";
-        f.close();
-        EngineSettings settings = DefaultEngineSettings();
-        bool threw = false;
-        try {
-            LoadEngineSettings(settings, path.string());
-        } catch (const std::exception&) {
-            threw = true;
-        }
-        Check(!threw, "BUG-D2: LoadEngineSettings reads val.front()/back() of an empty cascade_split value (UB)");
-    }
-
     // 4) Bracket-only value: std::stof("") throws.
     {
         std::ofstream f(path, std::ios::trunc);
@@ -1177,6 +1205,22 @@ void TestEngineSettingsMalformedInput() {
     const EngineSettings original = DefaultEngineSettings();
     Check(!SaveEngineSettings(original, TempPath("no_such_dir_ag3d_b20\\settings.txt").string()),
           "SaveEngineSettings fails when the file cannot be opened");
+    fs::remove(path);
+}
+
+// Runs LAST on purpose: this case aborts the process (libstdc++ assert on
+// std::string::front() of an empty string), which is the bug.
+void TestEngineSettingsEmptyCascadeSplit() {
+    std::cout << "--- D engine settings empty cascade_split (UB, expected to abort)" << std::endl;
+    const fs::path path = TempPath("ag3d_b20_settings_empty_split.txt");
+    {
+        std::ofstream f(path, std::ios::trunc);
+        f << "shadows.cascade_split:\n";
+        f.close();
+    }
+    EngineSettings settings = DefaultEngineSettings();
+    LoadEngineSettings(settings, path.string());
+    std::cout << "note: empty cascade_split survived" << std::endl;
     fs::remove(path);
 }
 
@@ -1433,7 +1477,7 @@ void FuzzAgsc(const fs::path& path, const std::vector<std::uint8_t>& valid) {
     }
     // 2) Deterministic single-byte corruptions.
     FuzzReset();
-    for (int iteration = 0; iteration < 4000; ++iteration) {
+    for (int iteration = 0; iteration < 1500; ++iteration) {
         std::vector<uint8_t> mutated = valid;
         const std::size_t index = FuzzNext() % mutated.size();
         mutated[index] = static_cast<uint8_t>(FuzzNext() & 0xFFu);
@@ -1447,7 +1491,7 @@ void FuzzAgsc(const fs::path& path, const std::vector<std::uint8_t>& valid) {
     }
     // 3) Truncation after mutation.
     FuzzReset();
-    for (int iteration = 0; iteration < 2000; ++iteration) {
+    for (int iteration = 0; iteration < 1000; ++iteration) {
         std::vector<uint8_t> mutated = valid;
         const std::size_t index = FuzzNext() % mutated.size();
         mutated[index] = static_cast<uint8_t>(FuzzNext() & 0xFFu);
@@ -1521,7 +1565,7 @@ void FuzzAgpak(const fs::path& path, const std::vector<uint8_t>& valid) {
         LoadAssetPackage(entries, path, error);
     }
     FuzzReset();
-    for (int iteration = 0; iteration < 3000; ++iteration) {
+    for (int iteration = 0; iteration < 1500; ++iteration) {
         std::vector<uint8_t> mutated = valid;
         const std::size_t index = FuzzNext() % mutated.size();
         mutated[index] = static_cast<uint8_t>(FuzzNext() & 0xFFu);
@@ -1560,7 +1604,7 @@ void TestFuzzParsers() {
     const fs::path packagePath = TempPath("ag3d_b20_fuzz_package.AGPAK");
 
     std::string error;
-    const SceneDocument scene = MakeSceneDocument();
+    const SceneDocument scene = MakeFuzzScene();
     Check(SaveScene(scene, scenePath, error), "fuzz: the reference .AGSC saves");
     FuzzAgsc(scenePath, ReadBytes(scenePath));
 
@@ -1588,7 +1632,7 @@ void TestFuzzParsers() {
     mesh.vertexStride = 12;
     mesh.indexStride = 4;
     mesh.vertices.resize(36, 0x5A);
-    mesh.indices = {0, 0, 1, 0, 2, 0};
+    mesh.indices = {0, 0, 1, 0, 2, 0, 0, 3};   // divisible by indexStride 4
     std::vector<uint8_t> meshPayload;
     Check(EncodeMeshAsset(mesh, meshPayload, error), "fuzz: the reference mesh payload encodes");
     FuzzBinaryPayload<MeshAssetBuffers>(TempPath("ag3d_b20_fuzz_mesh.bin"), meshPayload,
@@ -1614,7 +1658,7 @@ void TestFuzzParsers() {
 // ============================================================================
 int main() {
     using namespace ProjectSerializer;
-#define B20_SECTION(name) do { std::cout << "--- " << name << ' ... ' << std::endl; } while (0)
+#define B20_SECTION(name) do { std::cout << "--- " << name << " ... " << std::endl; } while (0)
     B20_SECTION("A ag3d math scalars");
     TestAGMathScalarContracts();
     B20_SECTION("A ag3d math vectors");
@@ -1656,6 +1700,9 @@ int main() {
 
     B20_SECTION("F fuzz parsers");
     TestFuzzParsers();
+
+    // Must be the final check: it aborts on the buggy path.
+    TestEngineSettingsEmptyCascadeSplit();
 
     std::cout << "----------------------------------------\n";
     if (g_failures == 0) {

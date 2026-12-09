@@ -62,3 +62,40 @@ Findings below are raw notes; final structured report appended at end (rounds 2 
 - Building::Integrity(): O(all cells) per call -> if called per-frame per building (HUD) = O(2M cells)/frame. Verify call site in EditorApp. [BuildingGenerator.cpp:4054-4076]
 - SelectLOD per building per frame: WorldBounds cheap. OK. [BuildingGenerator.cpp:4167-4185]
 - Generation itself (Factory::Build/Emit) deterministic, offline - OK.
+### src/Shaders pass 1 (dump1)
+- BuildingPBR.hlsl: 8-tap PCF + 1 cloud fetch + analytic interior mapping (no loops) per facade pixel. OK. [37429-38232]
+- ProceduralWater.hlsl PSMain: HEAVIEST pass - VS 8 sim taps; PS 2x ProceduralBumpD(5-oct analytic FBM), up to 64-interaction [loop], 10-step SSR (depth fetch + 2 mat-mul/step), 2x Fbm2 caustics + 2x Fbm2 foam, 1-3x SkyRadiance, Beer-Lambert. Series S: watch water pass ms; SSR step count and caustics/foam FBM are first candidates. [ProceduralWater.hlsl:268-318,459-496]
+- PropPBR.hlsl: 8-tap shadow + 2-step cloud march + triplanar 3 albedo+3 ValueNoiseD. Comment says 'four-tap' but kernel is 8 (stale comment). [PropPBR.hlsl:659-703]
+- ReHumanSkin.hlsl: 8-tap shadow + 4-oct FBM x4 + pores; character-coverage only. OK. [39175-39797]
+- SkyShaderSource.h: GENERATED duplicate of AtmosphereSky.hlsl (drift risk; sync via tools/sync_sky_shader.py). Cloud raymarch 48 steps @ half-res + 3-step light march - acceptable. [39798-40460]
+- TerrainSandSimulation.hlsl / WaterSimulation.hlsl: 256x256 sim windows, <=64 interactions, ~9 taps/px. OK. [40461-40994]
+- TreeFoliage.hlsl: bark parallax triplanar (6 taps) + 8-tap shadow + Fbm2. clip(350m) distance gate. OK. [40590-40880]
+- AG3DCommon.hlsli: already optimized (analytic-gradient noise, expanded pow, FogSkyRadiance sqrt variant). ProceduralBump (3x FBM finite-diff) still exists - verify no live user. [AG3DCommon.hlsli:669-676]
+### src/Physics/Ragdoll/ActiveRagdoll.cpp (dump1 36058+)
+- Step(): 12 solver iterations x (12 joints distance + 12 cone + 13 ground + 13 displacement clamp) + 3x NaN sweeps. Per ragdoll per frame ~2k ops - OK. Damping is dt-scaled approx (1-(1-d)*60*dt) - frame-rate dependent.
+- Instability (docs: ragdoll_tests fails): correction cap 0.1m/iteration x 12 + displacement cap 0.08m/iteration allows up to ~0.96m/frame position teleport -> velocity = (pos-prev)/dt spike of ~57 m/s at 60fps. Caps are per-iteration, not per-frame. [ActiveRagdoll.cpp:231-234,343-360]
+- ApplyHit: BFS propagation with per-hit vector<bool> alloc - negligible (hit events rare). [ActiveRagdoll.cpp:414-435]
+### src/Shaders pass 2 (dump1 cont.)
+- AtmosphereSkyV2.hlsl: 48-step raymarch + 3-step light march @ half-res buffer + composite; 5+ pow lobe terms in SkyAtmosphere per sky pixel - acceptable at half-res for clouds, but PSMain (sky) is FULL-RES with ~15 pow()/sky calls. Watch sky pass ms on Series S. [AtmosphereSkyV2.hlsl:376-533, 558-647]
+- WaterV2.hlsl: near-clone of ProceduralWater; SSR 6 steps vs 10. NOTE: refraction/SSR screenUV uses input.sv.xy / Misc.yz (full-target assumption) - same viewport-rect drift class that ProceduralWater fixed only for the depth path (lines 386-404); WaterV2 never fixed it. Both shaders share this if viewport != full RT. [WaterV2.hlsl:1047,1168-1172; ProceduralWater.hlsl:326,498-502]
+- EyeV2/SkinV2: character-coverage, no loops, 8-tap shadow. OK. [42231-43016]
+### src/World/Foliage/ProceduralTreeGenerator.cpp (dump1 43016+)
+- Deterministic offline mesh gen per tree (species LOD). OK.
+### src/World/Streaming/WorldStreamer.cpp (dump1 43859+)
+- Update(): per frame (a) QueryRadius + O(n) scan of ALL registered entities for AlwaysLoaded (b) sort+unique scratch (c) ApplyTier does O(activeList) erase per transition (d) SortActiveLists re-sorts ALL 3 tier lists EVERY frame. With 10k+ entities: O(n) scan + 3x O(n log n) sort per frame. Fix: maintain AlwaysLoaded list, incremental tier lists, sort-on-dirty. [WorldStreamer.cpp:1091-1128, 1001-1018, 1064-1068]
+### SpatialOctree.h - vector-of-nodes octree, query-sorted results; fine. [43699-43859]
+### stb_image.h (dump1 44225-end): vendored, no AG3D markers.
+### AUDIT_v22.md prior-findings map (docs/AUDIT_v22.md in dump2; lines measured 2026-12-09)
+PERF hotspots claimed there (to re-verify in EditorApp.cpp read):
+P1 EditorApp.cpp:11844-11882 per-entity world/invWorld/AABB rebuild every frame incl. statics (dirty-flag needed)
+P2 EditorApp.cpp:11897 + :12686-12688 LoadTexture('grass.bmp') per frame (path+string allocs); cache handle
+P3 EditorApp.cpp:13445,12784,13509 per-frame scratch vector allocs (overlayLines/visibleBuildings/visibleNodes) - v22 changelog says hoisted, VERIFY
+P4 EditorApp.cpp:13008-13055 ~15k MeshVertex push_backs + ~735KB memcpy/frame particles; std::sort 512 dust w/ distance in comparator (O(n log n) recomputes)
+P5 EditorApp.cpp:12822-12828 UploadBuildingLod mid-render on LOD change -> CreateCommittedResource mid-frame
+P6 EditorApp.cpp:7614-7638 camera grid-cross rebuild 129x129 sand patch, 5 SampleTerrainHeight/vertex (~83k) in one frame
+P7 EditorApp.cpp:11582-11605 ReHuman Update() per char per frame, result discarded
+P8 EditorMain getenv/frame - FIXED in v22 (quitAfterLimit cached at startup, verified in EditorMain.cpp:1603-1610)
+P9 CityRoadGridGenerator.cpp:1200-1217 erase+restart collinear cleanup O(n^2); :155-168 IsSimplePolygon O(n^2); :180-190 ContainsPointOrBoundary per candidate O(n^2). 4096-pt boundary ~16M edge tests
+P10 EditorApp.cpp:8190-8199 foliage collider loop 'continue' instead of 'break' after kMaxFoliageColliders
+SECURITY addendum in AUDIT_v22.md targets OTHERSOURCES (rage script VM/network) - NOT this repo's src; but F-04/F-05 (GLB/OBJ loaders), F-15 (EngineSettings stoi + raw memcpy in ProjectSerializer) DO apply here.
+NOTE: changelog claims several P-items fixed (scratch hoisted, albedo handles cached, quit-after cached). Must verify which remain in current EditorApp.cpp.

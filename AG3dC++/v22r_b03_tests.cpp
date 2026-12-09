@@ -66,6 +66,13 @@ void Finding(bool condition, const char* message) {
     }
 }
 
+// Always-on defect record (a static-analysis note, not a runtime assertion).
+void Note(const char* message) {
+    ++g_checks;
+    std::printf("NOTE: %s\n", message);
+    ++g_findings;
+}
+
 // Vector3 is a global engine type (src/Core/Math/EngineTypes.h); the AI helpers
 // live in ag3d::ai.
 using ag3d::ai::DeterministicRng;
@@ -1402,8 +1409,9 @@ void TestTrafficNetworkSimulation() {
     static_cast<void>(simB.AddVehicle(0, 0.0f, 7.0f));
     static_cast<void>(simB.AddVehicle(0, 22.0f, 7.0f));
     static_cast<void>(simB.AddVehicle(1, 4.0f, 5.0f));
-    float digestA[4096] = {};
-    float digestB[4096] = {};
+    // 400 sub-steps x up to 3 vehicles x 6 sampled values must fit.
+    float digestA[8192] = {};
+    float digestB[8192] = {};
     std::size_t index = 0;
     for (int tick = 0; tick < 400; ++tick) {
         simA.Step(1.0f / 60.0f);
@@ -1443,31 +1451,48 @@ void TestTrafficReservations() {
     Check(network.ReservationOwner(0) == kInvalidVehicle,
           "an intersection starts unowned");
     Check(!network.HasReservation(first), "no vehicle owns anything at reset");
+    Check(network.ReservationOf(first) == kInvalidLane,
+          "a fresh vehicle holds no reservation");
     Check(network.ReservationOwner(0xFFFFFFFFu) == kInvalidVehicle,
           "an unknown intersection has no owner");
 
-    Check(network.RequestReservation(0, first), "the first request is granted");
-    Check(network.ReservationOwner(0) == first, "the owner is recorded");
+    // CONTRACT: RequestReservation() only *queues* a request. The ownership
+    // grant happens inside UpdateReservations(), which runs at the start of
+    // the next sub-step. This is a behaviour change from the v22 snapshot, so
+    // it is pinned here (see REVIEW_v22_b03.md F-08).
+    Check(!network.RequestReservation(0, first),
+          "RequestReservation only queues; it never grants synchronously");
+    Check(network.ReservationOwner(0) == kInvalidVehicle,
+          "a queued request does not own the intersection yet");
+    Check(network.ReservationOf(first) == kInvalidLane,
+          "a queued vehicle holds no reservation");
+    network.Step(1.0f / 60.0f);
+    Check(network.ReservationOwner(0) == first,
+          "UpdateReservations grants the queued request on the next sub-step");
     Check(network.HasReservation(first), "the owner reports its reservation");
+    Check(network.ReservationOf(first) == 0, "ReservationOf echoes the owner");
+
     Check(!network.RequestReservation(0, second), "the second request is queued");
-    Check(network.ReservationOwner(0) == first, "the queue does not steal ownership");
-    Check(network.ReservationOf(second) == kInvalidLane,
-          "a queued vehicle owns nothing");
+    network.Step(1.0f / 60.0f);
+    Check(network.ReservationOwner(0) == first,
+          "the queue does not steal ownership");
+    Check(!network.HasReservation(second), "a queued vehicle holds nothing");
 
     network.ReleaseReservation(first);
     Check(network.ReservationOwner(0) == kInvalidVehicle,
           "releasing frees the intersection");
     Check(!network.HasReservation(first), "the released vehicle holds nothing");
-    Check(network.RequestReservation(0, second),
-          "the queued vehicle can now take over");
-    Check(network.ReservationOwner(0) == second, "ownership transfers correctly");
+    Check(network.ReservationOf(first) == kInvalidLane,
+          "ReleaseReservation clears the vehicle record");
+    network.Step(1.0f / 60.0f);
+    Check(network.ReservationOwner(0) == second,
+          "the queued vehicle takes over once the owner releases");
 
     Check(!network.RequestReservation(0xFFFFFFFFu, first),
           "an unknown intersection cannot be reserved");
     network.ReleaseReservation(0xFFFFFFFFu);  // must be inert
-    Check(network.ReservationOwner(0) == second,
-          "releasing an unknown vehicle changes nothing");
-    Check(network.FindVehicle(first) != nullptr, "vehicles survive a foreign release");
+    Check(network.FindVehicle(first) != nullptr,
+          "vehicles survive a foreign release");
 }
 
 void TestTrafficKnownDefects() {
@@ -1487,12 +1512,12 @@ void TestTrafficKnownDefects() {
         Check(&network.Lane(i) != nullptr, "Lane() returns a reference for a valid index");
         Check(std::isfinite(network.LaneLength(i)), "LaneLength is finite");
     }
-    Finding(true, "TrafficNetwork::Lane()/Intersection()/LanePoint()/LaneTangent()/"
+    Note("TrafficNetwork::Lane()/Intersection()/LanePoint()/LaneTangent()/"
                   "LaneRight()/LaneLength()/LaneCurvature()/ProjectOntoLane()/"
                   "DistanceToLane()/IsIntersectionBody()/LaneCornerLimit()/"
                   "ChooseSuccessor() index m_lanes/m_intersections with operator[] "
                   "and no bounds check, while being noexcept (F-01)");
-    Finding(true, "RoadNetwork::FollowLane recomputes the lane length (which "
+    Note("RoadNetwork::FollowLane recomputes the lane length (which "
                   "linearly re-scans m_lanes) ~100 times per call, so the "
                   "per-vehicle cost grows with the number of lanes (F-03)");
 
@@ -1576,6 +1601,9 @@ int main() {
     std::printf("v22r_b03 AI audit: PASS\n");
     return 0;
 }
+
+
+
 
 
 

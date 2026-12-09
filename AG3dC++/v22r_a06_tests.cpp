@@ -108,8 +108,11 @@ void TestMathAngleAndVector() {
     Require(Near(upVector.z, 0.0f));
     Require(SafeNormalize(zeroVector) == zeroVector);   // explicit zero fallback
 
-    Require(Near(WrapAngle(kPi), 0.0f, 1.0e-5f));
-    Require(Near(WrapAngle(-kPi), 0.0f, 1.0e-5f));
+    // WrapAngle maps to [-pi, pi): the boundary +pi wraps to -pi by design.
+    Require(Near(WrapAngle(kPi), -kPi, 1.0e-5f));
+    Require(Near(WrapAngle(-kPi), -kPi, 1.0e-5f));
+    Require(Near(WrapAngle(0.25f), 0.25f, 1.0e-5f));
+    Require(Near(WrapAngle(kPi + 0.25f), -(kPi - 0.25f), 1.0e-5f));
     Require(WrapAngle(kTwoPi * 3.0f + 0.25f) > 0.0f);
     Require(Near(Wrap(5.5f, 2.0f), 1.5f, 1.0e-5f));
     Require(Near(Wrap(-0.25f, 2.0f), 1.75f, 1.0e-5f));
@@ -155,6 +158,7 @@ void TestRayIntersections() {
     const Vector3 boxMin{-1.0f, -1.0f, 2.0f};
     const Vector3 boxMax{1.0f, 1.0f, 4.0f};
     const Aabb box{boxMin, boxMax};
+    const Vector3 up{0.0f, 1.0f, 0.0f};
 
     const Vector3 origin{};
     const Vector3 dirZ{0.0f, 0.0f, 1.0f};

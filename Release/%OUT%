@@ -1,0 +1,10 @@
+# REVIEW_v22_b14 - Assets/Importers Security Audit (Round 1
+   
+**Scope:** src/Assets/ModelImporter.cpp, src/Assets/ModelImporter.h, textureManager.h (root), src/Core/SceneSerializer.cpp package encode/decode functions.   
+**Auditor:** AG3D audit agent (read-only; this document is the only file written).   
+**Date:** 2026-12-09   
+   
+---   
+   
+## Executive Summary   
+   

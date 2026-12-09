@@ -12,7 +12,7 @@
 namespace {
 int g_failures = 0;
 void Check(bool condition, const char* message) {
-    if (!condition) { std::cerr << " FAIL: \ << message << '\n'; ++g_failures; }
+    if (!condition) { std::cerr << "FAIL: " << message << char(10); ++g_failures; }
 }
 [[nodiscard]] bool Near(float lhs, float rhs, float epsilon = 1.0e-3f) {
  return std::abs(lhs - rhs) <= epsilon;
