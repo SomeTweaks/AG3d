@@ -3,10 +3,9 @@
 // ---------------------------------------------------------------------------
 #pragma pack_matrix(row_major)
 
-// -----------------------------------------------------------
-// Include BuildingPBR.hlsl for base material functions.
-// -----------------------------------------------------------
-#include "../BuildingPBR.hlsl"
+// Common helpers only (do NOT include BuildingPBR.hlsl here: it would
+// redefine the cbuffers, textures and InteriorSample below).
+#include "../AG3DCommon.hlsli"
 
 // Struct definition
 struct InteriorSample
