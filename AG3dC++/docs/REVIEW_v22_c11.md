@@ -44,3 +44,6 @@ table row 1
 | Frame budget | 33.3 ms @ 30 FPS (Series S) | Meet or exceed |
 | Foliage instances | ~5,000 | Limit with culling |
 | Per-frame allocations | < 100 (scratch vectors) | Hoist to Impl members |
+| Mid-frame GPU uploads | 0 (pre-warmed) | Pre-warm all resources |
+| PCG O(n^2) ops | Generation-time only | Verify no per-frame hitches |
+| ReHuman per-frame update | Only visible characters | Gate behind active flag |
