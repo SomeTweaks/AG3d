@@ -50,7 +50,7 @@ public:
 
     // Build from a CityRoadGrid: mark all cells that overlap road segments.
     // Road width is taken from the segment; cells with any overlap are walkable.
-    void BuildFromRoadGrid(const CityRoadGrid& roadGrid);
+    void BuildFromRoadGrid(const ag3d::pcg::CityRoadGrid& roadGrid);
 
     // Build from a binary walkability mask (row-major: cell(x,z) -> bit).
     // 'mask' must have exactly width*height bits (1 = walkable, 0 = obstacle).
@@ -178,7 +178,7 @@ std::vector<Vector2> FindPath(
 // Convenience: run a full pipeline (build grid, search, smooth, cache)
 // and return just the smoothed world-path vector.
 std::vector<Vector2> FindPath(
-    const CityRoadGrid& roadGrid,
+    const ag3d::pcg::CityRoadGrid& roadGrid,
     Vector3 startWorld,
     Vector3 goalWorld,
     DeterministicRng& rng,

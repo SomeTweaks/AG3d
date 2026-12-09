@@ -33,10 +33,10 @@ Grid::Grid(const GridConfig& cfg) : cfg_(cfg) {
     cells_.assign(static_cast<std::size_t>(cfg_.width) * cfg_.height, GridCell::Obstacle);
 }
 
-void Grid::BuildFromRoadGrid(const CityRoadGrid& roadGrid) {
+void Grid::BuildFromRoadGrid(const ag3d::pcg::CityRoadGrid& roadGrid) {
     cells_.assign(static_cast<std::size_t>(cfg_.width) * cfg_.height, GridCell::Obstacle);
     const float half = 0.5f * cfg_.cellSize;
-    for (const CityRoadSegment& seg : roadGrid.roads) {
+    for (const ag3d::pcg::CityRoadSegment& seg : roadGrid.roads) {
         const float dx = seg.end.x - seg.start.x;
         const float dz = seg.end.z - seg.start.z;
         const float length = std::sqrt(dx * dx + dz * dz);
@@ -64,7 +64,7 @@ void Grid::BuildFromRoadGrid(const CityRoadGrid& roadGrid) {
             }
         }
     }
-    for (const CityRoadIntersection& inter : roadGrid.intersections) {
+    for (const ag3d::pcg::CityRoadIntersection& inter : roadGrid.intersections) {
         const float radius = 0.5f * std::max(inter.axisUWidth, inter.axisVWidth) + half;
         const auto [c0x, c0z] = WorldToGrid(inter.position.x - radius, inter.position.z - radius);
         const auto [c1x, c1z] = WorldToGrid(inter.position.x + radius, inter.position.z + radius);
@@ -332,7 +332,7 @@ std::vector<Vector2> FindPath(const Grid& grid, Vector3 startWorld, Vector3 goal
     return result;
 }
 
-std::vector<Vector2> FindPath(const CityRoadGrid& roadGrid, Vector3 startWorld,
+std::vector<Vector2> FindPath(const ag3d::pcg::CityRoadGrid& roadGrid, Vector3 startWorld,
                               Vector3 goalWorld, DeterministicRng& rng, GridConfig cfg) {
     Grid grid(cfg);
     grid.BuildFromRoadGrid(roadGrid);
