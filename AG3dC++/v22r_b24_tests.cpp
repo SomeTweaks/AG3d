@@ -159,9 +159,9 @@ void TestProjectSerializerAdversarial() {
         {{0.0f, 0.0f, 0.0f}, std::numeric_limits<float>::quiet_NaN(), 1.0f}};
     const AgprojArchive archive = BuildArchive(settings, {}, {}, {}, {}, {},
                                                splines, {}, {}, {});
-    Check(SaveArchive(archive, path), "agproj: archive with NaN spline saves");
+    Check(SaveArchive(archive, path.string()), "agproj: archive with NaN spline saves");
     AgprojArchive loaded;
-    Check(LoadArchive(loaded, path), "agproj: archive loads");
+    Check(LoadArchive(loaded, path.string()), "agproj: archive loads");
     AgprojProjectData parsed;
     Check(ExtractArchiveSections(loaded, parsed),
           "agproj: sections extract");
@@ -188,7 +188,7 @@ void TestProjectSerializerAdversarial() {
         out.write(reinterpret_cast<const char*>(&size), 4);
         out.close();
         AgprojArchive bad;
-        Check(!LoadArchive(bad, path), "agproj: section offset beyond payload rejected");
+        Check(!LoadArchive(bad, path.string()), "agproj: section offset beyond payload rejected");
     }
 
     // Unknown version rejected.
@@ -202,7 +202,7 @@ void TestProjectSerializerAdversarial() {
         out.write(reinterpret_cast<const char*>(&count), 4);
         out.close();
         AgprojArchive bad;
-        Check(!LoadArchive(bad, path), "agproj: unknown version rejected");
+        Check(!LoadArchive(bad, path.string()), "agproj: unknown version rejected");
     }
     std::filesystem::remove(path);
 }
@@ -277,7 +277,7 @@ void TestLoadGlbMalformedJson() {
     push32(total);
     push32(jsonChunkLen);
     push32(0x4E4F534A);              // 'JSON'
-    const char json[16] = "{not json at all"; // 16 bytes of garbage
+    const char json[17] = "{not json at all"; // 16 garbage bytes (set jsonChunkLen=16)
     bytes.insert(bytes.end(), json, json + 16);
     WriteBytes(path, bytes);
 
@@ -352,3 +352,4 @@ int main() {
     }
     return 1;
 }
+
