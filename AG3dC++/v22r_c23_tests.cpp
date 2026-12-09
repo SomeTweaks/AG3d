@@ -56,11 +56,7 @@ void Require(bool condition, const char* message) {
 }
 
 } // namespace
-// repeat chunk test
-#include |QUOTE|Gameplay/Weapons/Weapon.h|QUOTE|
-#include |QUOTE|Gameplay/Weapons/Explosion.h|QUOTE|
-#include |QUOTE|Gameplay/Weapons/Projectile.h|QUOTE|
-using namespace ag3d;
-namespace { int g_failures = 0; void Require(bool c, const char* m){ if(!c){std::printf(|QUOTE|FAIL: %s
-|QUOTE|, message);++g_failures;} } }
-[[nodiscard]] bool Near(float a,float b,float e=1e-3f){return std::fabs(a-b)<=e;}
+// test ampersand
+int x = 1;
+if (x == 1 && x == 1) { int y = 2; }
+
