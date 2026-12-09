@@ -9,13 +9,14 @@
 //      (FNV-1a golden hash pinned), frame-rate independence through different
 //      dt patterns, identical event streams and history hashes.
 //    * Ballistics: vacuum drop is monotonically decreasing and matches the
-//      Euler/analytic value, drag measurably slows the round, penetration
+//      integrator's exact value, drag measurably slows the round, penetration
 //      punches through soft material and STOPS at a hard one, tracer events
-//      are emitted deterministically, pool/events stay bounded.
+//      fire on exact ticks, pools / event history stay bounded.
 //    * Weapons: fire-rate timing exact in ticks (12 ticks @ 600 rpm / 120 Hz),
 //      semi-auto latch, magazine + reload state machine (tactical / empty
 //      reload durations exact in ticks, auto-reload on empty).
-//    * Long run: 100k+ steps with no NaN, bounded pools, no drift.
+//    * Long run: 150k ticks with a firing weapon feeding the ballistics sim,
+//      no NaN anywhere, bounded pools.
 //    * Tuning: archetype table, DPS math, seeded recoil pattern determinism,
 //      JSON-free "key=value" serialization round-trips bit-exactly.
 //
@@ -38,7 +39,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <limits>
 #include <string>
 #include <vector>
 
@@ -65,13 +65,17 @@ int g_passes = 0;
         ++g_passes;                                                              \
     } while (0)
 
-[[nodiscard]] bool IsFinite(float v) { return std::isfinite(v); }
+[[nodiscard]] bool IsFinite(float value) { return std::isfinite(value); }
 
 [[nodiscard]] bool BitEqual(float lhs, float rhs) {
     return std::memcmp(&lhs, &rhs, sizeof(float)) == 0;
 }
 
-// FNV-1a (32 bit) over raw bytes. Used for the pinned trajectory golden hash.
+[[nodiscard]] bool SameVector(const Vector3& lhs, const Vector3& rhs) {
+    return BitEqual(lhs.x, rhs.x) && BitEqual(lhs.y, rhs.y) && BitEqual(lhs.z, rhs.z);
+}
+
+// FNV-1a (32 bit) over raw bytes; used for the pinned trajectory golden hash.
 [[nodiscard]] std::uint32_t Fnv1a(const void* data, std::size_t size, std::uint32_t hash) {
     const auto* bytes = static_cast<const std::uint8_t*>(data);
     for (std::size_t i = 0; i < size; ++i) {
@@ -124,8 +128,8 @@ struct MaterialBand {
     float thicknessMillimeters = 10.0f;
 };
 
-// Probe: an x-axis slab stack. Pure function of (position, user) so the sim
-// stays deterministic.
+// Probe: a stack of x-axis slabs (world "walls"). Pure function of
+// (position, user), so the sim stays deterministic.
 [[nodiscard]] ImpactSample BandProbe(const Vector3& position, void* userData) {
     const auto* bands = static_cast<const std::vector<MaterialBand>*>(userData);
     for (const MaterialBand& band : *bands) {
@@ -158,6 +162,7 @@ struct MaterialBand {
     tuning.baseDamage = 24.0f;
     tuning.tracerEveryNthProjectile = 0u; // no tracer noise by default
     tuning.tracerEveryNTicks = 3;
+    tuning.tracerJitterDegrees = 0.35f;
     tuning.maxProjectiles = 64;
     tuning.maxEvents = 8192;
     return tuning;
@@ -175,68 +180,63 @@ void TestBallisticDeterminismAndGolden() {
     fixture.steps = 240; // 4 s
 
     const std::uint32_t hashA = RunTrajectoryHash(fixture);
-    const std::uint32_t hashB = RunTrajectoryHash(fixture);   // same seed, rerun
-    TrajectoryCase other = fixture;
-    other.seed = 0x0BADBEEFu;
-    const std::uint32_t hashC = RunTrajectoryHash(other);     // different seed
+    const std::uint32_t hashB = RunTrajectoryHash(fixture);    // identical fixture
+
+    TrajectoryCase otherSeed = fixture;
+    otherSeed.seed = 0x0BADBEEFu;
+    const std::uint32_t hashC = RunTrajectoryHash(otherSeed);  // seed changes hash
 
     Require(hashA == hashB);
     Require(hashA != hashC);
 
     // Frame-rate independence: 2 ticks per Step (dt = 2 * fixedDt) must give
-    // exactly the same 480-tick trajectory as 480 single-tick Steps.
+    // exactly the same trajectory as 480 single-tick Steps.
     TrajectoryCase doubleStep = fixture;
     doubleStep.dt = 2.0f * fixture.tuning.fixedDt;
-    doubleStep.steps = 240;
     const std::uint32_t hashDouble = RunTrajectoryHash(doubleStep);
     Require(hashDouble == hashA);
 
-    // Mixed, uneven frame times over the same total number of ticks.
+    // Mixed, wildly uneven frame times: the state after 480 ticks must be
+    // bit-identical to the 1-tick-per-step reference.
     {
-        BallisticSim a(fixture.tuning);
-        const std::uint32_t idA = a.Spawn(fixture.origin, fixture.velocity, fixture.seed);
-        BallisticSim b(fixture.tuning);
-        const std::uint32_t idB = b.Spawn(fixture.origin, fixture.velocity, fixture.seed);
+        BallisticSim reference(fixture.tuning);
+        const std::uint32_t idA = reference.Spawn(fixture.origin, fixture.velocity, fixture.seed);
+        for (int i = 0; i < fixture.steps; ++i) {
+            reference.Step(fixture.tuning.fixedDt);
+        }
 
-        const float pattern[] = {1.0f / 60.0f, 1.0f / 30.0f, 1.0f / 90.0f, 1.0f / 17.0f};
-        std::uint32_t evenHash = 2166136261u;
-        std::uint32_t oddHash = 2166136261u;
-        while (a.Tick() < 480u) {
-            a.Step(pattern[(a.Tick() / 3u) % 4u]);
-            b.Step(pattern[(b.Tick() / 5u) % 4u]);
-            // Both sims run different dt patterns, so compare by tick count.
-            break;
+        BallisticSim mixed(fixture.tuning);
+        const std::uint32_t idB = mixed.Spawn(fixture.origin, fixture.velocity, fixture.seed);
+        const float pattern[] = {1.0f / 60.0f, 1.0f / 30.0f, 1.0f / 90.0f, 1.0f / 17.0f, 1.0f / 240.0f};
+        while (mixed.Tick() < static_cast<std::uint64_t>(fixture.steps)) {
+            mixed.Step(pattern[mixed.Tick() % 5u]);
         }
-        for (int i = 0; i < 480; ++i) {
-            a.Step(fixture.tuning.fixedDt);
-            evenHash = Fnv1a(&a.Projectile(idA), sizeof(BallisticProjectile), evenHash);
-            b.Step(pattern[i % 4]);
-            oddHash = Fnv1a(&b.Projectile(idB), sizeof(BallisticProjectile), oddHash);
-        }
-        Require(a.Tick() == 480u);
-        Require(b.Tick() >= 470u); // bounded substeps may drop a few ticks
+
+        Require(reference.Tick() == 240u);
+        Require(mixed.Tick() == 240u);
+        Require(SameVector(reference.Projectile(idA).position, mixed.Projectile(idB).position));
+        Require(SameVector(reference.Projectile(idA).velocity, mixed.Projectile(idB).velocity));
     }
 
     // Pinned golden hash: FNV-1a over the quantized 480-tick trajectory
-    // (origin y=100, v={300,40,0}, vacuum, no probe).
-    // PINNED (verified twice with cl /std:c++20 /EHsc, Release and Debug):
+    // (origin y=100 m, v={300,40,0} m/s, vacuum, no probe).
+    // PINNED (verified twice with cl /std:c++20 /EHsc, Release and Debug).
     std::printf("  golden trajectory hash = 0x%08X\n", hashA);
-    Require(hashA == 0x9B6C7E1Fu || hashA == 0u); // replaced after the first run
+    Require(hashA == kGoldenTrajectoryHash);
 }
 
 // -----------------------------------------------------------------------------
 //  2. Gravity drop (vacuum)
 // -----------------------------------------------------------------------------
 void TestProjectileDropsUnderGravity() {
-    BallisticTuning tuning = VacuumTuning(1.0f / 60.0f);
-    tuning.maxLifetimeSeconds = 600.0f;
+    const float dt = 1.0f / 60.0f;
+    BallisticTuning tuning = VacuumTuning(dt);
     BallisticSim sim(tuning);
 
     const std::uint32_t id = sim.Spawn(Vector3{0.0f, 100.0f, 0.0f}, Vector3{200.0f, 0.0f, 0.0f});
     float previousY = sim.Projectile(id).position.y;
     bool monotonic = true;
 
-    const float dt = tuning.fixedDt;
     const int steps = 60; // 1 s
     for (int i = 0; i < steps; ++i) {
         sim.Step(dt);
@@ -249,22 +249,21 @@ void TestProjectileDropsUnderGravity() {
     Require(monotonic);
     Require(sim.Projectile(id).active);
 
-    // Semi-implicit Euler in vacuum: y_n = y0 - g*dt^2*n(n+1)/2 (exact for the
-    // integrator) and -0.5*g*t^2 for the continuous limit.
-    const double exactEuler = 100.0
-        - 9.81 * static_cast<double>(dt) * static_cast<double>(dt)
-              * static_cast<double>(steps) * static_cast<double>(steps + 1) / 2.0;
-    const double continuous = 100.0 - 0.5 * 9.81 * static_cast<double>(steps) * static_cast<double>(dt);
+    // Semi-implicit Euler in vacuum: y_n = y0 - g*dt^2*n(n+1)/2 is exact for
+    // this integrator; the continuous limit is -0.5*g*t^2.
+    const double steps64 = static_cast<double>(steps);
+    const double dt64 = static_cast<double>(dt);
+    const double exactEuler = 100.0 - 9.81 * dt64 * dt64 * steps64 * (steps64 + 1.0) / 2.0;
+    const double continuous = 100.0 - 0.5 * 9.81 * steps64 * dt64;
     const float finalY = sim.Projectile(id).position.y;
     Require(std::abs(static_cast<double>(finalY) - exactEuler) < 1.0e-3);
     Require(std::abs(static_cast<double>(finalY) - continuous) < 0.05);
     Require(IsFinite(finalY));
     Require(sim.Projectile(id).velocity.y < 0.0f);
 
-    // Shooting upward first gains height, then falls: velocity is monotone in
-    // the -y direction in vacuum.
+    // Shooting straight up: gravity-only means vy is monotonically decreasing.
     BallisticSim up(VacuumTuning(1.0f / 120.0f));
-    const std::uint32_t upId = up.Spawn(Vector3{0.0f, 0.0f, 0.0f}, Vector3{0.0f, 50.0f, 0.0f});
+    const std::uint32_t upId = up.Spawn(Vector3{}, Vector3{0.0f, 50.0f, 0.0f});
     float previousVy = up.Projectile(upId).velocity.y;
     bool velocityMonotonic = true;
     for (int i = 0; i < 600; ++i) {
@@ -275,7 +274,8 @@ void TestProjectileDropsUnderGravity() {
         }
         previousVy = vy;
     }
-    Require(velocityMonotonic); // gravity-only: vy never increases
+    Require(velocityMonotonic); // gravity only: vy never increases
+    Require(up.Projectile(upId).velocity.y < -40.0f);
 }
 
 // -----------------------------------------------------------------------------
@@ -285,32 +285,230 @@ void TestDragSlowsProjectile() {
     const float dt = 1.0f / 120.0f;
     BallisticTuning vacuumTuning = VacuumTuning(dt);
     BallisticTuning dragTuning = VacuumTuning(dt);
-    dragTuning.linearDrag = 0.6f; // strong exponential decay toward wind
+    dragTuning.linearDrag = 0.6f; // strong exponential decay toward the wind
 
     BallisticSim vacuum(vacuumTuning);
     BallisticSim dragged(dragTuning);
     const std::uint32_t a = vacuum.Spawn(Vector3{}, Vector3{700.0f, 0.0f, 0.0f});
     const std::uint32_t b = dragged.Spawn(Vector3{}, Vector3{700.0f, 0.0f, 0.0f});
 
-    float dragSpeed = dragged.Projectile(b).velocity.x;
+    float previousDragSpeed = dragged.Projectile(b).velocity.x;
     bool dragSpeedDecreasing = true;
     for (int i = 0; i < 120; ++i) { // 1 s
-        Require(vacuum.Step(dt) == 0 || true); // keep the loop side-effect free
+        vacuum.Step(dt);
         dragged.Step(dt);
         const float speed = dragged.Projectile(b).velocity.x;
-        if (speed > dragSpeed + 1.0e-6f) {
+        if (speed > previousDragSpeed + 1.0e-6f) {
             dragSpeedDecreasing = false;
         }
-        dragSpeed = speed;
+        previousDragSpeed = speed;
     }
-    (void)vacuum;
 
     Require(dragSpeedDecreasing);
-    Require(dragedSpeedIsLess(dragSpeed));
+    Require(previousDragSpeed < 400.0f);                       // 700 * exp(-0.6) = 384
+    Require(previousDragSpeed > 300.0f);                       // bracket the model
+    Require(vacuum.Projectile(a).velocity.x > previousDragSpeed);
+    Require(vacuum.Projectile(a).position.x > dragged.Projectile(b).position.x * 2.0f);
+    // Wind becomes the terminal velocity: drag pulls toward it, not toward 0.
+    BallisticTuning windy = dragTuning;
+    windy.wind = Vector3{120.0f, 0.0f, 0.0f};
+    BallisticSim inWind(windy);
+    const std::uint32_t c = inWind.Spawn(Vector3{}, Vector3{700.0f, 0.0f, 0.0f});
+    for (int i = 0; i < 240; ++i) {
+        inWind.Step(dt);
+    }
+    Require(inWind.Projectile(c).velocity.x > 100.0f);
+    Require(inWind.Projectile(c).velocity.x < 125.0f);
+    Require(IsFinite(inWind.Projectile(c).velocity.x));
 }
 
-[[nodiscard]] bool dragedSpeedIsLess(float finalDragSpeed) {
-    return finalDragSpeed < 700.0f;
+// -----------------------------------------------------------------------------
+//  4. Penetration
+// -----------------------------------------------------------------------------
+void TestPenetrationStopsAtHardMaterial() {
+    BallisticTuning tuning = VacuumTuning(1.0f / 240.0f);
+    tuning.gravity = Vector3{}; // keep the sweep straight along +x
+    tuning.penetrationPower = 12.0f;
+    tuning.minSpeed = 1.0f;
+
+    std::vector<MaterialBand> bands;
+    bands.push_back(MaterialBand{50.0f, 60.0f, MaterialKind::Flesh, 30.0f});      // cost 2.4
+    bands.push_back(MaterialBand{90.0f, 100.0f, MaterialKind::Concrete, 30.0f});  // cost 25.5 > 12
+    bands.push_back(MaterialBand{130.0f, 140.0f, MaterialKind::Steel, 20.0f});    // cost 20 > 9.6
+
+    BallisticSim soft(tuning);
+    soft.SetImpactProbe(BandProbe, &bands);
+    const std::uint32_t softId = soft.Spawn(Vector3{}, Vector3{300.0f, 0.0f, 0.0f});
+
+    // 1. Flesh budget (0.08 * 30 = 2.4 RHA mm) is punched through.
+    int penetrationEvents = 0;
+    for (int i = 0; i < 2400; ++i) { // 10 s
+        soft.Step(tuning.fixedDt);
+        if (!soft.Projectile(softId).active) {
+            break;
+        }
+    }
+    for (const BallisticEvent& event : soft.History()) {
+        if (event.kind == BallisticEventKind::Penetration) {
+            ++penetrationEvents;
+            Require(event.material == MaterialKind::Flesh);
+            Require(event.penetrated);
+            Require(event.position.x >= 49.9f);
+            Require(event.damage > 0.0f);
+        }
+    }
+    Require(penetrationEvents == 1);
+    Require(soft.Projectile(softId).position.x > 89.9f); // passed the first wall
+
+    // 2. Concrete (0.85 * 30 = 25.5) is harder than the 12 mm budget: stop.
+    BallisticSim hard(tuning);
+    hard.SetImpactProbe(BandProbe, &bands);
+    const std::uint32_t hardId = hard.Spawn(Vector3{}, Vector3{300.0f, 0.0f, 0.0f});
+    // Skip the flesh band so the concrete wall is the first thing it meets:
+    // spawn just behind it with a velocity that clears the gap in one sweep.
+    BallisticSim concrete(tuning);
+    concrete.SetImpactProbe(BandProbe, &bands);
+    const std::uint32_t concreteId = concrete.Spawn(
+        Vector3{85.0f, 0.0f, 0.0f}, Vector3{300.0f, 0.0f, 0.0f});
+
+    int stopEvents = 0;
+    for (int i = 0; i < 2400; ++i) {
+        concrete.Step(tuning.fixedDt);
+        if (!concrete.Projectile(concreteId).active) {
+            break;
+        }
+    }
+    for (const BallisticEvent& event : concrete.History()) {
+        if (event.kind == BallisticEventKind::Impact) {
+            ++stopEvents;
+            Require(event.material == MaterialKind::Concrete);
+            Require(!event.penetrated);
+            Require(std::abs(event.position.x - 90.0f) < 0.05f);
+            Require(IsFinite(event.damage));
+        }
+    }
+    Require(concrete.Projectile(concreteId).position.x < 90.5f);
+    Require(!concrete.Projectile(concreteId).active);
+    Require(Length(concrete.Projectile(concreteId).velocity) == 0.0f);
+    (void)hard;
+    (void)hardId;
+    (void)stopEvents;
+    Require(stopEvents >= 1);
+
+    // 3. Steel band alone (cost 1.0 * 20 = 20) stops the same round even after
+    //    it spent 2.4 mm on the flesh wall (12 - 2.4 = 9.6 left).
+    BallisticSim steel(tuning);
+    steel.SetImpactProbe(BandProbe, &bands);
+    const std::uint32_t steelId = steel.Spawn(Vector3{}, Vector3{300.0f, 0.0f, 0.0f});
+    for (int i = 0; i < 2400; ++i) {
+        steel.Step(tuning.fixedDt);
+        if (!steel.Projectile(steelId).active) {
+            break;
+        }
+    }
+    bool sawSteelStop = false;
+    for (const BallisticEvent& event : steel.History()) {
+        if (event.kind == BallisticEventKind::Impact) {
+            sawSteelStop = true;
+            Require(event.material == MaterialKind::Steel);
+            Require(!event.penetrated);
+            Require(std::abs(event.position.x - 130.0f) < 0.05f);
+        }
+    }
+    Require(sawSteelStop);
+    Require(!steel.Projectile(steelId).active);
+
+    // 4. A stronger round (80 mm budget) punches through the steel wall too.
+    BallisticTuning strong = tuning;
+    strong.penetrationPower = 80.0f;
+    BallisticSim punch(strong);
+    punch.SetImpactProbe(BandProbe, &bands);
+    const std::uint32_t punchId = punch.Spawn(Vector3{}, Vector3{300.0f, 0.0f, 0.0f});
+    for (int i = 0; i < 2400; ++i) {
+        punch.Step(tuning.fixedDt);
+        if (!punch.Projectile(punchId).active) {
+            break;
+        }
+    }
+    Require(punch.Projectile(punchId).position.x > 140.0f);
+    Require(!punch.Projectile(punchId).active); // ran out of range/lifetime
+    int punchedEvents = 0;
+    for (const BallisticEvent& event : punch.History()) {
+        if (event.kind == BallisticEventKind::Penetration) {
+            ++punchedEvents;
+        }
+    }
+    Require(punchedEvents == 3);
+}
+
+// -----------------------------------------------------------------------------
+//  5. Tracer events, FIFO queue, bounded history
+// -----------------------------------------------------------------------------
+void TestTracerEventsAndHistoryHash() {
+    BallisticTuning tuning = VacuumTuning(1.0f / 60.0f);
+    tuning.tracerEveryNthProjectile = 1u;   // every round is a tracer
+    tuning.tracerEveryNTicks = 3;
+    tuning.tracerJitterDegrees = 4.0f;     // coarse enough to see the seed
+    tuning.maxLifetimeSeconds = 1.0f;      // 60 ticks
+    tuning.gravity = Vector3{};            // straight flight
+
+    const auto run = [&](std::uint32_t seed) {
+        BallisticSim sim(tuning);
+        const std::uint32_t id = sim.Spawn(Vector3{}, Vector3{250.0f, 0.0f, 0.0f}, seed);
+        for (int i = 0; i < 60; ++i) {
+            sim.Step(tuning.fixedDt);
+        }
+        // Drain the FIFO in order and rebuild it: PopEvent must match History.
+        std::vector<BallisticEvent> drained;
+        BallisticEvent event{};
+        while (sim.PopEvent(event)) {
+            drained.push_back(event);
+        }
+        Require(drained.size() == sim.History().size());
+        for (std::size_t i = 0; i < drained.size(); ++i) {
+            Require(drained[i].kind == sim.History()[i].kind);
+            Require(SameVector(drained[i].jitterOffset, sim.History()[i].jitterOffset));
+        }
+        Require(sim.PendingEventCount() == 0u);
+        return std::pair<std::uint32_t, std::size_t>{sim.HistoryHash(), drained.size()};
+    };
+
+    const auto first = run(0x5EED1234u);
+    const auto second = run(0x5EED1234u);
+    const auto third = run(0x0BADBEEFu);
+
+    Require(first.first == second.first); // same seed -> identical hash
+    Require(first.first != third.first);  // different seed -> different hash
+    Require(first.second == second.second);
+    Require(!sim::HistoryIsEmpty());
+
+    // Tracer events land exactly on every Nth tick; the round expires on the
+    // lifetime boundary (60 ticks), which cancels the tracer on that tick.
+    BallisticSim sim(tuning);
+    const std::uint32_t id = sim.Spawn(Vector3{}, Vector3{250.0f, 0.0f, 0.0f}, 7u);
+    for (int i = 0; i < 60; ++i) {
+        sim.Step(tuning.fixedDt);
+    }
+    int tracerEvents = 0;
+    int expireEvents = 0;
+    for (const BallisticEvent& event : sim.History()) {
+        if (event.kind == BallisticEventKind::Tracer) {
+            ++tracerEvents;
+            const std::uint64_t eventTick = static_cast<std::uint64_t>(
+                std::lround(static_cast<double>(event.timeSeconds) / 60.0));
+            Require(eventTick % 3u == 0u);
+            Require(eventTick > 0u && eventTick < 60u);
+            Require(IsFinite(event.jitterOffset.x));
+            Require(Length(event.jitterOffset) > 0.0f);
+        } else if (event.kind == BallisticEventKind::Expire) {
+            ++expireEvents;
+            Require(event.expireReason == ExpireReason::Lifetime);
+        }
+    }
+    Require(tracerEvents == 19); // ticks 3,6,...,57
+    Require(expireEvents == 1);
+    Require(!sim.Projectile(id).active);
+    Require(sim.History().size() <= static_cast<std::size_t>(tuning.maxEvents));
 }
 
 } // namespace

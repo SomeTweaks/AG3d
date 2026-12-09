@@ -341,7 +341,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float F = 0.028f + 0.972f * pow(1.0f - VdotH, 5.0f);
     // Pores kill the specular lobe; that is what makes pores read as pores.
     const float specularOcclusion = lerp(1.0f, 0.55f, poreMask * poreContrast);
-    const float3 specular = float3(D * vis * F) * specularOcclusion;
+    const float3 specular = float3(D * vis * F, D * vis * F, D * vis * F) * specularOcclusion;
 
     // Oil layer: a second, much smoother lobe weighted by oiliness.
     const float oil = saturate(Extra.z) * (1.0f - 0.5f * wet);
@@ -351,7 +351,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float oilDenom = NdotH * NdotH * (oilA2 - 1.0f) + 1.0f;
     const float oilD = oilA2 / max(3.14159265f * oilDenom * oilDenom, 1.0e-7f);
     const float oilF = 0.05f + 0.95f * pow(1.0f - VdotH, 5.0f);
-    const float3 oilSpecular = float3(oilD * vis * oilF * oil);
+    const float3 oilSpecular = float3(oilD * vis * oilF * oil, oilD * vis * oilF * oil, oilD * vis * oilF * oil);
 
     // Ambient: hemisphere sky irradiance, occluded by the cavities.
     const float3 ambient = HemisphereAmbient(normal, Ambient.rgb) * ao;

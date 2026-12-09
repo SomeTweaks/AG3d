@@ -161,9 +161,9 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
         const Vector3 r = worldPoint - com;
 
         const Vector3 tBuoy = Cross(r, buoyDir * buoyMag);
-        torqueSumX += tBuoy.x;
-        torqueSumY += tBuoy.y;
-        torqueSumZ += tBuoy.z;
+        out.torque.x += tBuoy.x;
+        out.torque.y += tBuoy.y;
+        out.torque.z += tBuoy.z;
 
         // Drag relative to the surface water motion at this sample.
         const Vector3 pointVelocity =
@@ -173,13 +173,13 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
         const Vector3 drag = -(m_tuning.linearDrag * relVelocity +
                                m_tuning.quadraticDrag * relSpeed * relVelocity) *
                              fraction;
-        forceSumX += drag.x;
-        forceSumY += drag.y;
-        forceSumZ += drag.z;
+        out.force.x += drag.x;
+        out.force.y += drag.y;
+        out.force.z += drag.z;
         const Vector3 tDrag = Cross(r, drag);
-        torqueSumX += tDrag.x;
-        torqueSumY += tDrag.y;
-        torqueSumZ += tDrag.z;
+        out.torque.x += tDrag.x;
+        out.torque.y += tDrag.y;
+        out.torque.z += tDrag.z;
 
         sumApplicationPoint += worldPoint * fraction;
         submissionWeightSum += fraction;
@@ -204,9 +204,9 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
         const Vector3 angularDrag = -(m_tuning.angularDamping * omega +
                                       m_tuning.rotationalDrag * omegaSpeed * omega) *
                                      submersion;
-        torqueSumX += angularDrag.x;
-        torqueSumY += angularDrag.y;
-        torqueSumZ += angularDrag.z;
+        out.torque.x += angularDrag.x;
+        out.torque.y += angularDrag.y;
+        out.torque.z += angularDrag.z;
 
         // Explicit wave following: align hull up-axis with the surface normal
         // at the centre of mass (pitch/roll tracking).
@@ -218,27 +218,26 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
             if (tiltAngle > 1.0e-6f) {
                 const Vector3 axis = tiltAxis * (1.0f / tiltAngle);
                 const float omegaAlong = Dot(omega, axis);
-                const Vector3 tFollow = axis * (-m_tuning.waveFollowGain * tiltAngle -
+                // Rotate the hull up-axis toward the surface normal: this is a
+                // restoring torque, so the gain and damping terms add.
+                const Vector3 tFollow = axis * (m_tuning.waveFollowGain * tiltAngle +
                                                 m_tuning.waveFollowDamping * omegaAlong);
-                torqueSumX += tFollow.x;
-                torqueSumY += tFollow.y;
-                torqueSumZ += tFollow.z;
+                out.torque.x += tFollow.x;
+                out.torque.y += tFollow.y;
+                out.torque.z += tFollow.z;
             }
         }
 
         // Global linear/angular damping while in water.
-        forceSumX += state.velocity.x * (-m_tuning.waterLinearDamping * mass) * submersion;
-        forceSumY += state.velocity.y * (-m_tuning.waterLinearDamping * mass) * submersion;
-        forceSumZ += state.velocity.z * (-m_tuning.waterLinearDamping * mass) * submersion;
+        out.force.x += state.velocity.x * (-m_tuning.waterLinearDamping * mass) * submersion;
+        out.force.y += state.velocity.y * (-m_tuning.waterLinearDamping * mass) * submersion;
+        out.force.z += state.velocity.z * (-m_tuning.waterLinearDamping * mass) * submersion;
         const Vector3 tDamp = state.angularVelocity *
                               (-m_tuning.waterAngularDamping * mass * submersion);
-        torqueSumX += tDamp.x;
-        torqueSumY += tDamp.y;
-        torqueSumZ += tDamp.z;
+        out.torque.x += tDamp.x;
+        out.torque.y += tDamp.y;
+        out.torque.z += tDamp.z;
     }
-
-    out.force = Vector3{forceSumX, forceSumY, forceSumZ};
-    out.torque = Vector3{torqueSumX, torqueSumY, torqueSumZ};
 
     return out;
 }
