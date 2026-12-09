@@ -61,6 +61,10 @@ void BallisticSim::SetTuning(const BallisticTuning& tuning) noexcept {
 
 void BallisticSim::Reset() noexcept {
     m_tuning.fixedDt = SanitizeDt(m_tuning.fixedDt);
+    m_tuning.maxSubstepMeters = std::clamp(m_tuning.maxSubstepMeters, 0.05f, 10.0f);
+    // Effective substep: never let one substep outrun the tunneling cap.
+    m_stepDt = std::min(m_tuning.fixedDt,
+                        m_tuning.maxSubstepMeters / std::max(1.0f, m_tuning.maxSpeed));
     m_tuning.maxSubstepsPerFrame = std::clamp(m_tuning.maxSubstepsPerFrame, 1, 64);
     m_tuning.maxFrameSeconds = std::max(0.0f, m_tuning.maxFrameSeconds);
     m_tuning.linearDrag = std::max(0.0f, m_tuning.linearDrag);
@@ -183,24 +187,24 @@ void BallisticSim::Step(float dt) noexcept {
 
     int steps = 0;
     const int maxSteps = std::max(1, m_tuning.maxSubstepsPerFrame);
-    while (m_accumulator >= m_tuning.fixedDt && steps < maxSteps) {
-        m_accumulator -= m_tuning.fixedDt;
+    while (m_accumulator >= m_stepDt && steps < maxSteps) {
+        m_accumulator -= m_stepDt;
         StepOnce();
         ++steps;
     }
 
-    // Keep the sub-fixed-step remainder (slow hosts stay exact) but never bank
-    // more than one tick, so the substep cap always bites.
-    if (m_accumulator >= m_tuning.fixedDt) {
+    // Keep the sub-step remainder (slow hosts stay exact) but never bank
+    // more than one step, so the substep cap always bites.
+    if (m_accumulator >= m_stepDt) {
         m_accumulator = 0.0f;
     }
 }
 
 void BallisticSim::StepOnce() noexcept {
     ++m_tick;
-    m_elapsedSeconds = static_cast<float>(m_tick) * m_tuning.fixedDt;
+    m_elapsedSeconds = static_cast<float>(m_tick) * m_stepDt;
 
-    const float dt = m_tuning.fixedDt;
+    const float dt = m_stepDt;
     for (std::size_t i = 0; i < m_projectiles.size(); ++i) {
         if (m_projectiles[i].active) {
             Integrate(static_cast<std::uint32_t>(i), m_projectiles[i], dt);

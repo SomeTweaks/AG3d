@@ -281,3 +281,4 @@ of this round's write scope).
 5. CS-1 (`CityStyleProfile.cpp:170-171` + header) — miss sentinel.
 6. DT-1/DT-2 (`DistrictTheming.cpp:300-309`, `:66`) — cleanup.
 7. PL-2, CR-3, BG-3, IG-1, PL-3/PL-4 — low/deferred with notes above.
+

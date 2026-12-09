@@ -74,6 +74,11 @@ struct BallisticTuning {
     // Fixed simulation timestep. Every integration tick is exactly this long
     // so 30 / 60 / 144 Hz hosts produce identical trajectories.
     float fixedDt = 1.0f / 120.0f;
+
+    // Max distance a projectile may travel per substep (metres). Prevents
+    // tunneling: at 880 m/s and 120 Hz a tick moves 7.3 m, so without this
+    // cap fast rounds skip thin walls entirely.
+    float maxSubstepMeters = 0.5f;
     // Upper bound on ticks consumed per Step(): protects the host from a
     // death spiral after a long stall without introducing nondeterminism.
     int maxSubstepsPerFrame = 8;
@@ -199,7 +204,9 @@ struct BallisticProjectile {
 // -----------------------------------------------------------------------------
 class BallisticSim final {
 public:
-    BallisticSim() = default;
+    // Delegate to the tuning ctor so the projectile pool is always sized —
+    // a default-constructed sim used to index an empty vector in Spawn().
+    BallisticSim() : BallisticSim(BallisticTuning{}) {}
     explicit BallisticSim(BallisticTuning tuning);
 
     // Re-seeds everything from the tuning. Deterministic: the resulting state
@@ -290,6 +297,7 @@ private:
     std::uint32_t m_spawnSerial = 0u;
     std::uint32_t m_historyHash = 0u;
     std::uint64_t m_tick = 0u;
+    float m_stepDt = 1.0f / 120.0f;  // effective substep dt (<= fixedDt, tunneling cap)
     float m_elapsedSeconds = 0.0f;
     float m_accumulator = 0.0f;
 };

@@ -107,7 +107,7 @@ math is deliberately changed)
 | D-3 | **HIGH** | `EngineSettings.h:246-310` | `std::stoi`/`std::stof` on a malformed value throws out of the loader | both |
 | D-1 | **HIGH** | `EngineSettings.h:151-231` | text save/load is not bit-exact (6 significant digits) | both |
 | A-2 | **HIGH** | `AGMath.h:462-463` | `MatrixPerspectiveFov` divides by `(far-near)` unguarded ? NaN | both |
-| A-6 | **HIGH** | `AGMath.h:430-449` | `MatrixLookAt` is right-handed; the target ends up at view z < 0 | both |
+| A-1 | **HIGH** | `AGMath.h:430-449` | `MatrixLookAt` is right-handed; the target ends up at view z < 0 | both |
 | C-1 | **HIGH** | `ProjectSerializer.cpp:591-605` | the settings section is a raw `memcpy` of a padded struct ? archive bytes depend on the build | `-O0` (cross-config always) |
 | B-1 | MEDIUM | `SceneSerializer.cpp:222 vs 550-552` | `LoadScene` accepts a closed boundary with < 3 points that `SaveScene` rejects | both |
 | B-2 | MEDIUM | `SceneSerializer.cpp:16, 26-27, 156` | `SaveScene` has no total byte cap while `LoadScene` enforces 2 GiB | both |
@@ -122,9 +122,9 @@ math is deliberately changed)
 | C-4 | LOW | `ProjectSerializer.cpp:518` | `payload.data() + 0` is `nullptr + 0` for a zero-size section | both |
 | C-5 | LOW | `ProjectSerializer.cpp:140, 178, 218, 252, 314, 343, 372` | count guards (`size / 12`) are far looser than the real element minima | both |
 | C-6 | MEDIUM | `ProjectSerializer.cpp:39-43` vs `:20, :81` | the writer caps nothing, so a >1 MiB string produces an archive whose own data cannot be decoded | both |
-| A-7 | LOW | `AGMath.h:61-63` | `WrapAngle`'s real range is `[-pi, pi)`, not the documented `(-pi, pi]` | both |
+| A-6 | LOW | `AGMath.h:61-63` | `WrapAngle`'s real range is `[-pi, pi)`, not the documented `(-pi, pi]` | both |
 | A-5 | LOW | `AGMath.h:295-321` | antipodal `Slerp` divides by `sin(pi) — -8.7e-7` | both |
-| B-4 | LOW | `SceneSerializer.cpp:943-949` | `LoadAssetPackage` accepts gaps between payload ranges | both |
+| B-3 | LOW | `SceneSerializer.cpp:943-949` | `LoadAssetPackage` accepts gaps between payload ranges | both |
 | D-4 | LOW | `EngineSettings.h:229-230` | `SaveEngineSettings` returns `true` even when the stream failed mid-write | both |
 | D-5 | LOW | `EngineSettings.h:233-315` | `LoadEngineSettings` returns `true` for a file with zero recognised keys | both |
 
@@ -430,7 +430,7 @@ same document cannot be re-saved. Fix: mirror the writer's check in the reader.
 shape at u32 resolution (`offset + size` wraps at 4 GiB) — currently unreachable
 only because B-2 blocks it.
 
-### B-4 (low) AGPAK gap acceptance
+### B-3 (low) AGPAK gap acceptance
 
 `LoadAssetPackage:943-949` detects **overlapping** entry ranges but never requires
 that `[24 + directorySize, bytes.size())` is exactly covered, so a file with holes
@@ -441,7 +441,7 @@ works (`note: overlapping AGPAK ranges accepted = no`).
 
 ## 6. AGMath.h
 
-### A-6 `MatrixLookAt` is right-handed (`:430-449`)
+### A-1 `MatrixLookAt` is right-handed (`:430-449`)
 
 ```cpp
 const Vector3 right = Normalize(Cross(forward, up), {1.0f, 0.0f, 0.0f});   // :432
@@ -495,7 +495,7 @@ LH while calling an AGMath rotation gets mirrored results with no diagnostic.
 clamped values. `Slerp` (`:313-314`) also routes through it, so it double-clamps.
 Rename to `LerpClamped` or stop saturating in the `Vector3` overload.
 
-### A-7 `WrapAngle`'s range is `[-pi, pi)`, not `(-pi, pi]` (`AGMath.h:61-63`)
+### A-6 `WrapAngle`'s range is `[-pi, pi)`, not `(-pi, pi]` (`AGMath.h:61-63`)
 
 `WrapAngle(+-kPi)` both return `-kPi` (a fixed point), so `+kPi` is never produced.
 The source comment documents the half-open interval `(-pi, pi]`. The test pins the
@@ -560,7 +560,7 @@ decoded to a fully finite, self-consistent document.
 7. **C-1** `ProjectSerializer.cpp:591-605` — stop `memcpy`-ing struct padding.
    This also removes the `-O0`/`-O2` archive divergence.
 8. **D-1** `EngineSettings.h:151-231` — `setprecision(max_digits10)`.
-9. **A-6** `AGMath.h:430-449` — left-handed `MatrixLookAt`.
+9. **A-1** `AGMath.h:430-449` — left-handed `MatrixLookAt`.
 10. **B-1** `SceneSerializer.cpp:550-552` — mirror the writer's closed-boundary check.
 11. **B-2** `SceneSerializer.cpp` — cap the payload byte total on save.
 12. **S-3 / S-4** `SpatialSpline.cpp:96-143` — honour `max_t`, return the written
@@ -570,11 +570,11 @@ decoded to a fully finite, self-consistent document.
 
 13. **C-6** — cap string length in `BinaryWriter::String` so the writer and the
     reader agree.
-14. **A-3 / A-4 / A-7** — document (or fix) AGMath's right-handed convention, the
+14. **A-3 / A-4 / A-6** — document (or fix) AGMath's right-handed convention, the
     saturating `Lerp` and the `WrapAngle` range.
 14. **C-2 / C-3 / C-4 / C-5** — remove the redundant `section_count`, hard-fail on
     a 0-byte settings section, tighten the element-count guards.
-15. **D-4 / D-5 / A-5 / B-4 / S-6** — mid-write failure reporting, a meaningful
+15. **D-4 / D-5 / A-5 / B-3 / S-6** — mid-write failure reporting, a meaningful
     `LoadEngineSettings` return, antipodal `Slerp`, AGPAK gap detection,
     `ClosestTime` initialisation.
 

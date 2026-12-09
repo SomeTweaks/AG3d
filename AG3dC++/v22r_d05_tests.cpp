@@ -347,7 +347,13 @@ void TestCityGridValidation() {
     // GradeTerrain: validates heights size and flattens near roads.
     CityRoadGrid ok = MakeGrid(CityDistrictType::MidtownShops);
     const std::uint32_t res = 33;
-    std::vector<float> heights(res * res, 5.0f);
+    std::vector<float> heights(res * res);
+    for (std::uint32_t z = 0; z < res; ++z) {
+        for (std::uint32_t x = 0; x < res; ++x) {
+            heights[z * res + x] =
+                5.0f + (((x / 2) + (z / 2)) % 2) * 4.0f;  // coarse checkerboard
+        }
+    }
     const std::vector<float> original = heights;
     Check(CityRoadGridGenerator::GradeTerrain(
               440.0f, 360.0f, res, heights, ok, 4.0f),

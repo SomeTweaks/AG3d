@@ -200,7 +200,7 @@ void TestAGMathQuaternionContracts() {
     const Vector3 viewPoint = TransformPoint(look, {0.0f, 0.0f, 0.0f});
     std::cout << "note: MatrixLookAt view z = " << viewPoint.z << " (expected +5 for an LH view)" << std::endl;
     Check(viewPoint.z > 0.0f,
-          "BUG-A6: MatrixLookAt produces a right-handed view matrix (the target ends up at a "
+          "BUG-A1: MatrixLookAt produces a right-handed view matrix (the target ends up at a "
           "negative view depth) even though the engine contract is left-handed");
 }
 
@@ -708,7 +708,7 @@ void TestAssetPackageRoundTrip() {
         std::vector<AssetPackageEntry> overlapLoaded;
         const bool loadedOverlap = LoadAssetPackage(overlapLoaded, overlap, error);
         std::cout << "note: overlapping AGPAK ranges accepted = " << (loadedOverlap ? "yes" : "no") << std::endl;
-        Check(!loadedOverlap, "BUG-B6: AGPAK entries that claim the same payload range are accepted");
+        Check(!loadedOverlap, "BUG-B3: AGPAK entries that claim the same payload range are accepted");
         fs::remove(overlap);
     }
     fs::remove(path);

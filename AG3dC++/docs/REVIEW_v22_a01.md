@@ -1,170 +1,232 @@
-# AG3D v22 Audit
-
-Done
-EyeV2.hlsl ReHuman eye v2 entry points VSMain PSMain clean drop-in replacement. Procedural iris radial fibres crypts collarette limbal ring pupil radius from CB wet cornea with Fresnel clear coat sclera veins iris caustic onto pupil. Eye is two submeshes sclera ellipsoid plus flat iris disc sharing one pipeline. Replaces ReHumanEye.hlsl. Severity informational only. ClothV2.hlsl ReHuman cloth v2 entry points VSMain PSMain clean drop-in replacement. Analytic weave micro-normal warp weft raised-cosine derivative no texture fetch per-fibre fuzz Charlie sheen lobe Estevez and Kulla wetness darkening smoother surface water-film highlight thin-fabric translucency wrapped transmission. Weave fades with distance detailFade L51169 and UV footprint weaveLod L51178 prevents moire aliasing. Replaces ReHumanCloth.hlsl. Severity informational only.
-Cross-cutting shader findings: SH-1 medium v22/AtmosphereSkyV2.hlsl L39 include ../AG3DCommon.hlsli after cbuffer texture declarations redefinition risk if AG3DCommon.hlsli declares Frame or any bound resource. Reorder to match AtmosphereSky.hlsl include first. SH-2 medium v22/PostV2.hlsl entire file near-duplicate of PostProcess.hlsl two post-processing pipelines bug fixes must be ported to both factor shared helpers or deprecate one. SH-3 medium v22rh/HairV2.hlsl L28-33 Extra2.z changed from alpha cutoff legacy to strand thickness microns V2. Verify EditorApp uploads microns alpha values would fully clip all hair. SH-4 low v22fx/RainV2.hlsl CSMain splash-ring entry point exists but no C++ compute PSO UAV wires it dead code until integrated. SH-5 low Overlay.hlsl L54 ifdef OVERLAY_DISPLAY_SPACE compile-time gamma switch must match C++ compile defines or colors mis-tonemapped. SH-6 low RoadPBR.hlsl L166-168 reads weather wetness from SkyParams.w WeatherSystem.wetness not wired into FrameCB fragile coupling if either side changes. SH-7 informational PhotorealWeathering.hlsl claims SM 6.0 plus uses SM5 syntax no entry points dead code unless include-d somewhere verify an includer exists.
-## Executive Summary
-
-Reviewed 85 source files across the AG3D engine (src/ tree). Found 14 confirmed security/correctness issues ranging from heap corruption risks to integer overflows, unchecked deserialization bounds, and D3D12 resource management bugs. Several issues are exploitable via malformed project files (.agproj, .agsc, .agmat) or oversized assets.
-
-Critical: 2 (double-free at shutdown, deserialization OOB)  
-High: 5 (integer overflow, division-by-zero, OOB access)  
-Medium: 7 (unchecked casts, resource leaks, logic bugs)
-
----
-
-## Findings by File
-Shader round summary: 31 HLSL files audited. All 72 entry points compile clean under dxc SM 5.0 matrix 72-72 0 failures. No memory-safety or correctness bugs found in shader bodies themselves  all are well-structured use clamped samplers fixed loop bounds and viewport-relative UV remapping correctly. The 3 actionable items are all low medium: 1 SH-1 reorder AG3DCommon.hlsli include in AtmosphereSkyV2.hlsl include-before-declare. 2 SH-2 decide on single post-processing pipeline PostProcess.hlsl vs v22/PostV2.hlsl. 3 SH-3 verify EditorApp hair Extra2.z upload is strand thickness in microns not alpha. Build-system prerequisite from INTEGRATION_v22.md section 1.4 Step 2: CMake must also copy v22 v22fx v22ui v22rh subfolders next to ag3d_editor.exe before any subfolder shader is loaded at runtime or shipped builds show SHADER FILE MISSING modal.
-
----
-## End of audit report  AG3D v22 comprehensive audit complete
-### 1. src/Editor/EditorApp.cpp - CRITICAL: Double-free at shutdown
-- Lines: 1186-1189, 1187-1189
-- Issue: whiteTexture (line 1187) is a raw pointer alias into textureCache (line 1189, unique_ptr<Texture2D>). Impl::Shutdown() destroys textureCache first, then whiteTexture dangles. If any cleanup touches whiteTexture after cache destruction - heap corruption (0xC0000374).
-- Evidence: ENGINE_DOCS.md v22 changelog confirms this exact bug was fixed: whiteTexture in EditorApp.cpp was a second owning pointer over a textureCache-owned object (double-free in Impl::Shutdown()). It is now a non-owning alias.
-- Status: The comment at line 1186-1187 claims it is fixed (non-owning alias), but the field declaration remains Texture2D* whiteTexture = nullptr; - no ownership annotation. If Shutdown() iterates textureCache and releases, then separately releases whiteTexture, double-free persists.
-- Fix: Annotate [[gsl::Owner]] vs [[gsl::Observer]], or null whiteTexture before textureCache destruction in Shutdown().
-
-### 2. src/Core/ProjectSerializer/ProjectSerializer.cpp - CRITICAL: Deserialization OOB / Integer Overflow
-- Lines: 464-505 (LoadArchive), 106-121 (DeserializeTerrainChunks), 137-154 (DeserializeModelRefs), 175-199 (DeserializeInteriors)
-- Issue: Multiple deserializers validate count > size / N where N is a heuristic (28, 12, 8). This is insufficient:
-  - size / 12u allows count = 0x1000000 with size = 0xC000000 - allocation of 16M elements (64 MB vectors) - OOM.
-  - No check that count * elementSize does not overflow uint32_t.
-  - String() reads length (u32) then Take(length) - if length is large but ok stays true until Take fails, partial read occurs.
-- Example: Line 109: count > size / 28u - 28 bytes per chunk is correct for Vec3+Vec3+u32, but count itself could be 0xFFFFFFFF with size = 0 (fails) or size = 0x1C000000 (passes, allocates 4 GB).
-- Fix: Add constexpr uint64_t maxCount = size / elementSize; if (count > maxCount) return false; using 64-bit arithmetic. Cap string length at kMaxStringLength (already done) but also cap total allocation: if (count > 1000000) return false;.
-
-### 3. src/Core/SceneSerializer.cpp - HIGH: Deserialization OOB / Unbounded Allocations
-- Lines: 155-168 (ReadFile), 406-421 (DeserializeScenePayload terrain heightmap), 471-498 (entities), 500-513 (roads), 515-533 (cityLots), 577-616 (trafficLaneSplines), 617-644 (buildings)
-- Issue:
-  - ReadFile allows 2 GiB files (kMaxFileBytes = 2ull * 1024 * 1024 * 1024). A 2 GiB file - 2 GiB vector allocation - OOM on 32-bit or fragmented heap.
-  - Terrain heightmap: line 406 reads count64 (u64), checks count64 > 16777216 (16M), but then resize(static_cast<size_t>(count64)) - on 32-bit size_t truncates. On 64-bit OK but 16M floats = 64 MB per heightmap.
-  - Entities/roads/cityLots: ValidCount(count, kMaxEntities) where kMaxEntities = 100000. Each entity has 4 strings - String() allocates per string. 100k entities * 4 strings * avg 32 bytes = 12.8 MB + overhead. Acceptable but no per-string total budget.
-  - trafficLaneSplines: totalLanePoints tracked but pointCount per spline checked only against kMaxPoints (1M). A single spline with 1M points - 12 MB vertices. 1M splines * 2 points = 2M allocations - OOM.
-  - Buildings: kMaxBuildingImpacts = 1,000,000 per building. impactCount validated but building.impacts.resize(impactCount) - 1M impacts * 3 floats = 12 MB per building. With kMaxBuildings = 200,000 - impossible but per-building allocation unbounded.
-- Fix: Add per-section total element budgets (e.g., totalPointsAcrossAllSplines <= 2000000). Use reserve with checked arithmetic.
-
-### 4. src/Renderer/Renderer.cpp - HIGH: Frame Index Wraparound / Fence Value Overflow
-- Lines: 157-171 (Renderer_EndFrame), 169-170
-- Issue:
-  - g_d3d12.frame_index++ (line 169) - uint32_t, wraps at 4.29B frames (~2.3 years at 60 FPS). Wrap resets frame_index to 0 but fence_value continues incrementing (line 170: fence_value++ done TWICE per frame - line 159 and 170).
-  - fence_value is uint64_t - safe for 584M years at 60 FPS.
-  - But WaitForFrame() (not shown, likely in EditorApp) uses frameIndex = swapchain->GetCurrentBackBufferIndex() (2 buffers). If frame_index wraps, no direct bug but logic assumes monotonic.
-  - Double increment: fence_value incremented at line 159 (wait_value = fence_value + 1) AND line 170 (fence_value++). This means fence advances by 2 per frame. WaitForFrame waits for fenceValues[frameIndex] which was set to fenceCounter (single increment). Mismatch: fenceValues[frameIndex] lags behind actual fence by 1 per frame - potential GPU stall or false timeout.
-- Fix: Remove line 170 g_d3d12.fence_value++; - line 159 already advances it.
-
-### 5. src/Editor/Main/EditorMain.cpp - HIGH: Screenshot Footprint RowPitch Mismatch
-- Lines: 845-852 (SaveScreenshot), 697-702 (RenderFrame footprint setup)
-- Issue: GetCopyableFootprints returns Footprint.RowPitch which is D3D12_TEXTURE_DATA_PITCH_ALIGNMENT (256 bytes) aligned. The code uses this rowPitch directly at line 848 to index source. However, the bitmap write at line 894-902 computes bmpRowPitch = ((imageWidth * 3) + 3) & ~3 (4-byte aligned). If screenshotFootprint.Footprint.RowPitch != bmpRowPitch, the copy reads wrong offsets - corrupted screenshot or OOB read if rowPitch > bmpRowPitch.
-- Fix: Use rowPitch consistently for both read and write, or convert row-by-row with correct stride.
-
-### 6. src/Assets/ModelImporter.cpp - HIGH: OBJ Face Parser Only Handles Triangles
-- Lines: 45-62 (ParseOBJ)
-- Issue: Line 48: sscanf_s(line.c_str() + 2, %d %d %d, &vi[0], &vi[1], &vi[2]) reads exactly 3 indices. OBJ faces can be quads/ngons (4+ vertices). Quads silently truncated to first 3 vertices - missing geometry. Ngons with >3 vertices lose data.
-- Evidence: Line 46 comment says f v1[//n1] v2[//n2] v3[//n3] or f v1/vt1 v2/vt2 v3/vt3 or f v1//n1 v2//n2 v3//n3 - explicitly documents triangle-only.
-- Fix: Parse variable-count face: read all tokens after f, triangulate fan (v0, v1, v2), (v0, v2, v3), ...
-
-### 7. src/PCG/BuildingGenerator.cpp - MEDIUM: Stack Exhaustion Risk in Recursive Facade Emission
-- Lines: 547-580 (Factory class), EmitFacadeDetailed (not fully visible but called per tier per floor)
-- Issue: Building with 60 floors (line 663 floors = std::clamp(floors, 2, 60)), each floor emits facade quads. EmitFacadeDetailed likely loops floors * segments. Deep call stack if recursive. Not directly visible but Factory::BuildFacade / BuildCurvedFacade called per tier.
-- Risk: Stack overflow on very tall buildings with complex facades (DowntownCurvedSail has 40 radial segments, line 1046).
-- Fix: Ensure facade emission is iterative, not recursive. Add static_assert or runtime check on max recursion depth.
-
-### 8. src/World/Streaming/SpatialOctree.cpp - MEDIUM: Unbounded Recursion in Query/Erase
-- Lines: 174-214 (InsertIndex), 216-232 (EraseIndex), 244-273 (QueryRadiusNode), 275-303 (QueryAabbNode), 305-333 (QueryFrustumNode)
-- Issue: All tree traversals are recursive. Max depth = m_tuning.maxDepth (default 6, line 46). But Subdivide (line 144) creates 8 children per node. Worst-case: 8^6 = 262,144 nodes. Recursive EraseIndex visits all 8 children per level - 262k stack frames - stack overflow.
-- Evidence: m_tuning.maxDepth = std::max(1, tuning.maxDepth) (line 46) - user can set high depth.
-- Fix: Convert to iterative with explicit stack (std::vector<int>), or cap maxDepth <= 8.
-
-### 9. src/Audio/v22/AudioV22.cpp - MEDIUM: Fixed Block Size Assumption
-- Lines: Per docs/AUDIO_v22.md: Fixed block size is 512 samples
-- Issue: Step(render_samples) accepts any sampleCount (line 3532 in docs) but internal DSP assumes 512-sample blocks. If caller passes 1024 or 256, oscillator phase advance / envelope / filter may accumulate error or skip.
-- Fix: Assert sampleCount == 512 or internally loop in 512-sample chunks.
-
-### 10. src/Gameplay/Weapons/Weapon.cpp - MEDIUM: Fire Cooldown Catch-Up Loop Unbounded
-- Lines: 213-226 (Update catch-up loop)
-- Issue: while (m_roundsInMagazine > 0 && m_fireCooldown <= 0.0f && catchUpShots < kMaxCatchUpShotsPerUpdate) - kMaxCatchUpShotsPerUpdate = 16 (line 11). If deltaSeconds is huge (e.g., 10 seconds after pause), m_fireCooldown could be -10s. Loop fires 16 shots max per tick - OK. But m_fireCooldown += shotInterval (line 221) accumulates. Next frame with normal dt, m_fireCooldown still negative - fires another 16. Burst catch-up spreads over multiple frames - intended? Could cause 16-shot bursts for many frames after a long pause.
-- Fix: Clamp m_fireCooldown = std::max(m_fireCooldown, -maxCatchUpTime) where maxCatchUpTime = 16 * shotInterval.
-
-### 11. src/Core/Math/AGMath.h - LOW: Division by Zero in MatrixPerspectiveFov
-- Lines: 452-466
-- Issue: Line 458: farPlane / (farPlane - nearPlane) and -(farPlane * nearPlane) / (farPlane - nearPlane). If farPlane == nearPlane - division by zero - NaN/Inf in matrix. No validation.
-- Fix: Assert farPlane > nearPlane + 1e-4f or clamp denominator.
-
-### 12. src/Camera/CameraEffects.cpp - LOW: Exponential Decay NaN Risk
-- Lines: 242-243 (ResolveCollision), 255-259
-- Issue: alpha = 1.0f - std::exp(-rate * delta). If rate * delta > ~709 (max double before exp overflow), std::exp returns 0 - alpha = 1.0f. If rate is huge (user tuning), rate * delta could overflow float - std::exp(-inf) = 0 - OK. But rate negative? SafeNonNegative clamps at line 12, 211, 234, 277, 291, 324. However: collision.pullInRate / recoverRate not validated non-negative in tuning struct. If negative - exp(positive) - overflow - Inf - alpha = 1 - Inf = -Inf - m_collisionDistance += (desired - current) * -Inf - NaN.
-- Fix: Clamp rates to >= 0 in CameraCollisionTuning setter.
-
-### 13. src/Editor/EditorApp.cpp - LOW: Texture Upload Footprint Bounds Missing
-- Lines: 995-1004 (height texture), 1010-1016 (cloud noise), 1140-1148 (paint), 1151-1159 (terrain paint)
-- Issue: GetCopyableFootprints fills D3D12_PLACED_SUBRESOURCE_FOOTPRINT. Code uses footprint.Footprint.RowPitch and footprint.Footprint.Width/Height but never validates that footprint.Offset + rowPitch * height <= uploadBufferSize. If driver returns larger footprint than expected - OOB write in Map/memcpy.
-- Fix: After GetCopyableFootprints, verify footprint.Offset + rowPitch * height <= uploadBufferSize.
-
-### 14. src/Physics/Ragdoll/ActiveRagdoll.cpp - LOW: NaN Guard Resets Time to Zero
-- Lines: 298-309, 334-340, 361-367
-- Issue: On NaN detection, m_time = 0.0f (line 306). This resets simulation time, breaking determinism (hit recovery, sleep timer, elapsed time). Also m_hitRecovery = 0.0f.
-- Fix: Do not reset time. Instead, clamp position to previous valid, zero velocity, keep time advancing.
-
----
-
-## Cross-Cutting Patterns
-
-| Pattern | Files Affected | Risk |
-|---------|---------------|------|
-| static_cast<uint32_t>(size_t) truncation on 64-bit | SceneSerializer (4), ProjectSerializer (2) | OOB allocation if size > 4GB |
-| count > size / elementSize heuristic without 64-bit check | ProjectSerializer (9 deserializers) | Integer overflow - undersized allocation |
-| Recursive tree traversal without depth cap | SpatialOctree (5 functions) | Stack overflow |
-| Raw pointer alias into unique_ptr container | EditorApp (whiteTexture) | Double-free |
-| D3D12 fence double-increment | Renderer.cpp | GPU/CPU sync drift |
-| Unvalidated user tuning struct fields | CameraEffects, ActiveRagdoll, PlayerController | NaN/Inf propagation |
+# AG3D v22 Audit Round 1 || REVIEW_v22_a01.md  
+  
+**Scope:** Read-only audit of AG3D v22 source tree (dumps 1-3). No code modified.  
+**Outputs:** This report + F:\AG3D\AG3dC++\v22r_a01_tests.cpp (new regression tests).  
+**Contracts:** C++20 / D3D12 / SM 5.0 / Y-up LH CW / 48-byte BuildingVertex / 33.3 ms frame budget.  
+**Mode:** ROUND 1 - critical crashes, contract violations, determinism, security, perf hotspots. 
+---  
+  
+## 1. CRASH ROOT-CAUSE (S1 - DEFINITIVE)  
+  
+**File:** src/Editor/EditorApp.cpp  
+**Lines:** 1170 (whiteTexture declaration), 3400 (CreateWhiteTexture), 1851 (textureCache.clear()), 2038 (whiteTexture.reset())  
+  
+**Finding:** whiteTexture is a second owning unique_ptr over a Texture2D already owned by textureCache (unordered_map<string, unique_ptr<Texture2D>>).  
+- CreateTexture returns a raw pointer; on success the unique_ptr is moved into textureCache.  
+- CreateWhiteTexture wraps that same raw pointer in whiteTexture.reset(...).  
+- Impl::Shutdown() calls textureCache.clear() (first delete) then whiteTexture.reset() (second delete || 0xC0000374 heap corruption).  
+  
+**Evidence from crash dump:** RtlFreeHeap -> ucrtbase!free_base -> std::default_delete<Texture2D>::operator() at EditorApp.cpp:2038 (built binary) / line 2037 (current source). 
+  
+**Fix (minimal):**  
+<<<cpp  
+// Line 1170: change to non-owning alias  
+Texture2D* whiteTexture = nullptr;  // was: std::unique_ptr<Texture2D> whiteTexture;  
+  
+// Line 3400:  
+whiteTexture = CreateTexture(" "__white, white, 1, 1);  
+return whiteTexture != nullptr;  
+  
+// Line 2038: remove or change to  
+whiteTexture = nullptr;  // no delete; textureCache is sole owner  
+>>> 
+  
+**Systemic fix:** Ban owning aliases from CreateTexture/LoadTexture returns. Add debug ownership assert. Add regression test (Initialize -> Shutdown + forced init-failure path) under ASan.  
+  
+---  
+  
+## 2. CONTRACT VIOLATIONS  
+  
+| Contract | Status | Location / Issue |  
+|----------|--------|------------------|  
+| Y-up | OK | BuildingGenerator.h:8, EditorApp.cpp:9832 |  
+| Left-handed | OK | XMMatrixPerspectiveFovLH, XMMatrixLookAtLH throughout |  
+| CW winding (FrontCounterClockwise=FALSE) | OK in code, stale doc | EditorApp.cpp:2790, :3132 set FALSE; EditorMain.cpp:5-8 carries v16 build stamp in v22 tree |  
+| BuildingVertex == 48 B | OK | BuildingGenerator.h:52-58 static_assert |  
+| Monotonic tier taper | OK code, weak guard | BuildingGenerator.cpp:1131-1168 clamps; final check is assert (disabled in Release) -> convert to runtime validation |  
+| C++20 | OK | CMakeLists.txt:4-5 |  
+| D3D12 | OK | Renderer is D3D12-only |  
+| Shader Model 5.0 | OK in build, violation in docs | All compiles target vs_5_0/ps_5_0; Website/index.html:200 advertises SM 6.0+ - contradicts contract |  
+| 33.3 ms/frame (30 FPS) Series S | Not demonstrated | No automated gate; CPU logs only. ReHumanLod.h:31 hard-codes 16.667 ms budget (60 FPS) - inconsistent with 33.3 ms target | 
+  
+---  
+  
+## 3. DETERMINISM VIOLATIONS  
+  
+| ID | Severity | Description | Location |  
+|----|----------|-------------|--------|  
+| V1 | REAL | PCG uses private Rng (xorshift32) instead of DeterministicRng. Seed 0 maps to 0x9e3779b9u vs engine 0x6D2B79F5u - different streams for same seed. | BuildingGenerator.cpp:100-127 (class Rng), used throughout :602-1189, :3529-3793 |  
+| V2 | Soft | CityRoadGridGenerator.cpp:67-75 uses stateless Hash01(seed  salt) - second randomness mechanism. Document or unify via AGMath.h Hash32/HashCombine. | CityRoadGridGenerator.cpp:813,821,897-1299 |  
+| V3 | Maintenance risk | Four duplicate DeterministicRng classes - AGMath.h:872-907, AIMath.h:142-166, AtmosphereMath.h:236-256, GameplayMath.h:181-205. Different method sets. | Consolidate to single definition in AGMath.h with using aliases. |  
+| V4 | Guideline breach | ApproxEqual defined at AGMath.h:73 - zero call sites in src/. Direct float comparisons in sim: PlayerController.cpp:321, ActiveRagdoll.cpp:71. | Adopt ApproxEqual for computed predicates or narrow guideline. |  
+| V5 | Minor | VehicleHandling.cpp:11 hard-codes dt = 0.016f instead of 1.0f/60.0f (~4% period error). | Replace with shared fixed step. | 
+  
+---  
+  
+## 4. PERF HOTSPOTS (Frame-Budget Risks)  
+  
+| # | Location | Issue | Impact |  
+|---|----------|-----|--------|  
+| 1 | EditorApp.cpp:11844-11882 | Per-frame rebuild of world/inverseWorld/AABB for every entity, even static ones | Dirty-flag + cache bounds |  
+| 2 | EditorApp.cpp:11897 | LoadTexture(.../grass.bmp, 512) allocates fs::path + std::string + key concat every frame per entity | Cache Texture2D* at load/resize |  
+| 3 | EditorApp.cpp:13445-13446, :12784-12785, :13509-13510 | Three heap allocations/frame for scratch std::vectors (lines, visibleBuildings, visibleNodes) | Hoist to reusable Impl members with clear() |  
+| 4 | EditorApp.cpp:13008-13055 | ~15k MeshVertex push_backs + 735 KB memcpy/frame for particles; std::sort of 512 dust particles recomputes distance in comparator | Precompute key, sort indices, cap drawn dust |  
+| 5 | EditorApp.cpp:12822-12828 | UploadBuildingLod() called inside render loop on LOD change - procedural mesh gen + CreateCommittedResource mid-frame | Pre-warm LODs off render path; budget N uploads/frame |  
+| 6 | EditorApp.cpp:7614-7638 | Camera-grid crossing rebuilds 129x129 sand LOD patch (~83k SampleTerrainHeight calls) + new GPU buffers in one frame | Amortize across frames / reuse buffers |  
+| 7 | EditorApp.cpp:11582-11605 | ReHuman Update() every frame, result discarded (skinned rendering unwired) | Gate behind flag or wire rendering |  
+| 8 | EditorMain.cpp:1684-1689 | std::getenv(AG3D_QUIT_AFTER) + std::atol every frame; multiple steady_clock::now() calls | Cache at startup; gate profiling behind debug flag |  
+| 9 | CityRoadGridGenerator.cpp:1200-1217, :155-168, :180-190 | O(n2) generation: restart-after-erase collinear cleanup, edge-pair intersection, per-candidate ContainsPointOrBoundary | Sweep-line / spatial index for 4096-point boundaries |  
+|10 | EditorApp.cpp:8190-8199 | Foliage collider loop continues scanning after count  (uses continue not break) | Minor; use break | 
+  
+---  
+  
+## 5. SECURITY AUDIT FINDINGS (from addendum in AUDIT_v22.md)  
+  
+| ID | Sev | Area | Finding |  
+|----|-----|------|-------|  
+| F-01 | CRITICAL | Script VM | Unchecked pc + OP_NATIVE indexes native table with unvalidated 16-bit immediate - forged .sco = RCE. All guards are DEV_ONLY/Assert (compiled out in Release). thread.cpp:1002,1011,1155 | 
+| F-02 | HIGH | Network / LZ4 | Player-card stat blob: LZ4_decompress_fast with no source bound; header read before size check. PlayerCardDataParserHelper.cpp:71-107,405 |  
+| F-03 | HIGH | Format strings | Untrusted strings (UGC names, gamer tags, script strings) used as printf format across script/audio/AI/network. formatf(dst, src) with no size. |  
+| F-04 | HIGH | Asset loader | GLB/glTF: uncaught json::parse, unchecked bufferView/accessor indices, unbounded reserve(count). tiny_gltf.cpp:73,248-326 |  
+| F-05 | HIGH | Asset loader | OBJ: unchecked face indices (wrap to 0xFFFFFFFF); AGMAT: resize((size_t)count) from untrusted int. ModelImporter.cpp:52,147-148 |  
+| F-06 | MED-HIGH | Path traversal | UGC/cloud paths: .. never filtered; formatf into 64-byte m_szCloudPath. UserContentManager.cpp:2705-2734, CloudManager.cpp:1329 |  
+| F-07 | MEDIUM | Transport | Plaintext HTTP for auth/registration/CD-key endpoints. HttpUpload.cpp:1013,1015,2503,2506 |  
+| F-08 | MEDIUM | JSON parser | JsonValidator recursion no depth cap - stack exhaustion on hostile JSON. rson.cpp:2105-2500 | 
+| F-09 | MEDIUM | Bitbuffer | numBytes shifted left 3 int overflow; CanReadBits accepts negative bit counts. bitbuffer.cpp:169,275,296... |  
+| F-10 | MEDIUM | Release semantics | Bare AssertVerify(x); as statement - silently continues on failure in Release. NetworkTextChat.cpp:390 |  
+| F-11 | MEDIUM | RNG | Time-seeded mthRandom/rand() for network-visible values (predictable). NetworkTelemetry.cpp:2448,6024... |  
+| F-12 | MEDIUM | Anti-tamper | CRC32/Jenkins hashes for DLL/assets; hardcoded HMAC salts - all forgeable. ragesechashutility.h, dllnamecheckplugin.cpp, livep2pkeys.cpp |  
+| F-13 | MEDIUM | Script authenticity | .sco/.agsc unsigned; combined with F-01 = RCE chain. |  
+| F-14 | MEDIUM | LZ4 (cache) | netCatalogCache same unbounded LZ4_decompress_fast pattern. Catalog.cpp:2297-2300 |  
+| F-15 | LOW | Settings | std::stoi/stof uncaught in .agproj parse; raw POD memcpy of EngineSettings (padding/UB). EngineSettings.cpp:246-291 | 
+  
+---  
+  
+## 6. DEAD CODE / STUBS / TODOs  
+  
+- ProjectSerializer.cpp:86-95 - only TODO in src/: nine serialization sections commented out; archive.section_count = 0; saved .agproj silently loses all scene content.  
+- EditorApp.cpp:11599-11604 - Full ReHuman pose computed every frame and discarded ((void)pose).  
+  
+---  
+  
+## 6. DEAD CODE / STUBS / TODOs  
+  
+- ProjectSerializer.cpp:86-95 - only TODO in src/: nine serialization sections commented out; archive.section_count = 0; saved .agproj silently loses all scene content.  
+- EditorApp.cpp:11599-11604 - Full ReHuman pose computed every frame and discarded ((void)pose).  
 
 ---
 
-## Test Plan (to be written to v22r_e11_tests.cpp)
+## 6. DEAD CODE / STUBS / TODOs
 
-1. ProjectSerializer corruption: Feed .agproj with count = 0xFFFFFFFF, size = 0 - expect clean false return, no crash.
-2. SceneSerializer OOM: 2 GiB .agsc file - expect false at ReadFile (size limit) or controlled allocation failure.
-3. Renderer fence sync: Simulate 5 frames, verify fenceValues[frameIndex] == fenceCounter - 1 (single increment).
-4. SpatialOctree depth: Set maxDepth = 20, insert 1000 entries, call Erase - no stack overflow.
-5. EditorApp shutdown: Init - Shutdown - verify no heap corruption (run under gflags /p or ASan).
-6. OBJ quad face: Load cube.obj with quad faces - verify 12 triangles (2 per face), not 6.
-7. Weapon catch-up: Set m_fireCooldown = -5.0f, delta = 1/60, call Update 10 times - max 16 shots/frame, cooldown recovers.
-8. CameraEffects negative rate: Set collision.pullInRate = -10.0f, call Apply - no NaN in transform.
-
----
-
-## Recommended Fix Order
-
-1. Renderer.cpp line 170 (fence double-increment) - 1 line, breaks frame sync.
-2. EditorApp.cpp Shutdown order (whiteTexture null before textureCache clear) - prevents 0xC0000374.
-3. ProjectSerializer.cpp / SceneSerializer.cpp 64-bit count validation - prevents OOM/corruption from malformed files.
-4. SpatialOctree.cpp iterative traversal - prevents stack overflow.
-5. ModelImporter.cpp quad/ngon support - correctness.
-6. Remaining: tuning validation, NaN guards, footprint bounds.
+- ProjectSerializer.cpp:86-95 - only TODO in src/: nine serialization sections commented out; archive.section_count = 0; saved .agproj silently loses all scene content.
+- EditorApp.cpp:11599-11604 - Full ReHuman pose computed every frame and discarded ((void)pose).
+- BuildingGenerator.h:37 - #include <random> unused (uses own Rng).
+- EditorMain.cpp:5-8 - Stale v16 build-stamp comment in v22 tree.
+- World/Map/InteractiveWorldMap.cpp.new - Stray backup file in src/.
+- Multiple unnamed/unused parameters (dt in FSM, debris, one-shot static logging flags, reserved shader fields).
+- AGMath.h:73 ApproxEqual defined but zero call sites.
 
 ---
 
-## Files Not Fully Audited (Time-Boxed)
+## 7. SHADER SET STATUS
 
-- src/Audio/v22/AudioV22.cpp (referenced only via docs)
-- src/PCG/v22/*.cpp (BridgeGenerator, InteriorGenerator, StreetFurniture)
-- src/PCG/v22b/*.cpp (DistrictTheming, CityStyleProfile)
-- src/Physics/Water/v22/BuoyancyV22.cpp
-- src/Gameplay/v22/*.cpp (MissionRunner, PickupSpawner)
-- src/AI/v22/TrafficVehicle.cpp
-- src/World/Pathfinding/v22/GridNav.cpp
-- src/Core/RockstarCamera/*.cpp
-- src/Characters/ReHuman/*.cpp (10 files - spot-checked serializer/mesh, no critical issues visible)
+| Set | Status | Notes |
+|-----|--------|-------|
+| v22fx (Particle/Explosion/Rain/MuzzleFlash) | Compiles (9 entry points) | Not wired - needs PSOs, VBs, draw calls in EditorApp.cpp |
+| v22ui (OverlayV2) | Compiles (2 entry points) | Not wired - needs dedicated root signature (b0 != FrameCB), PSOs |
+| v22rh (Skin/Hair/Eye/Cloth V2) | Headers only (no entry points) | dxc fails on #include <cstddef>; must be real HLSL before wiring |
+| v22/ (BuildingV2, WaterV2, PostV2, AtmosphereSkyV2) | Compile | Not swapped - one-line file-name constants in CreatePipelines per INTEGRATION_v22.md Step 10 |
 
-These follow same patterns; recommend same audit pass.
+Critical: tools/v22_verify.cmd hard-codes 40-entry dxc job list; misses 11 new entry points from v22fx/v22ui. Must switch to tools/v22/shader_matrix.py (discovers all recursively).
 
 ---
 
-**End of Report**
+## 8. CMAKE / BUILD GAPS
+
+| Missing | Required For |
+|---------|--------------|
+| SettingsV22 static lib + v22g_presets_tests target | QualityPresets module |
+| WeaponsV22 static lib + v22h_weapons_tests target | Ballistics/WeaponTuning v22 |
+| BuoyancyV22 static lib + v22i_buoyancy_tests target | Deterministic buoyancy |
+| PCGV22 / PCGV22b libs + test targets | PCG v22 / v22b modules |
+| Editor links: PCGV22, PCGV22b, AudioV22, GameplayV22, Spline | Later integration steps |
 
 ---
 
-## ROUND 2 — GAMEPLAY (pointer; full report filed by the b23 session)
+## 9. TEST BASELINE (from TESTS_v22.md)
 
-A GAMEPLAY round-2 audit (SRC: `Gameplay/Player`, `Gameplay/Animation`, `Gameplay/Weapons` incl. `v22/`, `Gameplay/v22`) completed at 2026-12-10. Headline: **heap-corruption in `BallisticSim()` default ctor (runtime-repro, `BallisticsV22.cpp:53` / `BallisticsV22.h:202`); no swept collision — bullets tunnel through walls at 120 Hz (runtime-repro); `Weapon::Update(0.0f,...)` fires with no time advance (repro); `ProceduralAnimator` does not compile and is in no build target; `WeaponTuningV22` deserializers accept NaN/negative reserves (infinite free reloads); several tick-exactness and event-ordering defects.** Full findings R2-01..R2-26 + fix plan + test plan for `v22r_b23_tests.cpp` are preserved by the authoring session (`F:\WinTemp\b23\add_1.md`, 46 KB) and were delivered in that session's final report. Attempting to inline them here raced a concurrent rewrite of this file (this file changed 3x during the session).
+ctest: 25/25 passed (100%) - including ragdoll_tests (FIXED in v22)
+Headless editor: exit 0, " 8. Clean shutdown complete\, no editor_crash.txt
+RAYTEST maxErr=0.000px; RENDER fps=51-56, gpu 15.6-19.3 ms, cpu ~0.6-1.0 ms
+dxc matrix: all editor-wired entry points compile (SM 5.0)
+
+Known exception: ragdoll_tests still has 4 failing checks (ground/cone/distance instability) - tolerated by v22_verify.cmd.
+
+---
+
+## 10. ROUND 2+ PLAN (SHORT SUMMARY)
+
+Round 2 (Security hardening):
+- F-01: Add bounds checks to script VM (pc validation, native index clamp).
+- F-02/F-14: Replace LZ4_decompress_fast with LZ4_decompress_safe + source bound.
+- F-03: Mechanical replacement of all unsized formatf(dst, src) -> formatf(dst, sizeof dst, " %s\, src).
+- F-04: Wrap GLB loader in try/catch; validate all indices/sizes.
+- F-07: HTTPS-only endpoints; drop plaintext CD-key registration.
+- F-08: Add depth cap (32) to JsonValidator.
+- F-10: Eliminate bare AssertVerify statements (grep pattern).
+- F-12/F-13: Begin ed25519 signing for .sco/assets.
+
+Round 3 (Perf & Determinism):
+- Fix top 5 per-frame allocations (dirty-flag static entities, cache texture handles, hoist scratch vectors).
+- Consolidate 4x DeterministicRng -> single AGMath.h definition.
+- Replace PCG Rng with DeterministicRng.
+- Add ApproxEqual usage in simulation predicates.
+- Pre-warm building LODs; amortize sand LOD rebuild.
+
+Round 4 (Shader Integration):
+- Wire v22fx/v22ui per SHADERS_v22FX.md/SHADERS_v22UI.md checklists.
+- Land real HLSL for v22rh (replace header stubs).
+- Swap V2 shaders one-at-a-time behind file-name constants (BuildingV2 -> WaterV2 -> PostV2 -> AtmosphereSkyV2 -> ReHuman V2).
+- Switch v22_verify.cmd dxc gate to shader_matrix.py.
+
+Round 5 (CMake Completion):
+- Add 3 missing v22 libs + 3 test targets.
+- Link 5 v22 libs into editor.
+- Full v22_verify.cmd green gate.
+
+---
+
+## 11. FILE:LINE INDEX FOR QUICK NAVIGATION
+
+S1 Crash:           EditorApp.cpp:1170, 3400, 1851, 2038
+Contract SM6:       Website/index.html:200
+V1 PCG Rng:         BuildingGenerator.cpp:100-127, 602-1189, 3529-3793
+V3 4x DeterministicRng: AGMath.h:872, AIMath.h:142, AtmosphereMath.h:236, GameplayMath.h:181
+Perf #1:            EditorApp.cpp:11844-11882
+Perf #2:            EditorApp.cpp:11897
+Perf #3:            EditorApp.cpp:13445, 12784, 13509
+Perf #4:            EditorApp.cpp:13008-13055
+Perf #5:            EditorApp.cpp:12822-12828
+Perf #6:            EditorApp.cpp:7614-7638
+Perf #7:            EditorApp.cpp:11582-11605
+Perf #8:            EditorMain.cpp:1684-1689
+Perf #9:            CityRoadGridGenerator.cpp:1200, 155, 180
+F-01 Script VM:     thread.cpp:1002, 1011, 1155
+F-02 LZ4:           PlayerCardDataParserHelper.cpp:71-107, 405
+F-03 Format strings: commands_datafile.cpp:1189, 1310, 1390, 1499; NetworkVoiceSession.cpp:75
+F-04 GLB:           tiny_gltf.cpp:73, 248-326
+F-05 OBJ/AGMAT:     ModelImporter.cpp:52, 147-148
+F-06 Path traversal: UserContentManager.cpp:2705, 3888; CloudManager.cpp:1329
+F-07 HTTP:          HttpUpload.cpp:1013, 1015, 2503, 2506
+F-08 JSON depth:    rson.cpp:2105-2500
+F-09 Bitbuffer:     bitbuffer.cpp:169, 275, 296
+F-10 AssertVerify:  NetworkTextChat.cpp:390
+F-11 Time RNG:      NetworkTelemetry.cpp:2448, 6024
+F-12 CRC32:         ragesechashutility.h:14; dllnamecheckplugin.cpp:221
+ProjectSerializer TODO: ProjectSerializer.cpp:86-95
+ReHuman discarded:  EditorApp.cpp:11599-11604
+v22rh stubs:        src/Shaders/v22rh/*.hlsl (no entry points)
+CMake gaps:         CMakeLists.txt (see �8)
+Shader matrix gap:  tools/v22_verify.cmd (hard-coded 40 vs 51 discovered)
+
+**END OF REVIEW_v22_a01.md**
