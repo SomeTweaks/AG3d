@@ -232,45 +232,48 @@ void TrafficNetwork::Rebuild() {
     }
 
     // --- parallel lane geometry -------------------------------------------------
-    // Lanes of one group share the same centre line in the source data. They
-    // are separated here so that vehicles of neighbouring lanes really occupy
-    // different corridors and so that a lane change is a visible manoeuvre.
-    // The separation fades out over `laneMergeDistance` at both ends of the
-    // lane so that every lane still starts and ends exactly at its port.
+    // The pcg generator emits the shared centre line for every lane of a road
+    // segment, therefore lanes are grouped by their node pair: a group is the
+    // set of parallel lanes of one road segment. The lanes of a group are
+    // spread symmetrically around the shared centre line so that vehicles of
+    // neighbouring lanes really occupy different corridors and so that a lane
+    // change is a visible manoeuvre. The separation fades out over
+    // `laneMergeDistance` at both ends of the lane, so every lane still starts
+    // and ends exactly at its port node.
     for (std::size_t g = 0; g < m_groups.size(); ++g) {
         const std::vector<std::uint32_t>& members = m_groups[g];
         const std::uint32_t count = static_cast<std::uint32_t>(members.size());
         if (count < 2) {
             continue;
         }
-        // The shared base polyline is the one of the first member. It is
-        // copied because the per lane geometry replaces the base entries.
-        const std::vector<Vector3> base = basePoints[members.front()];
-        if (base.size() < 2) {
-            continue;
-        }
-        // Arc length of the base polyline.
-        std::vector<float> baseCumulative(base.size(), 0.0f);
-        for (std::size_t p = 1; p < base.size(); ++p) {
-            baseCumulative[p] = baseCumulative[p - 1] + Length(base[p] - base[p - 1]);
-        }
-        const float baseLength = baseCumulative.back();
-        if (baseLength <= kTrafficEpsilon) {
-            continue;
-        }
-        // Travel direction of the group (used for the right normal).
-        Vector3 travel = Normalize(base.back() - base.front(), Vector3{0.0f, 0.0f, 1.0f});
-        const Vector3 right = RightNormal(travel);
-
         for (std::uint32_t k = 0; k < count; ++k) {
             const std::uint32_t laneIndex = members[k];
             TrafficLane& lane = m_lanes[laneIndex];
             lane.groupIndex = k;
             lane.groupSize = count;
-            // Lane 0 keeps the shared centre line, the other lanes are pushed
-            // to the right of it (the direction the traffic flows).
-            const float offset = static_cast<float>(k) * m_tuning.laneSpacing;
-            if (offset <= kTrafficEpsilon) {
+            const std::vector<Vector3>& base = basePoints[laneIndex];
+            if (base.size() < 2) {
+                continue;
+            }
+            // Arc length of the shared centre line.
+            std::vector<float> baseCumulative(base.size(), 0.0f);
+            for (std::size_t p = 1; p < base.size(); ++p) {
+                baseCumulative[p] = baseCumulative[p - 1] + Length(base[p] - base[p - 1]);
+            }
+            const float baseLength = baseCumulative.back();
+            if (baseLength <= kTrafficEpsilon) {
+                continue;
+            }
+            // Travel direction of the group (used for the right normal).
+            const Vector3 travel =
+                Normalize(base.back() - base.front(), Vector3{0.0f, 0.0f, 1.0f});
+            const Vector3 right = RightNormal(travel);
+            // Lane 0 keeps the shared centre line, the other lanes are spread
+            // around it.
+            const float offset =
+                (static_cast<float>(k) - (static_cast<float>(count) - 1.0f) * 0.5f) *
+                m_tuning.laneSpacing;
+            if (Absf(offset) <= kTrafficEpsilon) {
                 continue;
             }
             std::vector<Vector3> moved;
@@ -278,7 +281,8 @@ void TrafficNetwork::Rebuild() {
             for (std::size_t p = 0; p < base.size(); ++p) {
                 const float arc = baseCumulative[p];
                 const float edge = std::min(arc, baseLength - arc);
-                const float fade = SmoothStep01(edge / std::max(0.01f, m_tuning.laneMergeDistance));
+                const float fade =
+                    SmoothStep01(edge / std::max(0.01f, m_tuning.laneMergeDistance));
                 moved.push_back(base[p] + right * (offset * fade));
             }
             basePoints[laneIndex] = std::move(moved);

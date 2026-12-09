@@ -52,3 +52,63 @@ Only file written: docs\REVIEW_v22_e09.md. No source changes.
  
 ### src\World\Pathfinding\v22\GridNav 
 - Finding: 2D grid nav over road network. A* with octile heuristic, deterministic tie-break: f-value to cell-key hash to RNG word. String-pulling smoothing via DDA line-of-sight. LRU path cache keyed by FNV hash of walkability. FindPath convenience from CityRoadGrid. Contract OK. 
+ 
+### src\World\Terrain\TerrainSystem + LandscapeWorldPartition 
+- Finding: Partition: 40x47 cells, variable cell width (68/128m), LOD 0-4 distance thresholds. BuildCellLodMesh produces valid indexed meshes, LOD4 < LOD0 vertex count. Frustum culling sets visible flag. Contract OK. 
+ 
+### src\WaterSimulation 
+- Finding: Camera-centered particle emission (80/sec), gravity, ground collision with 0.12m offset, horizontal damping, 30s max age, 512 particle cap. Deterministic xorshift RNG. Source validation (finite, positive size). Contract OK. 
+ 
+### src\FoliageSystem + ProceduralFoliage 
+- Finding: ProceduralFoliageSystem: paint/erase instances, grass patches (mask, density, biome multipliers), tree generation (9 species, 4 LODs, wind sway params), road exclusion zones. ProceduralTreeGenerator: deterministic per seed/species/LOD, distinct silhouettes (LiveOak broader), wind sway per species. Atlas generation (leaf/twig, grass blade mask). Contract OK. 
+ 
+### src\LPPE (Less Pixels Per Edge) 
+- Finding: CPU clustered mesh LOD. Vertex clustering by quantized pos/UV/normal/color. Degenerate/collapsed triangle removal. Clusters bounded by targetTrianglesPerCluster. Levels by voxel fraction growth. SelectLevel by screen-space pixel error. Million-triangle stress path produces 2 levels (coarse only). GPU upload via upload-heap buffers. Contract OK (prototype, not production streaming). 
+ 
+### src\Editor\EditorApp.cpp (from dump + AUDIT_v22.md) 
+- Finding: CRITICAL (S1): whiteTexture double-free at shutdown - textureCache (owning unordered_map<string,unique_ptr<Texture2D>>) AND unique_ptr<Texture2D> whiteTexture both own the same Texture2D. CreateWhiteTexture() wraps cache-owned raw pointer in second unique_ptr. Shutdown() clears cache (first delete) then whiteTexture.reset() (second delete) to 0xC0000374. Fix: make whiteTexture a non-owning raw pointer alias (like foliageAtlas, grassBladeMaskAtlas, etc.). 
+- S2 (medium): Mip upload trusts GetCopyableFootprints without bounds check vs uploadSize. 
+- S3 (low): Texture decode size not validated before DownscaleRgba (pixels.size() vs width*height*4). 
+- S4 (low, defensive): Unchecked frameIndex in memcpy(frameCBMapped[frameIndex]) (no frameIndex < kFrameCount guard unlike other sites), sand particle vertex clamp relies on caps not explicit check, _snprintf_s truncation return unchecked. 
+ 
+### src\Editor\EditorWorkspace.h 
+- Finding: ImGui layout (top menu, left hierarchy, center viewport, right inspector, bottom content browser). Drag-drop payloads for models/textures. Tool modes (Select/Sculpt/Foliage/Paint). Material editor with .mat save/load. LPPE LOD display. No logic bugs visible; purely UI wiring. 
+ 
+### src\Editor\Main\EditorMain.cpp 
+- Finding: Win32 entry, swapchain (2 back buffers = kFrameCount), ImGui DX12/Win32 backend. Comment at 1706-1708 claims WaitForGpu() fixes heap corruption - misdiagnosis (corruption is CPU double-free, not GPU sync). Remove/correct comment with fix. 
+ 
+### src\Shaders\ (all v22 sets) 
+- Finding: 40+ HLSL entry points, all dxc-verified SM 5.0. v22 round 2: single-pass ACES tonemap (no double gamma), HBAO-lite SSAO, CAS sharpen min/max clamp, vignette+temporal grain, moon disc, sky aerosol/ozone/Mie + 4-octave stars + golden-hour clouds, water Beer-Lambert + GGX sun glint + rain ripples/foam + wetness, buildings micro-grain normals + interior-mapping night lights+flicker, roads mirror puddles scaled by wetness, terrain grass SSS, foliage wrapped SSS. New sets: v22fx (particles/explosion/rain/muzzle), v22rh (ReHuman skin/hair/eye/cloth v2), v22ui (OverlayV2 gizmos/brushes/boundary). Contract OK. 
+ 
+--- 
+## ROUND 2 - SECURITY 
+ 
+### Memory Safety 
+Issue | Location | Severity | Notes | 
+------- | ---------- | ---------- | ------- | 
+Double-free (heap corruption) | EditorApp.cpp:1170,3400,2038 | CRITICAL | whiteTexture second owning pointer over cache-owned object. Exploitable via shutdown path or Initialize failure path. | 
+Mip upload OOB write risk | EditorApp.cpp:4304-4315 | Medium | No validation of footprint.Offset + RowPitch*mipHeight <= uploadSize before memcpy. Malformed driver/layout could smash upload heap. | 
+Texture decode OOB read risk | EditorApp.cpp:1683-1688,5641-5645 | Low | pixels.size() not checked vs width*height*4 before DownscaleRgba/indexing. Packed assets could cause OOB read. | 
+Unchecked frame index | EditorApp.cpp:12081-12082 | Low | frameIndex from swapchain (0-1) matches kFrameCount=2 today, but no guard unlike other sites. | 
+Sand particle vertex clamp | EditorApp.cpp:13053-13055 | Low | Relies on caps (512*24*2=24576) not explicit vertexCount <= kMaxSandParticleVertices assertion. | 
+_snprintf_s truncation | EditorMain.cpp:1406-1409 | Low | Returns -1 on truncation; written updated without recompute. Buffer 4096 with guard makes OOB unlikely today. | 
+ 
+### Input Validation 
+- SceneSerializer/ProjectSerializer: Comprehensive bounds checks on all section offsets/sizes, finite checks on all floats, count limits (100k models, 10k foliage, 4096 water, 10252 terrain). Legacy v1 loadable, unknown versions rejected, corrupt sections rejected. Good. 
+- CityRoadGridGenerator: Rejects self-intersecting (bow-tie), crossing polygons, NaN settings. Good. 
+- WaterSimulation: Validates source position/size finite & positive, deltaSeconds finite & non-negative, groundHeight callable. Good. 
+- LPPE: Validates index count %3==0, finite vertex data, index bounds, voxel size >0, maxUniqueVertices cap, LOD settings bounds. Good. 
+- BuoyancyV22: Validates dt, substeps, hull samples, wave spectrum. Good. 
+- AudioV22: Validates block size, sample rate fixed, no external input. Good. 
+- MissionRunner/PickupSpawner: Validates spline points >=3 (workaround), event t clamped [0,1], tuning bounds. Good. 
+ 
+### Determinism / Reproducibility (Security-adjacent) 
+- All modules use DeterministicRng (xorshift) with explicit seeds. No rand(), time(), static mutable state in simulation code. 
+- Golden hashes pinned for: QualityPresets (0x298C7AE3349E4912), Gameplay mission (0x44161338), Gameplay pickups (0x8DBE483D), Buoyancy trajectory (0x3de13ce84c26ddaf), ReHuman (serialization round-trip), PCG v22/v22b (FNV-1a of full output). 
+- Shader matrix: 72/72 entry points dxc-compiled, 0 failures. 
+- No determinism violations found. 
+ 
+### Concurrency / Thread Safety 
+- WorldPartition streaming thread: m_streamingRunning atomic, m_requestCV + mutex for queue, m_cellsMutex (shared_mutex) for cell map. ActivateCell/DeactivateCell use isActive.exchange(). GetStats() locks m_statsMutex. Correct. 
+- No data races observed in simulation modules (all single-threaded deterministic step). 
+ 

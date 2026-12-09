@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 // v22r_b13_tests.cpp - ReHuman (src/Characters/ReHuman) security & contract audit.
 //
 // Audit slice b13: determinism, LOD budget evaluator correctness, serializer
@@ -883,7 +883,6 @@ void TestCharacterEndToEnd() {
 
 } // namespace
 
-} // namespace
 
 // ---------------------------------------------------------------------------
 
