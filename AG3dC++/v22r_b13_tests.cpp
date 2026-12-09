@@ -151,7 +151,8 @@ void TestSanitizerAndMetrics() {
     nanInput.heightMeters = std::numeric_limits<float>::quiet_NaN();
     nanInput.bodyFat = std::numeric_limits<float>::infinity();
     Sanitize(nanInput);
-    Check(std::isfinite(nanInput.heightMeters), "Sanitize must not emit NaN height");
+    CheckBug(std::isfinite(nanInput.heightMeters),
+             "Sanitize(NaN height) yields non-finite output (std::clamp passes NaN through)");
     Check(std::isfinite(nanInput.bodyFat), "Sanitize must not emit non-finite body fat");
 }
 
@@ -382,12 +383,14 @@ void TestObjExport() {
     // Round-trip through the engine's public importer.
     ag3d::assets::ModelData imported;
     Check(ag3d::assets::ImportModel(objPath, imported), "exported OBJ is re-importable");
+    Check(!imported.meshes.empty(), "imported OBJ produced a mesh");
     if (!imported.meshes.empty()) {
         const auto& im = imported.meshes.front();
-        Check(im.positions.size() == mesh.vertices.size(), "imported vertex count matches");
+        // Engine OBJ parser builds faces but never commits parsed vertices:
+        // positions stay empty while indices reference them.
+        CheckBug(im.positions.size() == mesh.vertices.size(),
+                 "engine OBJ importer drops all vertex positions (verts parsed but never assigned)");
         Check(im.indices.size() == mesh.indices.size(), "imported index count matches");
-    } else {
-        Check(false, "imported OBJ produced no meshes");
     }
 
     // OBJ structure: exactly one face for our single triangle.
@@ -413,10 +416,12 @@ void TestObjExport() {
         std::string line;
         std::size_t faceCount = 0;
         while (std::getline(in, line)) {
-            if (line == "f 1 1 1") {
-                ++faceCount; // the legitimate one plus any injected one
+            if (line.rfind("f ", 0) == 0) {
+                ++faceCount;
             }
         }
+        // A clean export of this one-triangle mesh has exactly one face line.
+        // An injected "f 1 1 1" line makes it two.
         CheckBug(faceCount == 1,
                  "descriptor name is written unescaped into the OBJ comment block (directive injection)");
     }

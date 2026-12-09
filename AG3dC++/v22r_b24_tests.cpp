@@ -327,8 +327,8 @@ void TestReHumanDescriptorSanitized() {
         "bodyFat=nan\n"
         "sex=BogusEnum\n"
         "seed=4294967295\n";
-    ReHumanDescriptor out;
-    Check(DeserializeDescriptor(text, out), "rehuman: parse succeeds");
+    ag3d::rehuman::ReHumanDescriptor out;
+    Check(ag3d::rehuman::DeserializeDescriptor(text, out), "rehuman: parse succeeds");
     Check(out.heightMeters > 0.0f && out.heightMeters < 3.0f,
           "rehuman: height clamped by Sanitize");
     Check(std::isfinite(out.bodyFat), "rehuman: bodyFat finite after Sanitize");
@@ -352,4 +352,5 @@ int main() {
     }
     return 1;
 }
+
 

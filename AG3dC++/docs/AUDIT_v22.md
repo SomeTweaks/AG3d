@@ -1480,3 +1480,23 @@ add a `v22m`-style unit test before wiring it into the editor.
 deadlock) → NAV-1 (`GridNav.cpp:52401`, dangling path pointer). Deliverables: §6 holds the
 full `v22r_c03_tests.cpp` (green by default, `--known-bugs` turns every open finding into a
 failure) and §5 the ordered fix plan.
+
+
+---
+
+# ROUND c03 — cross-reference against the earlier rounds already in this file
+
+De-duplication against the pre-existing sections written by other agents (they are *not*
+restated above unless new evidence was added):
+
+| c03 finding | Pre-existing | Delta added by c03 |
+|---|---|---|
+| SEC-02 (`LoadEngineSettings` throws) | **C-3** (§"Core module audit") | new evidence: `shadows.cascade_split:` with an empty value reaches `val.front()`/`val.back()` on an empty string → UB before any parse (`EngineSettings.h:262-274`); loader is non-transactional, so a mid-file failure leaves a half-applied config; full key list of `stoi`/`stof` sites. |
+| SEC-05 (`BuildArchive` 256-byte buffer) | **C-1** | new evidence: the failure mode is a *silent* zero-length section (`AppendSection` writes `size = 0` with no error), not just "settings lost"; `static_assert` fix. |
+| SEC-01 (`ModelImporter.cpp:52`) | **F-05** | widened: only the position-only `f %d %d %d` grammar parses, so every textured face is silently dropped; `ModelHierarchy.cpp:269-273` already contains the correct `from_chars` split to copy. |
+| §3 SEC-03 (path containment) | **F-06** | narrowed to the AG3D-real call sites (`OpenWorldProject.cpp`, `ProjectSerializer.h`) and a concrete sanitizer recipe. |
+| AI-1 (RNG copies) | **V1/V3** | extends the duplicate-RNG count: `AI/AIMath.h` is a fifth copy alongside `AGMath.h`, `AtmosphereMath.h`, `GameplayMath.h` and PCG's private `Rng`. |
+| §1 note (legacy root files) | §3 dead code | `FoliageSystem.cpp:33` cannot compile (calls a non-existent `FoliageSystem::WorldToCell`), which makes the dead-code classification unambiguous. |
+
+Everything else in §2-§8 (AI-1..AI-19 minus AI-1, SEC-02/04/06/07/08, BUG-01..BUG-04,
+NAV-1..NAV-4, WS-1..WS-5) is **new** and has no prior entry in this file.

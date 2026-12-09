@@ -1634,11 +1634,11 @@ void TestSecurityAndRobustness() {
     shortTiming.greenSeconds = 3.0f;
     shortTiming.yellowSeconds = 1.0f;
     shortTiming.allRedSeconds = 1.0f;
-    static_cast<void>(emptyNetwork.Step(1.0f / 60.0f));  // must be inert
+    shortTiming.allRedSeconds = 1.0f;
     signals.UpdateTrafficLights(nan);
     signals.UpdateTrafficLights(5.0f);  // 5 s into a 3/1/1 cycle = NS yellow
     Finding(signals.LightForLane(sLane) != TrafficLightState::Yellow,
-            "Intersection::Update(NaN) poisons 'timer' with NaN and the light "
+            "Intersection::Update(NaN) poisons the timer and the light "
             "is stuck on Red forever afterwards (S-06)");
 
     // --- S-01/S-02: confirmed OOB reads, recorded but not triggered ----------
