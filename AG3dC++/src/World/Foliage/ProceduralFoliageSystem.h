@@ -48,7 +48,34 @@ enum class TreeSpecies : std::uint8_t {
     Cypress,
     Willow,
     Acacia,
-    Birch
+    Birch,
+    LiveOak
+};
+
+struct WindSwayParams {
+    float frequency = 0.5f;
+    float amplitude = 0.1f;
+    float phase = 0.0f;
+    float speed = 1.0f;
+};
+
+enum class BiomeType : std::uint8_t {
+    TemperateForest,
+    BorealForest,
+    TropicalRainforest,
+    Savanna,
+    Desert,
+    Grassland,
+    Mediterranean,
+    Urban
+};
+
+struct BiomeParameters {
+    BiomeType biome = BiomeType::TemperateForest;
+    float treeDensity = 1.0f;
+    float grassDensity = 1.0f;
+    float bushDensity = 1.0f;
+    float windStrength = 1.0f;
 };
 
 struct PaintedFoliage {
@@ -57,6 +84,7 @@ struct PaintedFoliage {
     float heightScale = 1.0f;
     FoliagePaintType type = FoliagePaintType::Grass;
     TreeSpecies species = TreeSpecies::Oak;
+    WindSwayParams windSway{};
 };
 
 class ProceduralFoliageSystem final {
@@ -81,6 +109,13 @@ public:
         std::vector<FoliageExclusionSegment> exclusions);
     [[nodiscard]] bool IsRoadExcluded(float x, float z) const noexcept;
 
+    // Converts a CityRoadGrid (from PCG) into foliage exclusion segments.
+    // Roads + sidewalks become exclusion zones so foliage never spawns on pavement.
+    // sidewalkExtra extends the exclusion past the road edge (meters).
+    bool SetRoadExclusionsFromCityGrid(
+        const ag3d::pcg::CityRoadGrid& grid,
+        float sidewalkExtra = 0.5f);
+
     [[nodiscard]] bool HasPaintedInBounds(const FoliageBounds& bounds) const;
     [[nodiscard]] FoliageMeshData BuildGrassPatch(
         const FoliageBounds& bounds,
@@ -90,7 +125,8 @@ public:
         float automaticCenterX = 0.0f,
         float automaticCenterZ = 0.0f,
         float automaticRadius = 0.0f,
-        const GrassWeightSampler& sampleGrassWeight = {}) const;
+        const GrassWeightSampler& sampleGrassWeight = {},
+        const BiomeParameters& biome = {}) const;
     [[nodiscard]] FoliageMeshData BuildPaintedTreePatch(
         const FoliageBounds& bounds,
         const HeightSampler& sampleHeight,
@@ -98,7 +134,8 @@ public:
         std::uint8_t lod,
         float cameraX = 0.0f,
         float cameraZ = 0.0f,
-        bool perTreeLod = false) const;
+        bool perTreeLod = false,
+        const BiomeParameters& biome = {}) const;
 
     [[nodiscard]] const std::vector<PaintedFoliage>& PaintedInstances() const noexcept {
         return m_painted;

@@ -15,6 +15,90 @@ constexpr std::size_t MaxPaintedGrass = 12000;
 constexpr std::size_t MaxPaintedBushes = 4000;
 constexpr std::size_t MaxPaintedTrees = 600;
 
+// Biome-driven species mix: each biome has a weighted list of tree species.
+struct SpeciesWeight {
+    TreeSpecies species;
+    float weight;
+};
+
+const SpeciesWeight kBiomeSpeciesMix[][8] = {
+    // TemperateForest
+    {{TreeSpecies::Oak, 0.35f}, {TreeSpecies::Broadleaf, 0.25f}, {TreeSpecies::Birch, 0.20f},
+     {TreeSpecies::Pine, 0.10f}, {TreeSpecies::Cypress, 0.05f}, {TreeSpecies::Willow, 0.03f},
+     {TreeSpecies::Acacia, 0.01f}, {TreeSpecies::Palm, 0.01f}},
+    // BorealForest
+    {{TreeSpecies::Pine, 0.45f}, {TreeSpecies::Cypress, 0.25f}, {TreeSpecies::Birch, 0.20f},
+     {TreeSpecies::Broadleaf, 0.05f}, {TreeSpecies::Oak, 0.03f}, {TreeSpecies::Willow, 0.02f},
+     {TreeSpecies::Acacia, 0.0f}, {TreeSpecies::Palm, 0.0f}},
+    // TropicalRainforest
+    {{TreeSpecies::Broadleaf, 0.35f}, {TreeSpecies::Palm, 0.25f}, {TreeSpecies::Acacia, 0.20f},
+     {TreeSpecies::Cypress, 0.10f}, {TreeSpecies::Willow, 0.05f}, {TreeSpecies::Oak, 0.03f},
+     {TreeSpecies::Birch, 0.02f}, {TreeSpecies::Pine, 0.0f}},
+    // Savanna
+    {{TreeSpecies::Acacia, 0.50f}, {TreeSpecies::Palm, 0.20f}, {TreeSpecies::Broadleaf, 0.15f},
+     {TreeSpecies::Oak, 0.10f}, {TreeSpecies::Birch, 0.03f}, {TreeSpecies::Cypress, 0.02f},
+     {TreeSpecies::Willow, 0.0f}, {TreeSpecies::Pine, 0.0f}},
+    // Desert
+    {{TreeSpecies::Acacia, 0.40f}, {TreeSpecies::Palm, 0.30f}, {TreeSpecies::Cypress, 0.20f},
+     {TreeSpecies::Broadleaf, 0.10f}, {TreeSpecies::Oak, 0.0f}, {TreeSpecies::Pine, 0.0f},
+     {TreeSpecies::Birch, 0.0f}, {TreeSpecies::Willow, 0.0f}},
+    // Grassland
+    {{TreeSpecies::Oak, 0.30f}, {TreeSpecies::Birch, 0.25f}, {TreeSpecies::Broadleaf, 0.20f},
+     {TreeSpecies::Acacia, 0.15f}, {TreeSpecies::Pine, 0.05f}, {TreeSpecies::Cypress, 0.03f},
+     {TreeSpecies::Willow, 0.02f}, {TreeSpecies::Palm, 0.0f}},
+    // Mediterranean
+    {{TreeSpecies::Cypress, 0.35f}, {TreeSpecies::Oak, 0.25f}, {TreeSpecies::Pine, 0.20f},
+     {TreeSpecies::Broadleaf, 0.10f}, {TreeSpecies::Acacia, 0.05f}, {TreeSpecies::Birch, 0.03f},
+     {TreeSpecies::Palm, 0.02f}, {TreeSpecies::Willow, 0.0f}},
+    // Urban (ornamental mix, LiveOak featured)
+    {{TreeSpecies::LiveOak, 0.30f}, {TreeSpecies::Oak, 0.20f}, {TreeSpecies::Palm, 0.15f},
+     {TreeSpecies::Broadleaf, 0.15f}, {TreeSpecies::Cypress, 0.10f}, {TreeSpecies::Acacia, 0.05f},
+     {TreeSpecies::Birch, 0.03f}, {TreeSpecies::Willow, 0.02f}}
+};
+
+TreeSpecies SelectSpeciesForBiome(BiomeType biome, std::uint32_t seed) noexcept {
+    const std::uint32_t index = static_cast<std::uint32_t>(biome);
+    if (index >= 8u) return TreeSpecies::Oak;
+    const auto& mix = kBiomeSpeciesMix[index];
+    float acc = 0.0f;
+    const float r = UnitFloat(seed);
+    for (const auto& sw : mix) {
+        acc += sw.weight;
+        if (r <= acc) return sw.species;
+    }
+    return TreeSpecies::Oak;
+}
+
+float BiomeDensityMultiplier(BiomeType biome, FoliagePaintType type) noexcept {
+    switch (biome) {
+        case BiomeType::TemperateForest: return type == FoliagePaintType::Tree ? 1.0f : 1.0f;
+        case BiomeType::BorealForest: return type == FoliagePaintType::Tree ? 1.2f : 0.6f;
+        case BiomeType::TropicalRainforest: return type == FoliagePaintType::Tree ? 1.5f : 1.3f;
+        case BiomeType::Savanna: return type == FoliagePaintType::Tree ? 0.6f : 1.4f;
+        case BiomeType::Desert: return type == FoliagePaintType::Tree ? 0.3f : 0.2f;
+        case BiomeType::Grassland: return type == FoliagePaintType::Tree ? 0.5f : 1.5f;
+        case BiomeType::Mediterranean: return type == FoliagePaintType::Tree ? 0.8f : 1.0f;
+        case BiomeType::Urban: return type == FoliagePaintType::Tree ? 0.4f : 0.3f;
+        default: return 1.0f;
+    }
+}
+
+// Wind sway parameters per species (base values, scaled by biome windStrength).
+WindSwayParams BaseWindSwayForSpecies(TreeSpecies species) noexcept {
+    switch (species) {
+        case TreeSpecies::Oak: return {0.45f, 0.12f, 0.0f, 0.9f};
+        case TreeSpecies::Pine: return {0.55f, 0.15f, 0.0f, 1.1f};
+        case TreeSpecies::Palm: return {0.35f, 0.25f, 0.0f, 0.7f};
+        case TreeSpecies::Broadleaf: return {0.50f, 0.10f, 0.0f, 1.0f};
+        case TreeSpecies::Cypress: return {0.40f, 0.08f, 0.0f, 0.8f};
+        case TreeSpecies::Willow: return {0.30f, 0.30f, 0.0f, 0.6f};
+        case TreeSpecies::Acacia: return {0.60f, 0.18f, 0.0f, 1.2f};
+        case TreeSpecies::Birch: return {0.65f, 0.20f, 0.0f, 1.3f};
+        case TreeSpecies::LiveOak: return {0.35f, 0.08f, 0.0f, 0.7f};
+        default: return {0.5f, 0.1f, 0.0f, 1.0f};
+    }
+}
+
 int TileCoordinate(float position) noexcept {
     return static_cast<int>(std::floor(position / PaintedTileSize));
 }

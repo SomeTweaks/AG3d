@@ -458,16 +458,11 @@ void WeaponSim::Step(float dt, const WeaponSimInput& input) noexcept {
         return;
     }
 
-    m_result = WeaponSimTickResult{};
-    m_result.state = State();
-    m_result.roundsInMagazine = m_roundsInMagazine;
-    m_result.reserveAmmo = m_reserveAmmo;
-    m_result.spreadDegrees = m_spreadDegrees;
-    m_result.viewRecoil = CurrentRecoil();
-    // Reset once per Step: the merged result aggregates the whole frame.
-    m_result.shotsFired = 0;
-    m_result.reloadStarted = false;
-    m_result.reloadCompleted = false;
+    // Per-frame aggregates: Step() merges every fixed tick it ran.
+    int shotsFired = 0;
+    bool reloadStarted = false;
+    bool reloadCompleted = false;
+    std::vector<WeaponSimShot> frameShots;
 
     m_accumulator += dt;
     int steps = 0;
@@ -475,11 +470,20 @@ void WeaponSim::Step(float dt, const WeaponSimInput& input) noexcept {
         m_accumulator -= m_fixedDt;
         Tick(input);
         ++steps;
+
+        shotsFired += m_result.shotsFired;
+        reloadStarted = reloadStarted || m_result.reloadStarted;
+        reloadCompleted = reloadCompleted || m_result.reloadCompleted;
+        frameShots.insert(frameShots.end(), m_result.shots.begin(), m_result.shots.end());
     }
     if (m_accumulator >= m_fixedDt) {
-        m_accumulator = 0.0f;
+        m_accumulator = 0.0f; // substep cap reached: drop the excess
     }
 
+    m_result.shots = std::move(frameShots);
+    m_result.shotsFired = shotsFired;
+    m_result.reloadStarted = reloadStarted;
+    m_result.reloadCompleted = reloadCompleted;
     m_result.state = State();
     m_result.roundsInMagazine = m_roundsInMagazine;
     m_result.reserveAmmo = m_reserveAmmo;
@@ -490,6 +494,12 @@ void WeaponSim::Step(float dt, const WeaponSimInput& input) noexcept {
 void WeaponSim::Tick(const WeaponSimInput& input) noexcept {
     ++m_ticks;
     m_input = input;
+
+    // Per-tick result (Step() aggregates these).
+    m_result.shots.clear();
+    m_result.shotsFired = 0;
+    m_result.reloadStarted = false;
+    m_result.reloadCompleted = false;
 
     // 1. Reload timer.
     if (m_reloading) {

@@ -26,6 +26,11 @@ public:
         if (distance < 180.0f) return 2;
         return 3;
     }
+
+    // Returns wind sway parameters suitable for the foliage physics CB.
+    // These are derived deterministically from species and seed.
+    [[nodiscard]] static WindSwayParams ComputeWindSwayParams(
+        TreeSpecies species, std::uint32_t seed) noexcept;
 };
 
 } // namespace ag3d::world::foliage
