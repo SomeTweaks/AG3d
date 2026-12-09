@@ -48,15 +48,19 @@ static void PointAtArcLength(const std::vector<CityPoint>& points,
         return;
     }
 
-    // binary search for the segment where arc[lo] <= s < arc[lo+1]
+    // binary search for the segment where arc[i] <= s < arc[i+1].
+    // Upper-mid variant so lo always advances (no infinite loop).
     std::size_t lo = 1, hi = n - 1;
     while (lo < hi) {
-        std::size_t mid = lo + (hi - lo) / 2;
-        if (arc[mid] < s)
+        std::size_t mid = lo + (hi - lo + 1) / 2;
+        if (arc[mid] <= s)
             lo = mid;
         else
-            hi = mid;
+            hi = mid - 1;
     }
+    // The caller indexes arc[i+1]/points[i+1], so keep i <= n-2.
+    if (lo > n - 2)
+        lo = n - 2;
     const std::size_t i = lo;
     const float segLen = std::max(arc[i + 1] - arc[i], 1.0e-5f);
     const float t = (s - arc[i]) / segLen;
