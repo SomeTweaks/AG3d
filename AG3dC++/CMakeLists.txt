@@ -361,7 +361,7 @@ if(BUILD_TESTING)
 
     add_executable(v22k_nav_tests v22k_nav_tests.cpp)
     target_include_directories(v22k_nav_tests PRIVATE src)
-    target_link_libraries(v22k_nav_tests PRIVATE NavV22)
+    target_link_libraries(v22k_nav_tests PRIVATE NavV22 CityRoadGridGenerator)
     add_test(NAME v22k_nav_tests COMMAND v22k_nav_tests)
 endif()
 

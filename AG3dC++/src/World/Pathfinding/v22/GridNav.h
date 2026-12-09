@@ -9,7 +9,7 @@
 #include <numeric>
 
 #include "Core/Math/AGMath.h"
-#include "../PCG/CityRoadGridGenerator.h"
+#include "PCG/CityRoadGridGenerator.h"
 
 namespace ag3d::world::nav {
 
