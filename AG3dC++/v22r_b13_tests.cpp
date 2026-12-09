@@ -1,4 +1,4 @@
-// ============================================================================
+﻿// ============================================================================
 // v22r_b13_tests.cpp - ReHuman (src/Characters/ReHuman) security & contract audit.
 //
 // Audit slice b13: determinism, LOD budget evaluator correctness, serializer
@@ -39,6 +39,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iostream>
 #include <fstream>
 #include <limits>
 #include <sstream>
@@ -70,7 +71,7 @@ void CheckBug(bool condition, const char* message) {
     return std::abs(lhs - rhs) <= epsilon;
 }
 
-[[nodiscard]] bool AllFinite(const ag3d::Vector3& v) { return ag3d::IsFinite(v); }
+[[nodiscard]] bool AllFinite(const Vector3& v) { return ag3d::IsFinite(v); }
 
 [[nodiscard]] std::filesystem::path TempDir() {
     std::error_code ec;
@@ -101,7 +102,7 @@ void CheckBug(bool condition, const char* message) {
     for (size_t i = 0; i < best->positions.size(); ++i) {
         ag3d::rehuman::ReHumanOBJVertex vertex;
         vertex.position = best->positions[i];
-        vertex.normal = (i < best->normals.size()) ? best->normals[i] : ag3d::Vector3{0.0f, 1.0f, 0.0f};
+        vertex.normal = (i < best->normals.size()) ? best->normals[i] : Vector3{0.0f, 1.0f, 0.0f};
         if (i < best->texcoords.size()) {
             vertex.uv = best->texcoords[i];
         }
@@ -875,6 +876,8 @@ void TestCharacterEndToEnd() {
     Check(finite, "moved character still animates");
 }
 
+} // namespace
+
 // ---------------------------------------------------------------------------
 
 int main() {
@@ -901,4 +904,6 @@ int main() {
     return (g_failures + g_knownBugs) == 0 ? 0 : 1;
 }
 
-} // namespace
+
+
+

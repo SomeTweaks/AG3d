@@ -55,7 +55,7 @@ void Skip(const char* message) {
 // Source location. Accepts, in order:
 //   AG3D_SHADER_ROOT   - directory containing the restored .hlsl files
 //   AG3D_DUMP_DIR      - directory containing dump1.txt/dump2.txt/dump3.txt
-//   the two defaults    - F:\AG3D\AG3dC++\src\Shaders and F:\AG3D\Release\dumps
+//   the default         - F:\AG3D\AG3dC++\src (Shaders\, Renderer\, Editor\)
 // ---------------------------------------------------------------------------
 [[nodiscard]] std::string ShaderRoot() {
     if (const char* env = std::getenv("AG3D_SHADER_ROOT"); env && *env)
@@ -83,19 +83,28 @@ void Skip(const char* message) {
 [[nodiscard]] std::string LoadShaderCorpus() {
     std::string text;
     static const char* kNames[] = {
-        "AG3DCommon.hlsli",
-        "BuildingPBR.hlsl", "PropPBR.hlsl", "RoadPBR.hlsl", "Terrain.hlsl",
-        "TreeFoliage.hlsl", "ProceduralWater.hlsl", "WaterSimulation.hlsl",
-        "TerrainSandSimulation.hlsl", "ReHumanSkin.hlsl", "ReHumanCloth.hlsl",
-        "ReHumanEye.hlsl", "ReHumanHair.hlsl", "AtmosphereSky.hlsl",
-        "CloudComposite.hlsl", "Overlay.hlsl", "PostProcess.hlsl",
-        "PhotorealWeathering.hlsl",
-        "v22/AtmosphereSkyV2.hlsl", "v22/WaterV2.hlsl", "v22/BuildingV2.hlsl",
-        "v22/PostV2.hlsl", "v22/AG3DV22Common.hlsli",
-        "v22fx/ExplosionV2.hlsl", "v22fx/ParticleV2.hlsl",
-        "v22fx/MuzzleFlashV2.hlsl", "v22fx/RainV2.hlsl",
-        "v22rh/SkinV2.hlsl", "v22rh/ClothV2.hlsl", "v22rh/HairV2.hlsl",
-        "v22rh/EyeV2.hlsl", "v22ui/OverlayV2.hlsl",
+        // --- src\Shaders ---
+        "Shaders/AG3DCommon.hlsli",
+        "Shaders/BuildingPBR.hlsl", "Shaders/PropPBR.hlsl",
+        "Shaders/RoadPBR.hlsl", "Shaders/Terrain.hlsl",
+        "Shaders/TreeFoliage.hlsl", "Shaders/ProceduralWater.hlsl",
+        "Shaders/WaterSimulation.hlsl",
+        "Shaders/TerrainSandSimulation.hlsl",
+        "Shaders/ReHumanSkin.hlsl", "Shaders/ReHumanCloth.hlsl",
+        "Shaders/ReHumanEye.hlsl", "Shaders/ReHumanHair.hlsl",
+        "Shaders/AtmosphereSky.hlsl", "Shaders/CloudComposite.hlsl",
+        "Shaders/Overlay.hlsl", "Shaders/PostProcess.hlsl",
+        "Shaders/PhotorealWeathering.hlsl",
+        // --- src\Shaders\v22 (orphaned twin set, see R16) ---
+        "Shaders/v22/AtmosphereSkyV2.hlsl", "Shaders/v22/WaterV2.hlsl",
+        "Shaders/v22/BuildingV2.hlsl", "Shaders/v22/PostV2.hlsl",
+        "Shaders/v22/AG3DV22Common.hlsli",
+        "Shaders/v22fx/ExplosionV2.hlsl", "Shaders/v22fx/ParticleV2.hlsl",
+        "Shaders/v22fx/MuzzleFlashV2.hlsl", "Shaders/v22fx/RainV2.hlsl",
+        "Shaders/v22rh/SkinV2.hlsl", "Shaders/v22rh/ClothV2.hlsl",
+        "Shaders/v22rh/HairV2.hlsl", "Shaders/v22rh/EyeV2.hlsl",
+        "Shaders/v22ui/OverlayV2.hlsl",
+        // --- the renderer drivers that consume the shaders ---
         "Renderer/Renderer.cpp", "Renderer/DebugLineBatcher.cpp",
         "Renderer/D3D12Device.h",
         "Editor/EditorApp.cpp",
@@ -533,7 +542,6 @@ void TestNoDeadBindings() {
 
     // Skinned ReHuman PSOs are created but never selected; if one is selected,
     // the Bones cbuffer (b2, root parameter 5) must be bound with it.
-    std::cerr << "[dbg] corpus=" << text.size() << " binding5=" << Count(text, "SetGraphicsRootConstantBufferView(5,") << "\n";
     Check(Count(text, "SetGraphicsRootConstantBufferView(5,") >= 1,
           "R24: the Bones CBV must be bound whenever a skinned PSO runs");
 }

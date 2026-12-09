@@ -43,6 +43,7 @@ void Check(bool condition, const char* message) {
 }
 
 using namespace ag3d::ragdoll;
+using namespace ag3d;
 
 // ---------------------------------------------------------------------------
 // Ragdoll: skeleton & defaults

@@ -830,3 +830,559 @@ probe that is skipped unless the runner passes `--known-bugs`; with that flag ea
 reproduces its bug (uncaught exception / out-of-range index) and the suite exits non-zero, so
 the same file becomes the regression gate the moment the fixes land.
 
+```cpp
+// v22r_c03_tests.cpp
+// AG3D v22 round c03 — AI + loader regression suite.
+//
+// Build (same include style as v22c_audio_tests / v22f_gameplay_tests):
+//   cl /std:c++20 /EHsc /I src v22r_c03_tests.cpp ^
+//        src\AI\Core\*.cpp src\AI\Population\*.cpp src\AI\v22\*.cpp ^
+//        src\Core\EngineSettings\*.cpp /Fe:v22r_c03_tests.exe
+// or via a CMake add_executable(v22r_c03_tests ...) target linking the AI libs.
+//
+// Usage:
+//   v22r_c03_tests.exe              green run: every fixed behaviour is asserted
+//   v22r_c03_tests.exe --known-bugs additionally runs the probes for the findings that
+//                                   are still open; each probe is expected to fail and the
+//                                   process exits 1. Flip the probe expectations back to
+//                                   Check(true) when the matching fix lands.
+
+#include "AI/Core/Perception.h"
+#include "AI/Core/TaskFSM.h"
+#include "AI/Population/PopulationSpawner.h"
+#include "AI/Population/RoadNetwork.h"
+#include "Core/EngineSettings/EngineSettings.h"
+
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace {
+
+int g_failures = 0;
+bool g_probeKnownBugs = false;   // set by --known-bugs
+
+void Check(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAIL: " << message << "\n";
+        ++g_failures;
+    }
+}
+
+void Probe(const char* /*id*/, bool condition, const char* message) {
+    if (!g_probeKnownBugs) {
+        std::cout << "SKIP known-bug probe: " << message << "\n";
+        return;
+    }
+    Check(condition, message);
+}
+
+[[nodiscard]] bool Near(float lhs, float rhs, float epsilon = 1.0e-3f) {
+    return std::abs(lhs - rhs) <= epsilon;
+}
+
+// ---------------------------------------------------------------- AIMath
+void TestAIMath() {
+    using namespace ag3d::ai;
+
+    Check(Near(YawFromDirectionXZ({0.0f, 0.0f, 1.0f}), 0.0f), "forward +Z is yaw 0");
+    Check(Near(YawFromDirectionXZ({1.0f, 0.0f, 0.0f}), kPi * 0.5f), "forward +X is yaw +90 deg");
+    const Vector3 dir = DirectionFromYawXZ(0.7f);
+    Check(Near(YawFromDirectionXZ(dir), 0.7f), "yaw round-trips through direction");
+    Check(Near(Length(dir), 1.0f), "direction from yaw is unit length");
+    Check(Near(RightFromForwardXZ({0.0f, 0.0f, 1.0f}).x, 1.0f), "right of +Z is +X");
+    Check(Near(RightFromForwardXZ({1.0f, 0.0f, 0.0f}).z, -1.0f), "right of +X is -Z");
+    Check(Near(WrapAngle(kPi * 3.0f), -kPi), "wrap folds into [-pi, pi]");
+    Check(Near(WrapAngle(-kPi * 3.0f), kPi), "wrap folds negatives into [-pi, pi]");
+
+    DeterministicRng a(1234u);
+    DeterministicRng b(1234u);
+    for (int i = 0; i < 64; ++i) {
+        Check(a.NextFloat01() == b.NextFloat01(), "same seed yields the same stream");
+    }
+    DeterministicRng zero(0u);
+    DeterministicRng fallback(0x6D2B79F5u);
+    Check(zero.NextUInt32() == fallback.NextUInt32(),
+          "seed 0 maps to the documented xorshift default state");
+
+    // AI-1: the AI RNG must keep agreeing with AGMath's copy of the same algorithm.
+    // (Cross-module agreement is asserted in v22_feature_tests; here we only pin the
+    //  AI-local behaviour so a refactor cannot silently change the stream.)
+    DeterministicRng rng(7u);
+    Check(rng.NextFloat01() >= 0.0f && rng.NextFloat01() <= 1.0f, "NextFloat01 stays in [0,1]");
+    Check(rng.NextSignedFloat() >= -1.0f && rng.NextSignedFloat() <= 1.0f, "signed sample in [-1,1]");
+}
+
+// ---------------------------------------------------------------- TaskFSM
+void TestTaskFSM() {
+    using namespace ag3d::ai;
+
+    TaskFSMTuning tuning;
+    tuning.idleWaitSeconds = 1.0f;
+    tuning.idleLookSeconds = 1.0f;
+    tuning.patrolPauseSeconds = 0.5f;
+    tuning.combatAimSeconds = 0.2f;
+    tuning.combatBurstSeconds = 0.2f;
+    tuning.fleeSprintSeconds = 10.0f;
+    tuning.fleeHideSeconds = 10.0f;
+
+    TaskFSM fsm(tuning);
+    Check(fsm.Behavior() == NpcBehavior::Idle, "FSM starts idle");
+
+    TaskFSMContext context;
+    context.patrolRouteAvailable = true;
+    context.ammunition = 3;
+
+    TaskFSMOutput output = fsm.Update(1.1f, context);
+    Check(output.behavior == NpcBehavior::Patrol, "route selects patrol");
+    Check(output.substate == NpcSubstate::MoveToWaypoint, "patrol moves to a waypoint");
+    Check(output.wantsMove, "patrol requests movement");
+
+    fsm.SendEvent(TaskEvent::WaypointReached);
+    output = fsm.Update(0.1f, context);
+    Check(output.substate == NpcSubstate::Pause, "waypoint pauses patrol");
+    Check(output.wantsWait, "pause waits");
+    output = fsm.Update(0.6f, context);
+    Check(output.substate == NpcSubstate::MoveToWaypoint, "pause resumes after the timer");
+
+    context.hasThreat = true;
+    context.threatDistance = 10.0f;
+    context.ammunition = 2;
+    output = fsm.Update(0.1f, context);
+    Check(output.behavior == NpcBehavior::Combat, "threat selects combat");
+    Check(output.substate == NpcSubstate::Aim, "combat aims first");
+    output = fsm.Update(0.21f, context);
+    Check(output.substate == NpcSubstate::Fire, "aim timer enters fire");
+    Check(output.wantsFire, "fire requests firing");
+
+    context.ammunition = 0;
+    output = fsm.Update(0.1f, context);
+    Check(output.substate == NpcSubstate::Reload, "empty weapon reloads");
+    context.ammunition = 2;
+    fsm.SendEvent(TaskEvent::ReloadFinished);
+    output = fsm.Update(0.1f, context);
+    Check(output.substate == NpcSubstate::Aim, "reload finish returns to aim");
+
+    context.healthFraction = 0.1f;
+    output = fsm.Update(0.1f, context);
+    Check(output.behavior == NpcBehavior::Flee, "low health flees");
+    Check(output.substate == NpcSubstate::Sprint, "flee sprints");
+    fsm.SendEvent(TaskEvent::SafePointReached);
+    output = fsm.Update(0.1f, context);
+    Check(output.substate == NpcSubstate::Hide, "safe point hides");
+
+    context.healthFraction = 1.0f;
+    context.inVehicle = true;
+    output = fsm.Update(0.1f, context);
+    Check(output.behavior == NpcBehavior::Drive, "vehicle drives");
+    context.trafficSignalStop = true;
+    output = fsm.Update(0.1f, context);
+    Check(output.substate == NpcSubstate::StopAtSignal, "red light stops");
+    context.trafficSignalStop = false;
+    context.routeBlocked = true;
+    output = fsm.Update(0.1f, context);
+    Check(output.substate == NpcSubstate::Yield, "blocked route yields");
+    context.routeBlocked = false;
+    output = fsm.Update(0.1f, context);
+    Check(output.substate == NpcSubstate::FollowLane, "cleared route follows the lane");
+    context.destinationReached = true;
+    output = fsm.Update(0.1f, context);
+    Check(output.substate == NpcSubstate::Parked, "destination parks");
+
+    // AI-6 (documented priority ladder): Flee > Drive > Combat > Patrol > Idle.
+    TaskFSM ladder({});
+    TaskFSMContext mixed;
+    mixed.healthFraction = 0.1f;      // Flee wins over Drive and Combat
+    mixed.inVehicle = true;
+    mixed.hasThreat = true;
+    mixed.threatDistance = 1.0f;
+    Check(ladder.Update(1.0f / 60.0f, mixed).behavior == NpcBehavior::Flee,
+          "flee has the highest priority");
+    mixed.healthFraction = 1.0f;
+    Check(ladder.Update(1.0f / 60.0f, mixed).behavior == NpcBehavior::Drive,
+          "drive outranks combat");
+    mixed.inVehicle = false;
+    Check(ladder.Update(1.0f / 60.0f, mixed).behavior == NpcBehavior::Combat,
+          "combat outranks patrol");
+    mixed.hasThreat = false;
+    mixed.patrolRouteAvailable = true;
+    Check(ladder.Update(1.0f / 60.0f, mixed).behavior == NpcBehavior::Patrol,
+          "patrol outranks idle");
+
+    // AI-5 probe: a latched ThreatDetected must not keep the NPC combat-eligible once the
+    // perception context has lost the threat. The fix must make this Check pass.
+    TaskFSM latched({});
+    TaskFSMContext noThreat;
+    noThreat.patrolRouteAvailable = true;
+    latched.SendEvent(TaskEvent::ThreatDetected);
+    Probe("AI-5", latched.Update(1.0f / 60.0f, noThreat).behavior != NpcBehavior::Combat,
+          "AI-5: ThreatDetected with no context threat must not select combat");
+}
+
+// ---------------------------------------------------------------- Perception
+void TestPerception() {
+    using namespace ag3d::ai;
+
+    PerceptionTuning tuning;
+    tuning.visionRange = 40.0f;
+    tuning.visionHalfAngleDegrees = 45.0f;
+    tuning.verticalHalfAngleDegrees = 30.0f;
+    tuning.hearingRadius = 20.0f;
+    tuning.closeSenseRadius = 2.0f;
+    tuning.memorySeconds = 2.0f;
+    tuning.hearingConfidence = 0.55f;
+    tuning.threatConfidenceThreshold = 0.1f;
+
+    Perception perception(tuning);
+
+    PerceptionTarget front;
+    front.id = 1;
+    front.position = {0.0f, 0.0f, 10.0f};
+    PerceptionTarget behind;
+    behind.id = 2;
+    behind.position = {0.0f, 0.0f, -8.0f};
+    behind.soundLevel = 1.0f;
+    behind.threatWeight = 5.0f;
+    PerceptionTarget side;
+    side.id = 3;
+    side.position = {10.0f, 0.0f, 0.0f};
+
+    const Vector3 observer{0.0f, 0.0f, 0.0f};
+    const Vector3 forward{0.0f, 0.0f, 1.0f};
+
+    Check(perception.CanSee(observer, forward, front), "front target is visible");
+    Check(!perception.CanSee(observer, forward, behind), "rear target is not visible");
+    Check(perception.CanHear(observer, behind), "noisy rear target is heard");
+    Check(!perception.CanSee(observer, forward, side), "side target is outside the cone");
+
+    const std::vector<PerceptionTarget> targets{front, behind, side};
+    const PerceptionFrame frame = perception.Update(0.1f, observer, forward, targets);
+    Check(frame.visibleCount == 1, "one visible target");
+    Check(frame.heardCount == 1, "one heard target");
+    Check(frame.stimuli.size() == 2, "only perceived targets enter memory");
+    Check(frame.hasThreat, "a threat is detected");
+    Check(frame.primaryThreat.id == 2, "heavier threat weight wins");
+
+    PerceptionTarget closeBehind;
+    closeBehind.id = 4;
+    closeBehind.position = {0.0f, 0.0f, -1.0f};
+    Check(perception.CanSee(observer, forward, closeBehind), "close target uses proximity sense");
+    Check(!perception.CanSee(observer, forward, [] {
+        PerceptionTarget invisible = closeBehind;
+        invisible.visibility = 0.0f;
+        return invisible;
+    }()), "invisible close target is still rejected");
+
+    Check(perception.Update(1.0f, observer, forward, {}).stimuli.size() == 2,
+          "memory survives inside the window");
+    Check(perception.Update(1.1f, observer, forward, {}).stimuli.empty(),
+          "memory expires after the window");
+
+    // AI-2 probe: rotating ids must not grow memory without bound.
+    {
+        Perception flood(tuning);
+        for (std::uint64_t id = 1; id <= 4096; ++id) {
+            PerceptionTarget target;
+            target.id = id;
+            target.position = {0.0f, 0.0f, 1000.0f + static_cast<float>(id)};  // never sensed
+            flood.Update(1.0f / 60.0f, observer, forward, {target});
+        }
+        Probe("AI-2", flood.CurrentStimuli().size() <= 1024u,
+              "AI-2: perception memory is capped (unbounded id rotation)");
+    }
+
+    // Threat tie-break: equal score resolves to the lower id, deterministically.
+    {
+        Perception ties(tuning);
+        PerceptionTarget a;
+        a.id = 7;
+        a.position = {0.0f, 0.0f, 5.0f};
+        PerceptionTarget b;
+        b.id = 3;
+        b.position = {0.0f, 0.0f, 6.0f};
+        const PerceptionFrame equal = ties.Update(0.1f, observer, forward, {a, b});
+        Check(equal.hasThreat, "tied threats still produce a primary");
+        Check(equal.primaryThreat.id == 3, "equal threat scores prefer the lower id");
+    }
+}
+
+// ---------------------------------------------------------------- RoadNetwork
+void TestRoadNetwork() {
+    using namespace ag3d::ai;
+
+    RoadNetwork network;
+    const std::uint32_t nodeA = network.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t nodeB = network.AddNode({0.0f, 0.0f, 100.0f});
+    const std::uint32_t laneId = network.AddLane(nodeA, nodeB, {}, 3.5f, 14.0f);
+
+    Check(network.Lanes().size() == 1, "lane was added");
+    const LaneSample middle = network.EvaluateLane(laneId, 0.5f);
+    Check(Near(middle.position.x, 0.0f, 0.05f), "midpoint is centred on X");
+    Check(Near(middle.position.z, 50.0f, 0.5f), "midpoint is halfway on Z");
+    Check(network.LaneLength(laneId) > 99.0f, "straight lane length is ~100 m");
+
+    const LaneProjection projection = network.ProjectOntoLane(
+        laneId, {1.0f, 0.0f, 20.0f}, {0.0f, 0.0f, 1.0f});
+    Check(projection.valid, "projection is valid");
+    Check(Near(projection.lateralError, 1.0f, 0.15f), "projection reports the lateral offset");
+    Check(Near(projection.distanceAlongLane, 20.0f, 1.0f), "projection reports the arc length");
+
+    LaneFollowState state;
+    state.laneId = laneId;
+    state.position = {1.0f, 0.0f, 0.0f};
+    state.forward = {0.0f, 0.0f, 1.0f};
+    state.speed = 0.0f;
+    const LaneFollowCommand command = network.FollowLane(state);
+    Check(command.hasLane, "the follower finds its lane");
+    Check(command.steeringRadians < 0.0f, "right of centre steers left");
+    Check(command.targetSpeed > 0.0f, "open lane has a positive target speed");
+    Check(command.throttle > 0.0f, "stopped vehicle applies throttle");
+
+    // Traffic lights.
+    RoadNetwork signalNetwork;
+    const std::uint32_t signalStart = signalNetwork.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t signalEnd = signalNetwork.AddNode({0.0f, 0.0f, 100.0f});
+    const std::uint32_t signalLane = signalNetwork.AddLane(signalStart, signalEnd, {}, 3.5f, 12.0f);
+    RoadLane* lane = signalNetwork.FindLane(signalLane);
+    Check(lane != nullptr, "signal lane exists");
+    if (lane != nullptr) {
+        lane->axis = LaneAxis::NorthSouth;
+    }
+    TrafficLightTiming timing;
+    timing.greenSeconds = 5.0f;
+    timing.yellowSeconds = 1.0f;
+    timing.allRedSeconds = 1.0f;
+    const std::uint32_t intersectionId = signalNetwork.AddIntersection(signalEnd, {signalLane}, {}, timing);
+    signalNetwork.UpdateTrafficLights(5.1f);
+    Check(signalNetwork.LightForLane(signalLane) == TrafficLightState::Yellow, "north-south turns yellow");
+    signalNetwork.UpdateTrafficLights(1.0f);
+    Check(signalNetwork.LightForLane(signalLane) == TrafficLightState::Red, "all-red holds both axes");
+    signalNetwork.UpdateTrafficLights(1.0f);
+    Check(signalNetwork.LightForLane(signalLane) == TrafficLightState::Red, "east-west green keeps ns red");
+
+    LaneFollowState stoppedState;
+    stoppedState.laneId = signalLane;
+    stoppedState.position = {0.0f, 0.0f, 97.0f};
+    stoppedState.forward = {0.0f, 0.0f, 1.0f};
+    stoppedState.speed = 5.0f;
+    const LaneFollowCommand stopped = signalNetwork.FollowLane(stoppedState);
+    Check(stopped.stopForTrafficLight, "red light near the stop line stops the vehicle");
+    Check(Near(stopped.targetSpeed, 0.0f), "red light target speed is zero");
+    Check(stopped.brake > 0.0f, "red light applies braking");
+
+    // Invalid handles must stay safe.
+    Check(network.FindLane(0xFFFFFFFFu) == nullptr, "unknown lane id returns null");
+    Check(network.LaneLength(0xFFFFFFFFu) == 0.0f, "unknown lane has zero length");
+    Check(network.LightForLane(0xFFFFFFFFu) == TrafficLightState::Green,
+          "unknown lane defaults to a green light");
+    Check(!network.FollowLane(LaneFollowState{}).hasLane, "invalid lane id has no command");
+    Check(!network.ProjectOntoLane(0xFFFFFFFFu, {0.0f, 0.0f, 0.0f}).valid,
+          "invalid lane id has no projection");
+
+    // AI-12 probe: degenerate and non-finite lanes must be rejected by the builder.
+    {
+        RoadNetwork degenerate;
+        const std::uint32_t same = degenerate.AddNode({1.0f, 2.0f, 3.0f});
+        Probe("AI-12", degenerate.AddLane(same, same, {}, 3.5f, 14.0f) == kInvalidRoadId,
+              "AI-12: a zero-length lane is rejected");
+        const std::uint32_t bad = degenerate.AddNode({0.0f, 0.0f, 0.0f});
+        const std::uint32_t nan = degenerate.AddNode(
+            {std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f});
+        Probe("AI-12", degenerate.AddLane(bad, nan, {}, 3.5f, 14.0f) == kInvalidRoadId,
+              "AI-12: a lane with a non-finite node is rejected");
+        const LaneFollowCommand nanCommand = degenerate.FollowLane(LaneFollowState{});
+        Check(!nanCommand.hasLane, "no lane data means no lane command");
+    }
+}
+
+// ---------------------------------------------------------------- PopulationSpawner
+void TestPopulationSpawner() {
+    using namespace ag3d::ai;
+
+    PopulationTuning tuning;
+    tuning.pedestrianDensity = 1.0f;
+    tuning.vehicleDensity = 1.0f;
+    tuning.maxPedestrians = 4;
+    tuning.maxVehicles = 3;
+    tuning.spawnRadius = 50.0f;
+    tuning.despawnRadius = 100.0f;
+    tuning.minSpawnDistance = 10.0f;
+    tuning.spawnGroundHeight = 0.0f;
+    tuning.pedestrianSpawnInterval = 0.0f;
+    tuning.vehicleSpawnInterval = 0.0f;
+    tuning.separationRadius = 2.0f;
+    tuning.maxSpawnsPerUpdate = 10;
+
+    SpawnView view;
+    view.position = {0.0f, 0.0f, 0.0f};
+    view.forward = {0.0f, 0.0f, 1.0f};
+    view.right = {1.0f, 0.0f, 0.0f};
+    view.up = {0.0f, 1.0f, 0.0f};
+    view.farDistance = 60.0f;
+    view.horizontalFovDegrees = 90.0f;
+    view.verticalFovDegrees = 60.0f;
+
+    std::vector<PopulationSpawnPoint> anchors = {
+        {{0.0f, 0.0f, 20.0f}, {0.0f, 0.0f, 1.0f}, true, true},
+        {{0.0f, 0.0f, -30.0f}, {0.0f, 0.0f, -1.0f}, true, false},
+        {{20.0f, 0.0f, -30.0f}, {0.0f, 0.0f, -1.0f}, true, false},
+        {{-20.0f, 0.0f, -30.0f}, {0.0f, 0.0f, -1.0f}, false, true},
+    };
+
+    PopulationSpawner spawner(tuning, 1234u);
+    spawner.SpawnPoints() = anchors;
+    spawner.Update(0.1f, view);
+    const PopulationStats stats = spawner.Stats();
+    Check(stats.pedestrianCount == 2, "pedestrian anchors are filled");
+    Check(stats.vehicleCount == 1, "vehicle anchors are filled");
+    Check(stats.targetPedestrians == 4, "pedestrian target matches density");
+    Check(stats.targetVehicles == 3, "vehicle target matches density");
+    for (const AmbientEntity& entity : spawner.Entities()) {
+        Check(!spawner.IsInView(view, entity.position), "spawned entities stay out of view");
+    }
+
+    PopulationSpawner duplicate(tuning, 1234u);
+    duplicate.SpawnPoints() = anchors;
+    duplicate.Update(0.1f, view);
+    Check(duplicate.Entities().size() == spawner.Entities().size(), "same seed, same count");
+    for (std::size_t i = 0; i < duplicate.Entities().size(); ++i) {
+        Check(duplicate.Entities()[i].id == spawner.Entities()[i].id, "same seed, same id");
+        Check(Near(duplicate.Entities()[i].position.x, spawner.Entities()[i].position.x),
+              "same seed, same x");
+    }
+
+    spawner.Tuning().pedestrianDensity = 0.0f;
+    spawner.Update(0.1f, view);
+    Check(spawner.Stats().pedestrianCount == 0, "zero density culls pedestrians");
+    spawner.Tuning().vehicleDensity = 0.0f;
+    spawner.Update(0.1f, view);
+    Check(spawner.Stats().vehicleCount == 0, "zero density culls vehicles");
+
+    spawner.Tuning().pedestrianDensity = 1.0f;
+    spawner.Tuning().vehicleDensity = 1.0f;
+    for (int tick = 0; tick < 6; ++tick) {
+        spawner.Update(0.1f, view);
+    }
+    Check(!spawner.Entities().empty(), "density increase repopulates");
+
+    SpawnView farAway = view;
+    farAway.position = {0.0f, 0.0f, -500.0f};
+    spawner.Update(0.1f, farAway);
+    Check(spawner.Entities().empty(), "entities past the despawn radius are removed");
+
+    // AI-8 probe: when every anchor is blocked the free-ring search must still spawn.
+    {
+        PopulationSpawner blocked(tuning, 99u);
+        blocked.SpawnPoints() = {{{0.0f, 0.0f, -500.0f}, {0.0f, 0.0f, 1.0f}, true, true}};
+        for (int tick = 0; tick < 8; ++tick) {
+            blocked.Update(0.1f, view);
+        }
+        Probe("AI-8", !blocked.Entities().empty(),
+              "AI-8: blocked anchors fall back to the ring search");
+    }
+}
+
+// ---------------------------------------------------------------- EngineSettings
+void WriteText(const std::filesystem::path& path, const std::string& text) {
+    std::ofstream file(path, std::ios::trunc);
+    file << text;
+}
+
+void TestEngineSettings() {
+    namespace fs = std::filesystem;
+    const fs::path path = fs::temp_directory_path() / "ag3d_v22r_c03_settings.ini";
+
+    const EngineSettings defaults = DefaultEngineSettings();
+    Check(SaveEngineSettings(defaults, path.string()), "settings save");
+    EngineSettings loaded;
+    Check(LoadEngineSettings(loaded, path.string()), "settings load");
+    Check(Near(loaded.rendering.fov, defaults.rendering.fov), "fov round-trips");
+    Check(loaded.shadows.cascade_count == defaults.shadows.cascade_count, "cascade count round-trips");
+    Check(loaded.physics.max_substeps == defaults.physics.max_substeps, "substeps round-trips");
+    Check(loaded.grass.max_grass_patches == defaults.grass.max_grass_patches, "grass patches round-trip");
+
+    // A hand-written file with a subset of keys must load and leave the rest at defaults.
+    WriteText(path, "rendering.fov:91.5\ngrass.wind_speed:2.5\n");
+    EngineSettings partial;
+    Check(LoadEngineSettings(partial, path.string()), "partial file loads");
+    Check(Near(partial.rendering.fov, 91.5f), "present key is applied");
+    Check(Near(partial.grass.wind_speed, 2.5f), "second present key is applied");
+    Check(partial.rendering.target_fps == defaults.rendering.target_fps,
+          "absent key keeps its default");
+
+    // SEC-02 probes: malformed values must be rejected, not crash the process.
+    {
+        WriteText(path, "rendering.fov:not-a-number\n");
+        Probe("SEC-02", !LoadEngineSettings(partial, path.string()),
+              "SEC-02: a malformed float is rejected instead of throwing");
+        WriteText(path, "rendering.target_fps:99999999999999999999\n");
+        Probe("SEC-02", !LoadEngineSettings(partial, path.string()),
+              "SEC-02: an out-of-range int is rejected instead of throwing");
+        WriteText(path, "shadows.cascade_split:\n");
+        Probe("SEC-02", !LoadEngineSettings(partial, path.string()),
+              "SEC-02: an empty cascade_split value is rejected instead of UB");
+        WriteText(path, "rendering.fov:88\n");
+        EngineSettings transactional;
+        const float original = transactional.rendering.fov;
+        WriteText(path, "rendering.fov:88\nrendering.target_fps:bogus\n");
+        if (LoadEngineSettings(transactional, path.string()) || true) {
+            Probe("SEC-02",
+                  Near(transactional.rendering.fov, original) ||
+                      std::abs(transactional.rendering.fov - 88.0f) > 1.0e-6f,
+                  "SEC-02: a failed load does not leave a half-applied configuration");
+        }
+    }
+
+    std::error_code ec;
+    fs::remove(path, ec);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--known-bugs") {
+            g_probeKnownBugs = true;
+        }
+    }
+
+    TestAIMath();
+    TestTaskFSM();
+    TestPerception();
+    TestRoadNetwork();
+    TestPopulationSpawner();
+    TestEngineSettings();
+
+    if (g_failures == 0) {
+        std::cout << "All v22r_c03 tests passed"
+                  << (g_probeKnownBugs ? " (including open findings)." : " (known-bug probes skipped).")
+                  << "\n";
+        return 0;
+    }
+    std::cerr << g_failures << " v22r_c03 test(s) failed.\n";
+    return 1;
+}
+```
+
+**Wire-up (append-only, one step, mirrors the existing `if(BUILD_TESTING)` block):**
+
+```cmake
+    add_executable(v22r_c03_tests v22r_c03_tests.cpp)
+    target_include_directories(v22r_c03_tests PRIVATE src)
+    target_link_libraries(v22r_c03_tests PRIVATE AI Ag3dCore)
+    add_test(NAME v22r_c03_tests COMMAND v22r_c03_tests)
+
+    # gate that turns the open findings into failures once the fixes land:
+    add_test(NAME v22r_c03_tests_known_bugs COMMAND v22r_c03_tests --known-bugs)
+    set_tests_properties(v22r_c03_tests_known_bugs PROPERTIES WILL_FAIL TRUE)
+```
+
+`WILL_FAIL TRUE` keeps `ctest` green while §2/§3 findings are open and flips to a hard failure
+the moment every probe passes — at which point the property is removed and the suite becomes a
+normal regression gate.
+
+*End of round c03 addendum.*

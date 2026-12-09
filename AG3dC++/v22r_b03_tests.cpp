@@ -1568,6 +1568,134 @@ void TestTrafficKnownDefects() {
             "F-04)");
 }
 
+
+// -----------------------------------------------------------------------------
+// Security / robustness (round 2 + 3 of the audit)
+// -----------------------------------------------------------------------------
+
+void TestSecurityAndRobustness() {
+    using namespace ag3d::ai;
+    using namespace ag3d::ai::v22;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+
+    // --- non-finite deltas: which modules sanitise and which do not ---------
+    TaskFSM fsm(MakeFsmTuning());
+    TaskFSMContext context;
+    static_cast<void>(fsm.Update(0.1f, context));
+    const float substateBefore = fsm.SubstateSeconds();
+    static_cast<void>(fsm.Update(nan, context));
+    Check(std::isfinite(fsm.SubstateSeconds()),
+          "TaskFSM must not be poisoned by a NaN delta (std::max(0,NaN) is NaN "
+          "on MSVC, so this is verified, not assumed)");
+
+    Perception perception(MakePerceptionTuning());
+    PerceptionTarget target;
+    target.id = 1;
+    target.position = {0.0f, 0.0f, 10.0f};
+    const PerceptionFrame seen =
+        perception.Update(0.1f, {}, Vector3{0.0f, 0.0f, 1.0f}, {target});
+    const PerceptionFrame nanFrame =
+        perception.Update(nan, {}, Vector3{0.0f, 0.0f, 1.0f}, {target});
+    Check(nanFrame.stimuli.size() == seen.stimuli.size() &&
+              std::isfinite(nanFrame.primaryThreat.confidence),
+          "Perception must stay finite across a NaN delta");
+
+    const PopulationTuning tuning = MakePopulationTuning();
+    const SpawnView view = MakeSpawnView();
+    PopulationSpawner spawner(tuning, 8u);
+    spawner.SpawnPoints() = {{{0.0f, 0.0f, 25.0f}, {0.0f, 0.0f, 1.0f}, true, true}};
+    static_cast<void>(spawner.Update(0.1f, view));
+    const std::size_t populationBefore = spawner.Entities().size();
+    static_cast<void>(spawner.Update(nan, view));
+    Check(spawner.Entities().size() == populationBefore,
+          "PopulationSpawner must not spawn or cull on a NaN delta");
+
+    // --- S-5: TrafficNetwork::Step(NaN) permanently freezes the simulation ---
+    const ag3d::pcg::RoadGraph graph = BuildTestGraph();
+    TrafficNetwork network(graph);
+    const std::uint32_t vehicle = network.AddVehicle(0, 0.0f, 10.0f);
+    static_cast<void>(network.Step(nan));
+    for (int tick = 0; tick < 300; ++tick) {
+        network.Step(1.0f / 60.0f);
+    }
+    const float travelled = network.FindVehicle(vehicle)->State().distanceAlong;
+    Finding(travelled > 1.0f,
+            "TrafficNetwork::Step(NaN) poisons m_accumulator: the guard is "
+            "'deltaSeconds <= 0.0f' which NaN passes, and 300 subsequent good "
+            "steps make no progress at all (S-05)");
+
+    // --- S-6: RoadNetwork::UpdateTrafficLights(NaN) sticks the light on Red -
+    RoadNetwork signals;
+    const std::uint32_t sStart = signals.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t sEnd = signals.AddNode({0.0f, 0.0f, 100.0f});
+    const std::uint32_t sLane = signals.AddLane(sStart, sEnd, {}, 3.5f, 12.0f);
+    signals.FindLane(sLane)->axis = LaneAxis::NorthSouth;
+    TrafficLightTiming shortTiming;
+    shortTiming.greenSeconds = 3.0f;
+    shortTiming.yellowSeconds = 1.0f;
+    shortTiming.allRedSeconds = 1.0f;
+    signals.AddIntersection(sEnd, {sLane}, {}, shortTiming);
+    signals.UpdateTrafficLights(nan);
+    signals.UpdateTrafficLights(5.0f);  // 5 s into a 3/1/1 cycle = NS yellow
+    Check(signals.LightForLane(sLane) == TrafficLightState::Yellow,
+          "a non-finite delta must be rejected by UpdateTrafficLights");
+    Finding(signals.LightForLane(sLane) != TrafficLightState::Yellow,
+            "Intersection::Update(NaN) poisons 'timer' with NaN and the light "
+            "is stuck on Red forever afterwards (S-06)");
+
+    // --- S-01/S-02: confirmed OOB reads, recorded but not triggered ----------
+    Note("RoadNetwork::EvaluateLane(laneId, NaN) crashes with an access "
+         "violation: std::clamp(NaN,0,1) is not NaN-safe, std::floor(NaN) is "
+         "NaN, and static_cast<int>(NaN) indexes points[] far out of range "
+         "(verified; see REVIEW_v22_b03.md S-02)");
+    Note("TrafficNetwork::Lane()/Intersection() with an out-of-range index read "
+         "out of bounds (verified with a 0-lane network and index "
+         "0xFFFFFF00u; access violation because the functions are noexcept)");
+
+    // --- empty / minimal inputs must be inert ---------------------------------
+    ag3d::pcg::RoadGraph emptyGraph;
+    TrafficNetwork emptyNetwork(emptyGraph);
+    Check(emptyNetwork.LaneCount() == 0, "an empty graph yields no lanes");
+    Check(emptyNetwork.IntersectionCount() == 0, "an empty graph yields no intersections");
+    Check(emptyNetwork.AddVehicle(0, 0.0f) == kInvalidVehicle,
+          "no vehicle can be added to an empty network");
+    static_cast<void>(emptyNetwork.Step(1.0f / 60.0f));  // must be inert
+    Check(emptyNetwork.VehicleCount() == 0, "an empty network stays empty");
+    Check(emptyNetwork.ReservationOwner(0) == kInvalidVehicle,
+          "an empty network owns nothing");
+
+    // A graph whose splines reference nodes that do not exist must not crash.
+    ag3d::pcg::RoadGraph dangling;
+    dangling.splines.resize(1);
+    dangling.splines[0].fromNode = 0xffffffffu;
+    dangling.splines[0].toNode = 0xffffffffu;
+    dangling.splines[0].points = {{0.0f, 0.0f}, {10.0f, 0.0f}};
+    TrafficNetwork danglingNetwork(dangling);
+    Check(danglingNetwork.LaneCount() == 1,
+          "a dangling spline is still registered as a lane");
+    static_cast<void>(danglingNetwork.Step(1.0f / 60.0f));
+    Check(danglingNetwork.Lane(0).successors.empty(),
+          "a dangling lane has no successors");
+
+    // Extreme tuning must not NaN out or hang.
+    TrafficTuning extreme;
+    extreme.acceleration = 0.0f;
+    extreme.comfortableDeceleration = 0.0f;
+    extreme.emergencyDeceleration = 0.0f;
+    TrafficNetwork extremeNetwork(graph, extreme, 1u);
+    static_cast<void>(extremeNetwork.AddVehicle(0, 0.0f, 10.0f));
+    for (int tick = 0; tick < 240; ++tick) {
+        extremeNetwork.Step(1.0f / 60.0f);
+    }
+    for (const TrafficVehicle& vehicleEntry : extremeNetwork.Vehicles()) {
+        Check(std::isfinite(vehicleEntry.State().speed) &&
+                  std::isfinite(vehicleEntry.State().lateralError),
+              "zero tuning values must not produce NaN");
+    }
+    Note("TrafficTuning.acceleration < 0 makes every vehicle brake forever "
+         "(state.acceleration is clamped to [-emergencyDeceleration, "
+         "acceleration]); add a tuning validation pass");
+}
 } // namespace
 
 int main() {
@@ -1592,6 +1720,7 @@ int main() {
     TestTrafficNetworkSimulation();
     TestTrafficReservations();
     TestTrafficKnownDefects();
+    TestSecurityAndRobustness();
 
     std::printf("v22r_b03 AI audit: %d checks run, %d failures, %d findings.\n",
                 g_checks, g_failures, g_findings);
@@ -1602,6 +1731,8 @@ int main() {
     std::printf("v22r_b03 AI audit: PASS\n");
     return 0;
 }
+
+
 
 
 

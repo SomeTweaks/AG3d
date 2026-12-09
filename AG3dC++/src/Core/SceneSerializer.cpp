@@ -621,7 +621,9 @@ bool DeserializeScenePayload(Reader& reader, SceneDocument& scene,
         for (SceneBuilding& building : parsed.buildings) {
             std::uint32_t floors = 0;
             std::uint32_t impactCount = 0;
-            if (!reader.U32(building.style) || building.style > 3 ||
+            // v22: DistrictStyle runs 0..13 (Brutalist) — accept the full enum
+            // range, otherwise v22 city scenes save fine but fail to reload.
+            if (!reader.U32(building.style) || building.style > 13u ||
                 !reader.U32(building.seed) ||
                 !ReadFloats(reader, building.position) ||
                 !reader.F32(building.yawRadians) ||

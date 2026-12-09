@@ -899,6 +899,27 @@ void TestProjectSerializerRoundTrip() {
     fs::remove(path); fs::remove(second);
 }
 
+// Round 3: in-process stress of the padding non-determinism. Building the same
+// archive N times must yield N identical payloads; the number of distinct
+// variants is measured and reported.
+void TestProjectSerializerArchiveDeterminismStress() {
+    using namespace ProjectSerializer;
+    constexpr int kTrials = 64;
+    std::vector<std::vector<uint8_t>> variants;
+    variants.reserve(kTrials);
+    for (int trial = 0; trial < kTrials; ++trial) {
+        const AgprojArchive archive = MakeFullArchive();
+        bool seen = false;
+        for (const std::vector<uint8_t>& candidate : variants)
+            seen = seen || candidate == archive.payload;
+        if (!seen) variants.push_back(archive.payload);
+    }
+    std::cout << "note: " << kTrials << " BuildArchive calls produced "
+              << variants.size() << " distinct payloads" << std::endl;
+    Check(variants.size() == 1u,
+          "BUG-C1: identical project inputs produce different .agproj payloads");
+}
+
 void TestProjectSerializerLegacyAndRejections() {
     using namespace ProjectSerializer;
     const fs::path path = TempPath("ag3d_b20_legacy.agproj");
@@ -1685,6 +1706,8 @@ int main() {
 
     B20_SECTION("C project serializer round trip");
     TestProjectSerializerRoundTrip();
+    B20_SECTION("C project serializer determinism stress");
+    TestProjectSerializerArchiveDeterminismStress();
     B20_SECTION("C project serializer legacy + rejections");
     TestProjectSerializerLegacyAndRejections();
     B20_SECTION("C project serializer settings payload");
