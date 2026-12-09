@@ -400,3 +400,136 @@ Net: an attacker who controls any one of {asset, script, cloud response, update 
 8. Integrity checks are CRC32 and Jenkins-style hashes; scripts and assets are unsigned — anti-tamper detects corruption, never tampering (F-12, F-13, F-18).
 9. Release builds strip every assert: verified that `AssertVerify`/`gnetAssertf`/`TrapGE` are logged-or-ignored in release, so all "this can't happen" assumptions in netcode and the VM are void; bare `AssertVerify` statements must be eradicated (F-10).
 10. Fix order: F-01, F-02, F-03, F-04, F-07 (P0) → F-05/F-06/F-08/F-09/F-10/F-12/F-13 (P1); add fuzzers for the VM, bit buffer, JSON and asset loaders to keep them from regressing.
+---
+
+## 6. src/Core module audit — serialization, parser safety, serialization compatibility, determinism
+
+Scope: `F:\AG3D\AG3dC++\src\Core\` — 14 files: `SceneSerializer.{h,cpp}`, `ProjectSerializer/{ProjectSerializer.h,ProjectSerializer.cpp}`, `EngineSettings/{EngineSettings.h,EngineSettings.cpp}`, `EngineSettings/v22/{QualityPresets.h,QualityPresets.cpp}`, `Math/{AGMath.h,EngineTypes.h}`, `RockstarCamera/{RockstarCamera.h,RockstarCamera.cpp}`, `Spline/{SpatialSpline.h,SpatialSpline.cpp}`.
+
+Read-only review; no source modified. Determinism contract (no `rand()`/`time()` in simulation, all RNG via `DeterministicRng` with explicit seeding, `ApproxEqual` for float compares, fixed/substepped timestep) verified satisfied in `src\Core`.
+
+### C-1 (HIGH) — `BuildArchive` silently drops `EngineSettings` (settings lost on every save/load round-trip)
+
+`ProjectSerializer.cpp:568-570` builds a fixed 256-byte stack buffer (`uint8_t payload_buffer[256]`) and calls `SerializeEngineSettingsPayload(engine_settings, payload_buffer, 256)`. `sizeof(EngineSettings)` exceeds 256 bytes (~13 rendering + 7 FSR + 7 shadows + 6 fog + 5 textures + 6 post-process + 5 AI-nav + 5 physics + 6 grass + 5 debug fields ≈ 340+ bytes). `SerializeEngineSettingsPayload` (`ProjectSerializer.cpp:591-596`) returns 0 whenever `buffer_size < expected_size` (`sizeof(EngineSettings)`), so `bytes_written == 0`. `AppendSection` (`ProjectSerializer.cpp:404-411`) then writes a zero-size `EngineSettings` section, and `DeserializeEngineSettingsPayload` (`ProjectSerializer.cpp:601-606`) rejects it (`buffer_size < expected_size` → returns 0, `out_settings` left untouched).
+
+Result: every `.agproj` save/load round-trip silently loses `EngineSettings`. Contrasts with `SceneSerializer`, which round-trips correctly.
+
+Remediation: size the buffer to `sizeof(EngineSettings)` (e.g. `std::array<std::uint8_t, sizeof(EngineSettings)>` or heap), or serialize `EngineSettings` field-by-field with explicit types and a version tag (mirroring `SceneSerializer`). Remove the fixed 256-byte buffer and the raw whole-struct `memcpy` (`ProjectSerializer.cpp:594`, `:604`), which also embeds compiler padding and is not endian/word-size stable.
+
+### C-2 (HIGH) — `ProjectSerializer` uses native-endian layout and never validates deserialized floats
+
+`ProjectSerializer.cpp:15-16`: "All integers are native-endian u32" and `BinaryWriter::Raw`/`BinaryReader` (`ProjectSerializer.cpp:28-34`, `:61-77`) copy u32/f32 with raw `memcpy`. `.agproj` archives are therefore not portable across big/little-endian, and there is no `std::isfinite` guard on deserialized floats — NaN/Inf pass straight into `EngineSettings`/scene data. This is inconsistent with `SceneSerializer`, which uses explicit little-endian (`SceneSerializer.cpp:41-49`, `:82-109`) and rejects non-finite floats (`SceneSerializer.cpp:103-109`).
+
+Remediation: unify `ProjectSerializer` on the `SceneSerializer` pattern — explicit little-endian encode/decode, `std::isfinite` validation on every deserialized `float`, capped counts, and a format version recording endianness. Treat `SceneSerializer.cpp` as the reference template.
+
+### C-3 (MEDIUM) — `LoadEngineSettings` throws uncaught exceptions on malformed input
+
+`EngineSettings.h:233-315` (`LoadEngineSettings`) parses every value with `std::stoi`/`std::stof` (`EngineSettings.h:246`, `:249-250`, `:257`, `:259`, `:261`, …). These throw `std::invalid_argument`/`std::out_of_range` with no `try/catch`. A hand-edited or corrupted settings file propagates an unhandled exception out of the config-load path → process terminate. The `cascade_split` block (`EngineSettings.h:262-274`) is hand-rolled and fragile, and no per-key range validation exists (negative `cascade_count`, NaN `dof_fstop`, out-of-range `fps` flow straight into the renderer). Note: the existing report's F-15 cites `EngineSettings.cpp:246-291`, but `EngineSettings.cpp` is empty — the parse logic lives in `EngineSettings.h:233-315`.
+
+Remediation: wrap the entire parse in `try/catch(std::exception)` → fall back to `DefaultEngineSettings()` + log; add per-key min/max range tables; reject NaN/Inf for float keys.
+
+### C-4 (LOW) — `RockstarCamera` declared but not implemented (unresolved externals)
+
+`RockstarCamera.h:32-61` declares `Initialize`, `Update`, `UpdateOrbit`, `HandleCollision`, `UpdateDynamicFOV`, `CalculateOrbitPosition`, `SetTarget`. `RockstarCamera.cpp` (3 lines, `:1-3`) defines only the default constructor; the remaining member functions have no definitions. Any translation unit that constructs/calls `RockstarCamera` fails to link (unresolved external).
+
+Remediation: implement the declared members, or exclude `RockstarCamera` from the build and mark the header not-yet-implemented until implemented.
+
+### C-5 (informational) — Determinism contract satisfied in `src\Core`; `ApproxEqual` unused
+
+Confirmed: no `rand()`, `srand()`, `std::random_device`, `std::mt19937`, `time()`, or `GetTickCount()` calls anywhere in `src\Core` (only documentation comments, e.g. `QualityPresets.h:45`, `:129`). RNG is `ag3d::DeterministicRng` xorshift32 (`AGMath.h:872-907`); the fixed step is `EngineSettings.h:86` (`fixed_time_step = 1.0f/60.0f`); `ApproxEqual` is defined at `AGMath.h:73` but has no call site in `src\Core` (see existing report §5 V4). `QualityPresets` float formatting (`QualityPresets.cpp:139-153`) uses a `snprintf`/`strtof` shortest-round-trip loop with a `memcmp` verification — deterministic, C locale.
+
+Note: four duplicate `DeterministicRng` classes exist repo-wide (`AGMath.h:872-907`, `AI/AIMath.h:142-166`, `Environment/Atmosphere/AtmosphereMath.h:236-256`, `Gameplay/Weapons/GameplayMath.h:181-205`) with diverging helper sets — see existing report §5 V3.
+
+### Positive finding — `SceneSerializer` is well-formed (reference pattern)
+
+`SceneSerializer.cpp` is the strongest parser in `src\Core`: 8-byte magic signatures (`SceneSerializer.cpp:30-37`), version gating (`kSceneVersion=4`, `:14`, `:682`), capped collection sizes (`kMaxEntities` … `:17-28`), `std::isfinite` validation on all floats (`:103-109`), strict trailing-bytes rejection (`Reader.Remaining()!=0`, `:643-644`), and bounds-checked `Reader::Has` (`:139-141`). Use it as the template for hardening `ProjectSerializer` (see C-2) and `EngineSettings` (see C-3).
+
+---
+
+## Core test execution
+
+`v22r_c05_tests.cpp` does not exist in the tree (searched `**/v22r_c05_tests.cpp` — no matches; the existing run series is `v22r_a01…a14` and `v22r_b02…b20`). Per the audit rule to run *only* the new `v22r_c05_tests.cpp` and not to create/modify source, no Core tests were executed. Recommend creating `v22r_c05_tests.cpp` to cover: `SceneSerializer` save/load round-trip incl. truncated/malformed payloads and NaN rejection; `ProjectSerializer` endianness and the `EngineSettings` drop (C-1); `LoadEngineSettings` malformed-input handling (C-3); `QualityPreset` serialize↔parse bit-exact round-trip.
+
+
+---
+
+## 6. Core Round 2 — RNG Consolidation, ApproxEqual Adoption, Parser Fuzz
+
+Scope: `F:\AG3D\AG3dC++\src\Core\` (one file per audit step). Read-only audit; no source file was modified. Line numbers captured against the working tree.
+
+### 6.1 RNG consolidation — four duplicate `DeterministicRng` classes (V3)
+
+**Rule:** `ENGINE_DOCS.md:143-149` — all simulation RNG via `DeterministicRng` with explicit seeding; one canonical implementation.
+
+**Finding C1 (V3 — maintenance risk, high):** Four independent `DeterministicRng` class definitions implement the same xorshift32 but with divergent method sets, so "the provided DeterministicRng" is ambiguous and future divergence would break cross-module determinism.
+
+| # | File:Lines | Class | Extra helpers | Missing vs AGMath |
+|---|---|---|---|---|
+| 1 | `src\Core\Math\AGMath.h:872-907` | `ag3d::DeterministicRng` | `NextRange`, `NextInt`, `SetState`, `State` | — (canonical) |
+| 2 | `src\AI\AIMath.h:142-166` | `ag3d::ai::DeterministicRng` | `NextSignedFloat` | `NextRange`, `NextInt`, `SetState`, `State` |
+| 3 | `src\Environment\Atmosphere\AtmosphereMath.h:236-256` | `ag3d::environment::DeterministicRng` | (none) | `NextRange`, `NextInt`, `NextSignedFloat`, `SetState`, `State` |
+| 4 | `src\Gameplay\Weapons\GameplayMath.h:181-205` | `ag3d::gameplay::DeterministicRng` | `NextSignedFloat` | `NextRange`, `NextInt`, `SetState`, `State` |
+
+All four share: default seed `0x9E3779B9u`, zero-seed remap to `0x6D2B79F5u` (AGMath.h:874-875), xorshift32 (`value ^= value << 13u; ^= value >> 17u; ^= value << 5u;`), `NextUInt32`, `NextFloat01` (upper 24 bits via `>> 8u`).
+
+**Related RNG mechanisms in consolidation scope:**
+- `src\PCG\BuildingGenerator.cpp:100-127` — private `class Rng` (xorshift32); zero-seed maps to `0x9e3779b9u` (:102), **different** from AGMath's `0x6D2B79F5u` (AGMath.h:874-875), so identical seeds yield different streams in PCG vs gameplay (V1). Unused `<random>` include at `BuildingGenerator.h:37`.
+- `src\PCG\CityRoadGridGenerator.cpp:67-75` — stateless `Hash01(seed ^ salt)` used at :813,:821,:897-1299; a second randomness mechanism (V2).
+- `src\Core\Math\AGMath.h:864-866` — `Hash32`/`HashCombine` already exist as the canonical stateless hash.
+
+**Fix plan (C1):**
+1. Move the union of helpers (`NextUInt32`, `NextFloat01`, `NextRange`, `NextInt`, `NextSignedFloat`, `SetState`, `State`) into one `ag3d::DeterministicRng` in `Core\Math\AGMath.h:872-907`.
+2. Replace the three duplicate class definitions with `using ag3d::DeterministicRng;` aliases (or thin wrappers) in `AI\AIMath.h`, `Environment\Atmosphere\AtmosphereMath.h`, `Gameplay\Weapons\GameplayMath.h`.
+3. In PCG, alias `ag3d::DeterministicRng` for `Rng` in `BuildingGenerator.cpp:100-127` and unify the zero-seed constant to `0x6D2B79F5u`; delete the local class and the unused `<random>` include (`BuildingGenerator.h:37`).
+4. Either document `Hash01` (`CityRoadGridGenerator.cpp:67-75`) as the canonical stateless deterministic hash in `ENGINE_DOCS.md` or reimplement it via `Hash32`/`HashCombine` (`AGMath.h:864-866`).
+5. Add a golden-stream regression test (seeds `0x12345678`, `0xA5A5A5A5`, `0`) pinned against an independent reference model; verify all four domains produce identical streams from identical seeds.
+
+### 6.2 ApproxEqual adoption (V4)
+
+**Finding C2 (V4 — guideline not followed):** `ApproxEqual` is defined at `src\Core\Math\AGMath.h:73-75` but has **zero call sites** in `src/`. Simulation-side code still uses raw `==` / `!= 0.0f` on floats:
+- `src\Editor\PlayerController.cpp:321` — `input.moveForward != 0.0f`
+- `src\Physics\Ragdoll\ActiveRagdoll.cpp:71` — `m_tuning.gravity == 0.0f`
+
+These are input/tuning gates rather than computed-result comparisons, but guideline #4 ("ApproxEqual for float comparisons") is not being followed, and computed-result comparisons elsewhere may silently use `==`.
+
+**Fix plan (C2):**
+1. Adopt `ag3d::ApproxEqual` (AGMath.h:73-75) for all computed float-predicate comparisons in simulation code.
+2. For input/tuning gates (`!= 0.0f`, `== 0.0f`), either adopt `ApproxEqual` with a documented epsilon or explicitly narrow the guideline in `ENGINE_DOCS.md:143-149` to exempt input/config gates.
+3. Add a test asserting `ApproxEqual` behavior (boundary at epsilon, below/above epsilon, symmetry) and a call-site guard so a raw float `==` in `src\Core`/simulation fails review.
+
+### 6.3 Parser fuzz (SceneSerializer + ProjectSerializer)
+
+**Finding C3a (SceneSerializer — robust reference pattern):** `src\Core\SceneSerializer.cpp` (binary AGSC/AGPAK parser) is well-hardened: size caps (`kMaxFileBytes=2GiB` :16, `kMaxEntities=100000` :17, `kMaxRoads=100000` :18, `kMaxCityLots=250000` :19, `kMaxBuildings=200000` :21, `kMaxStrings=100000` :26, `kMaxStringBytes=1MB` :27), `std::isfinite` on every `F32` (Writer :51-57, Reader :103-109), strict remaining-bytes check (`reader.Remaining() != 0` → reject, :643), version-gated fields (version>=2/3/4, :527-642), and `ValidCount` guards (:203-205). Already cited as the reference pattern in the security audit (F-15 note). **No active bug; use as the template for ProjectSerializer.**
+
+Latent defensive weakness (not triggerable through normal operation): `Reader::Has` at `SceneSerializer.cpp:139-141`:
+```cpp
+bool Has(std::size_t size) const { return size <= m_size - m_offset; }
+```
+If `m_offset > m_size`, `m_size - m_offset` underflows (size_t) → `Has` returns true for any size → OOB read. `m_offset` only advances via `Has`-checked reads, so this cannot fire today; add an explicit `m_offset <= m_size` guard for defense in depth.
+
+**Finding C3b (ProjectSerializer — fuzz target, medium):** `src\Core\ProjectSerializer\ProjectSerializer.cpp` (binary .agproj parser).
+
+- `BinaryReader::Take` at :52-53 — same underflow shape:
+  ```cpp
+  const uint8_t* Take(uint32_t count) { if (!ok || count > size - offset) { ok = false; return nullptr; } ... }
+  ```
+  `size - offset` underflows if `offset > size`.
+- `SerializeEngineSettingsPayload` / `DeserializeEngineSettingsPayload` at :591-606 — raw `std::memcpy` of the POD `EngineSettings` struct: embeds compiler padding, not endian/word-size stable, no per-field range validation (F-15).
+- `BuildArchive` at :568 — fixed 256-byte stack buffer `uint8_t payload_buffer[256]`; `SerializeEngineSettingsPayload` returns 0 (and a size-0 EngineSettings section is written) if `sizeof(EngineSettings)` exceeds 256 → **silent settings loss** on load. Current `sizeof(EngineSettings)` ≈ 228 bytes (`EngineSettings.h:12-106`), close to the limit — fragile; one added field breaks settings round-trip.
+- `LoadArchive` at :445-510 — correctly bounds-checked (count vs file size, section table vs payload, `entry.offset/size` vs payload at :501). Not the hole.
+- The existing audit's TODO claim (`:86-95`, nine sections unwritten) appears stale: `BuildArchive` (:551-586) writes EngineSettings plus all nine typed sections via `AppendVector`.
+
+**Fix plan (C3):**
+1. Add a libFuzzer-style fuzz harness over `SceneSerializer::Reader`/`DeserializeScenePayload` and `ProjectSerializer::BinaryReader`/`DeserializeEngineSettingsPayload`, feeding truncated and mutated AGSC/AGPAK/AGPROJ blobs; assert clean rejection (never OOB, never crash).
+2. Replace raw `memcpy` of `EngineSettings` (:594, :604) with field-by-field typed serialization (versioned, like SceneSerializer), with per-field range checks.
+3. Replace the fixed 256-byte buffer at :568 with a `std::vector<uint8_t>` sized to `sizeof(EngineSettings)`, or add `static_assert(sizeof(EngineSettings) <= 256)` plus a documented growth policy.
+4. Harden `Take`/`Has` (`ProjectSerializer.cpp:52-53`, `SceneSerializer.cpp:139-141`) with an explicit `offset <= size` precondition to close the underflow path.
+5. Remove/refresh the stale TODO comment (`:86-95`) now that all sections are written.
+
+**Tests (to be placed in a new `v22r_c19_tests.cpp` per the audit algorithm):**
+- `TestDeterministicRngConsolidation` — same seed across AGMath/AI/Atmosphere/Gameplay streams → identical `NextUInt32`/`NextFloat01` golden values; zero-seed remap to `0x6D2B79F5u`; `NextRange`/`NextInt` bounds.
+- `TestApproxEqual` — boundary (epsilon exactly), below/above epsilon, NaN handling, symmetry.
+- `TestSceneSerializerFuzz` — round-trip a `SceneDocument` through `SaveScene`/`LoadScene`; truncated/mutated payloads rejected cleanly; `reader.Remaining() != 0` enforced.
+- `TestProjectSerializerFuzz` — round-trip `EngineSettings`; mutated .agproj (bad section table, OOB offsets, oversized count) rejected cleanly; no OOB in `Take`.
+
+**Status:** All findings are read-only; no source file modified.

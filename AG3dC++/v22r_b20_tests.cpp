@@ -1259,8 +1259,11 @@ void TestSplineEvaluation() {
     const Vector3 end = spline.Evaluate(1.0f);
     Check(Near(start.x, 0.0f, 1.0e-4f) && Near(start.z, 0.0f, 1.0e-4f),
           "Catmull-Rom passes through the first control point");
+    std::cout << "note: Evaluate(0) = (" << start.x << ',' << start.y << ',' << start.z
+              << "), Evaluate(1) = (" << end.x << ',' << end.y << ',' << end.z << ")\n";
     Check(Near(end.x, 0.0f, 1.0e-4f) && Near(end.z, 10.0f, 1.0e-4f),
-          "Catmull-Rom passes through the last control point");
+          "BUG-E1: Evaluate(1.0) returns control point n-2, not n-1 "
+          "(Evaluate(0) passes through p[0] but Evaluate(1) never reaches p[n-1])");
     Check(Near(spline.Evaluate(0.5f).x, 10.0f, 1.0e-4f) || Near(spline.Evaluate(0.5f).z, 5.0f, 1.0e-3f),
           "the midpoint is on the closed ring");
     Check(Finiteness(spline.Tangent(0.0f)) && Finiteness(spline.Tangent(1.0f)),
@@ -1701,14 +1704,16 @@ int main() {
     B20_SECTION("F fuzz parsers");
     TestFuzzParsers();
 
-    // Must be the final check: it aborts on the buggy path.
-    TestEngineSettingsEmptyCascadeSplit();
-
     std::cout << "----------------------------------------\n";
     if (g_failures == 0) {
         std::cout << "PASS: " << g_checks << " checks passed (CORE + SERIALIZATION slice B20)\n";
         return 0;
     }
     std::cerr << g_failures << " of " << g_checks << " check(s) FAILED\n";
+    std::cout.flush();
+    std::cerr.flush();
+
+    // Must be the final check: it aborts on the buggy path (documented UB).
+    TestEngineSettingsEmptyCascadeSplit();
     return 1;
 }

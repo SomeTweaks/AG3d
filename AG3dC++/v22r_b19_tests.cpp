@@ -441,8 +441,9 @@ int main() {
                         break;
                     }
                 Require(!stack.empty(), "floor has rooms");
-                for (; !stack.empty(); stack.pop_back()) {
+                while (!stack.empty()) {
                     const std::uint32_t u = stack.back();
+                    stack.pop_back();
                     if (seen[u]) continue;
                     seen[u] = 1;
                     for (std::uint32_t v : adj[u])
@@ -547,12 +548,11 @@ int main() {
             for (const v22c::PlacedProp& pr : props) {
                 if (pr.zone != v22c::PlacedProp::Zone::AlongSpline) continue;
                 if (pr.arcLength >= 5.0f) continue;
-                const bool onSegment0 =
-                    pr.position[0] >= -pp.maxLateralOffset - 0.1f &&
-                    pr.position[0] <= 5.0f + pp.maxLateralOffset + 0.1f &&
-                    pr.position[2] >= -pp.maxLateralOffset - 0.1f &&
-                    pr.position[2] <= pp.maxLateralOffset + 0.1f;
-                if (!onSegment0) misplaced = true;
+                // Correct placement: x == arc (+ jitter) inside segment 0's
+                // span. The bug extrapolates onto segment 1, landing x at
+                // 5 +/- lateral (9.5 for the + side).
+                if (pr.position[0] > 5.0f + pp.spacingJitter + 0.1f)
+                    misplaced = true;
             }
             KnownIssue(misplaced,
                        "R2-PL2: PointAtArcLength binary search starts lo=1 so "
@@ -721,10 +721,18 @@ int main() {
             u32(0u); u32(0u); u32(0u); u32(0u);
 
             std::vector<std::uint8_t> file;
+            auto fu32 = [&file](std::uint32_t v) {
+                for (int s = 0; s < 32; s += 8)
+                    file.push_back(std::uint8_t(v >> s));
+            };
+            auto fu64 = [&file](std::uint64_t v) {
+                for (int s = 0; s < 64; s += 8)
+                    file.push_back(std::uint8_t(v >> s));
+            };
             const std::uint8_t magic[8] = {'A', 'G', 'S', 'C', '\r', '\n', 0x1a, 0};
             file.insert(file.end(), magic, magic + 8);
-            u32(1u);  // version 1
-            u64(payload.size());
+            fu32(1u);  // version 1
+            fu64(payload.size());
             file.insert(file.end(), payload.begin(), payload.end());
             std::ofstream out(path, std::ios::binary | std::ios::trunc);
             out.write(reinterpret_cast<const char*>(file.data()),
@@ -782,5 +790,6 @@ int main() {
     std::cout << "v22r_b19_tests: " << g_failures << " FAILURES\n";
     return 1;
 }
+
 
 

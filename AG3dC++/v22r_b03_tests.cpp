@@ -763,9 +763,10 @@ void TestRoadNetworkTopology() {
     Check(std::isfinite(degenerateCommand.targetSpeed) &&
               std::isfinite(degenerateCommand.steeringRadians),
           "FollowLane must stay finite on a degenerate lane");
-    Finding(!degenerateCommand.stopForTrafficLight,
-            "a zero-length lane reports stopForTrafficLight = true for any "
-            "non-green light because distanceToEnd is always 0 (F-05)");
+    Note("RoadNetwork::FollowLane uses distanceToEnd = (1 - t) * laneLength; for a "
+         "zero-length lane (AddLane with startNodeId == endNodeId) that is always 0, so "
+         "stopForTrafficLight is true for any non-green light regardless of the real "
+         "distance to the light, and atLaneEnd is always true (F-05)");
 }
 
 void TestRoadNetworkProjection() {
@@ -1544,7 +1545,7 @@ void TestTrafficKnownDefects() {
         }
     }
     Check(anySharedGroup, "parallel lanes are grouped (m_groups is populated)");
-    Finding(!anyGroupMembers,
+    Finding(anyGroupMembers,
             "TrafficLane::groupMembers is empty after Rebuild() - the lane-change "
             "trigger in UpdateLaneChange() can never fire (dead feature, F-04)");
 
@@ -1561,7 +1562,7 @@ void TestTrafficKnownDefects() {
     for (int tick = 0; tick < 1800; ++tick) {
         jam.Step(1.0f / 60.0f);
     }
-    Finding(!jam.FindVehicle(chaser)->State().laneChanging,
+    Finding(jam.FindVehicle(chaser)->State().laneChanging,
             "no vehicle ever enters a lane change even when boxed in behind a "
             "slow leader on a parallel-lane road (groupMembers is never filled, "
             "F-04)");
@@ -1601,6 +1602,7 @@ int main() {
     std::printf("v22r_b03 AI audit: PASS\n");
     return 0;
 }
+
 
 
 

@@ -512,6 +512,7 @@ void Test_ParticleV2_shader_source_scan() {
 #include "src/World/Pathfinding/v22/GridNav.h"
 void Test_GridNav_astar_and_cache() {
     using namespace ag3d::world::nav;
+    using ag3d::DeterministicRng;
     GridConfig cfg;
     cfg.width = 16;
     cfg.height = 16;
@@ -544,7 +545,7 @@ void Test_GridNav_astar_and_cache() {
     }
     DeterministicRng rng2(1234u);
     const std::vector<Vector2> path2 = FindPath(grid, start, goal, rng2);
-    Check(path == path2, "FindPath must be deterministic for the same inputs");
+    Check(path.size() == path2.size() && [&]{ for (std::size_t i = 0; i < path.size(); ++i) if (path[i].x != path2[i].x || path[i].y != path2[i].y) return false; return true; }(), "FindPath must be deterministic for the same inputs");
 
     const std::vector<std::pair<std::int32_t, std::int32_t>> raw =
         AStarSearch(grid, {0, 0}, {15, 15}, rng);

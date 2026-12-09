@@ -264,16 +264,39 @@ const DistrictTheme& ThemeForDistrict(DistrictType district) noexcept {
 
 BuildingArchetype SelectArchetype(const DistrictTheme& theme,
                                   DeterministicRng& rng) noexcept {
+    // Correct weighted sampling: draw ONE uniform r in [0, totalWeight), then
+    // walk the cumulative sum (drawing a fresh random per iteration skews the
+    // distribution — empirically proven: w=0.05 observed as 0.21).
+    float total = 0.0f;
+    for (std::size_t i = 0; i < kArchetypeCount; ++i) {
+        const float w = theme.archetypeWeights[i];
+        if (IsFinite(w) && w > 0.0f)
+            total += w;
+    }
+    if (total <= 0.0f) {
+        // All weights invalid: deterministic fallback to the largest raw weight.
+        std::size_t best = 0;
+        float bestW = theme.archetypeWeights[0];
+        for (std::size_t i = 1; i < kArchetypeCount; ++i) {
+            if (theme.archetypeWeights[i] > bestW) {
+                bestW = theme.archetypeWeights[i];
+                best = i;
+            }
+        }
+        return static_cast<BuildingArchetype>(best);
+    }
+    const float r = rng.NextFloat01() * total;
     float cumulative = 0.0f;
     for (std::size_t i = 0; i < kArchetypeCount; ++i) {
         const float w = theme.archetypeWeights[i];
-        if (!IsFinite(w) || w < 0.0f)
+        if (!IsFinite(w) || w <= 0.0f)
             continue;
         cumulative += w;
-        if (rng.NextFloat01() < cumulative) {
+        if (r < cumulative) {
             return static_cast<BuildingArchetype>(i);
         }
     }
+    return static_cast<BuildingArchetype>(kArchetypeCount - 1);
     // Fallback: pick the largest weight deterministically.
     std::size_t best = 0;
     float bestW = theme.archetypeWeights[0];
