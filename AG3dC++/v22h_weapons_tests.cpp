@@ -200,8 +200,8 @@ void TestBallisticDeterminismAndGolden() {
     doubleStep.dt = 2.0f * fixture.tuning.fixedDt;
     Require(RunTrajectoryHash(doubleStep) == hashA);
 
-    // Mixed, wildly uneven frame times (1/4/3/2 multiples of fixedDt): the
-    // state after the same number of ticks must be bit-identical.
+    // Mixed, uneven frame times (1/4/3/2 multiples of fixedDt): the state
+    // after the same number of ticks must be bit-identical.
     {
         BallisticSim mixed(fixture.tuning);
         const std::uint32_t idB = mixed.Spawn(fixture.origin, fixture.velocity, fixture.seed);
@@ -226,6 +226,7 @@ void TestBallisticDeterminismAndGolden() {
         Require(SameVector(reference.Projectile(idA).velocity, mixed.Projectile(idB).velocity));
         Require(BitEqual(reference.Projectile(idA).traveledDistance,
                         mixed.Projectile(idB).traveledDistance));
+        Require(reference.HistoryHash() == mixed.HistoryHash());
     }
 
     // Pinned golden hash: FNV-1a over the quantized 480-tick trajectory
@@ -285,6 +286,28 @@ void TestProjectileDropsUnderGravity() {
     }
     Require(velocityMonotonic); // gravity only: vy never increases
     Require(up.Projectile(upId).velocity.y < -40.0f);
+
+    // Lifetime expiry is exact in ticks too: 2 s at 1/60 = 120 ticks.
+    BallisticTuning shortLived = VacuumTuning(1.0f / 60.0f);
+    shortLived.maxLifetimeSeconds = 2.0f;
+    shortLived.maxRange = 0.0f;
+    shortLived.gravity = Vector3{};
+    BallisticSim expiring(shortLived);
+    const std::uint32_t expiringId = expiring.Spawn(Vector3{}, Vector3{100.0f, 0.0f, 0.0f});
+    for (int i = 0; i < 200; ++i) {
+        expiring.Step(1.0f / 60.0f);
+    }
+    Require(!expiring.Projectile(expiringId).active);
+    Require(expiring.Tick() == 200u);
+    bool sawLifetimeExpire = false;
+    for (const BallisticEvent& event : expiring.History()) {
+        if (event.kind == BallisticEventKind::Expire) {
+            sawLifetimeExpire = true;
+            Require(event.expireReason == ExpireReason::Lifetime);
+            Require(std::abs(event.timeSeconds - 2.0f) < 1.0e-4f);
+        }
+    }
+    Require(sawLifetimeExpire);
 }
 
 // -----------------------------------------------------------------------------
@@ -351,6 +374,7 @@ void TestPenetrationStopsAtHardMaterial() {
     Require(MaterialInfoFor(MaterialKind::Steel).hardness <
             MaterialInfoFor(MaterialKind::Armor).hardness);
     Require(MaterialInfoFor(MaterialKind::Armor).stopsTracers);
+    Require(!MaterialInfoFor(MaterialKind::Flesh).stopsTracers);
 
     BallisticTuning tuning = VacuumTuning(1.0f / 240.0f);
     tuning.gravity = Vector3{}; // keep the sweep straight along +x
@@ -458,6 +482,7 @@ void TestTracerEventsAndHistoryHash() {
     tuning.tracerJitterDegrees = 4.0f;      // coarse enough to see the seed
     tuning.maxLifetimeSeconds = 1.0f;       // 60 ticks
     tuning.gravity = Vector3{};             // straight flight
+    tuning.maxEvents = 8192;
 
     const auto run = [&](std::uint32_t seed) {
         BallisticSim sim(tuning);
@@ -505,8 +530,8 @@ void TestTracerEventsAndHistoryHash() {
     for (const BallisticEvent& event : sim.History()) {
         if (event.kind == BallisticEventKind::Tracer) {
             ++tracerEvents;
-            const std::uint64_t eventTick = static_cast<std::uint64_t>(std::lround(
-                static_cast<double>(event.timeSeconds) * 60.0));
+            const std::uint64_t eventTick = static_cast<std::uint64_t>(
+                std::lround(static_cast<double>(event.timeSeconds) * 60.0));
             Require(eventTick % 3u == 0u);
             Require(eventTick > 0u && eventTick < 60u);
             Require(IsFinite(event.jitterOffset.x));
@@ -526,10 +551,23 @@ void TestTracerEventsAndHistoryHash() {
     Require(sim.History().size() <= static_cast<std::size_t>(tuning.maxEvents));
     Require(sim.Tick() == 60u);
     Require(sim.ElapsedSeconds() > 0.99f);
+
+    // Bounded history: with a tiny cap the sim keeps running and drops old
+    // events instead of growing.
+    BallisticTuning bounded = tuning;
+    bounded.maxEvents = 32;
+    BallisticSim capped(bounded);
+    const std::uint32_t cappedId = capped.Spawn(Vector3{}, Vector3{250.0f, 0.0f, 0.0f}, 3u);
+    for (int i = 0; i < 600; ++i) {
+        capped.Step(tuning.fixedDt);
+    }
+    Require(!capped.Projectile(cappedId).active);
+    Require(capped.History().size() <= 32u);
+    Require(capped.PendingEventCount() <= 32u);
 }
 
 // -----------------------------------------------------------------------------
-//  WeaponSim helpers
+//  WeaponSim input helpers
 // -----------------------------------------------------------------------------
 
 [[nodiscard]] WeaponSimInput HoldInput(std::uint32_t seed, bool aiming) {
@@ -541,6 +579,10 @@ void TestTracerEventsAndHistoryHash() {
     input.origin = Vector3{0.0f, 1.6f, 0.0f};
     input.direction = Vector3{0.0f, 0.0f, 1.0f};
     return input;
+}
+
+[[nodiscard]] WeaponSimInput IdleInput() {
+    return WeaponSimInput{};
 }
 
 // -----------------------------------------------------------------------------
@@ -573,12 +615,16 @@ void TestFireRateTimingExactTicks() {
     Require(result.shots.size() == 1);
     Require(result.state == WeaponSimState::Ready);
     Require(result.roundsInMagazine == 30);
+    Require(result.reserveAmmo == 210);
     Require(BitEqual(result.shots[0].damage, rifle.damage));
     Require(BitEqual(result.shots[0].muzzleVelocity, rifle.muzzleVelocity));
     Require(result.shots[0].muzzleVelocity > 0.0f);
+    Require(BitEqual(result.shots[0].penetrationPower, rifle.penetrationPower));
     Require(Length(result.shots[0].direction) > 0.99f);
     Require(Length(result.shots[0].direction) < 1.01f);
     Require(result.spreadDegrees > 0.0f);
+    Require(weapon.ShotSerial() == 4u);
+    Require(weapon.RoundsInMagazine() == 26);
 
     // 700 rpm at 60 Hz -> 5 ticks between shots.
     const WeaponArchetypeDef& lmg = WeaponTable::Get(WeaponArchetypeId::LightMachineGun);
@@ -600,22 +646,17 @@ void TestFireRateTimingExactTicks() {
     Require(sixtyShotTicks[4] == 21);
 
     // A released trigger stops the fire; holding it again resumes on the
-    // remaining cooldown (no banking of idle time).
+    // remaining cooldown (idle time is never banked).
     WeaponSim resumed(rifle, 1.0f / 120.0f);
     for (int tick = 1; tick <= 12; ++tick) {
         resumed.Tick(input); // shot at tick 1
     }
     Require(resumed.Result().shotsFired == 1);
-    WeaponSimInput idle{};
-    idle.aiming = true;
     for (int tick = 1; tick <= 60; ++tick) { // 0.5 s of no fire
-        resumed.Tick(idle);
+        resumed.Tick(IdleInput());
     }
     Require(resumed.Result().shotsFired == 0);
-    WeaponSimInput again = input;
-    again.fireHeld = true;
-    again.firePressed = true;
-    resumed.Tick(again); // cooldown expired long ago -> fires immediately
+    resumed.Tick(input); // cooldown expired long ago -> fires immediately
     Require(resumed.Result().shotsFired == 1);
     Require(resumed.RoundsInMagazine() == 29);
 }
@@ -628,9 +669,7 @@ void TestSemiAutoLatch() {
     Require(!pistol.automatic);
 
     WeaponSim weapon(pistol, 1.0f / 60.0f);
-    WeaponSimInput held = HoldInput(0x11112222u, false);
-    held.fireHeld = true;
-    held.firePressed = true;
+    const WeaponSimInput held = HoldInput(0x11112222u, false);
 
     for (int tick = 1; tick <= 120; ++tick) { // 2 s of held trigger
         weapon.Tick(held);
@@ -639,22 +678,19 @@ void TestSemiAutoLatch() {
     Require(weapon.RoundsInMagazine() == pistol.magazineCapacity - 1);
 
     // Release and pull again: a fresh shot.
-    WeaponSimInput released{};
-    released.aiming = false;
     for (int tick = 1; tick <= 30; ++tick) {
-        weapon.Tick(released);
+        weapon.Tick(IdleInput());
     }
     Require(weapon.ShotSerial() == 1u);
+
     WeaponSimInput pull{};
     pull.firePressed = true;
     weapon.Tick(pull);
     Require(weapon.ShotSerial() == 2u);
     weapon.Tick(pull); // still latched (no release between pulls)
     Require(weapon.ShotSerial() == 2u);
-    weapon.Tick(released);
-    WeaponSimInput pull2{};
-    pull2.firePressed = true;
-    weapon.Tick(pull2);
+    weapon.Tick(IdleInput());
+    weapon.Tick(pull);
     Require(weapon.ShotSerial() == 3u);
 }
 
@@ -669,7 +705,7 @@ void TestMagReloadStateMachine() {
     Require(weapon.State() == WeaponSimState::Ready);
     Require(!weapon.IsReloading());
 
-    // Empty the magazine automatically (30 rounds at 600 rpm / 60 Hz).
+    // Empty the magazine automatically (30 rounds, 600 rpm at 60 Hz).
     const WeaponSimInput fire = HoldInput(0x22223333u, true);
     int fired = 0;
     for (int tick = 1; tick <= 600 && weapon.RoundsInMagazine() > 0; ++tick) {
@@ -681,26 +717,31 @@ void TestMagReloadStateMachine() {
     Require(weapon.State() == WeaponSimState::Empty);
     Require(weapon.ReserveAmmo() == 210);
 
-    // Auto-reload kicks in on the next trigger tick.
-    const int reloadStart = static_cast<int>(weapon.TickCount());
+    // Auto-reload kicks in on the next trigger tick; the empty reload lasts
+    // exactly 2.2 s = 132 ticks at 60 Hz.
+    const std::uint64_t reloadStartedAt = weapon.TickCount();
     for (int i = 0; i < 4 && !weapon.IsReloading(); ++i) {
         weapon.Tick(fire);
     }
     Require(weapon.IsReloading());
     Require(weapon.State() == WeaponSimState::Reloading);
-    Require(weapon.ReloadTicks(true) == 132); // 2.2 s at 60 Hz
+    Require(weapon.ReloadTicks(true) == 132);
+    Require(weapon.TickCount() - reloadStartedAt == 1u); // started first tick
 
-    // The reload takes exactly 132 ticks; it must still be running at 131.
-    for (int i = 0; i < 130; ++i) {
-        weapon.Tick(idle_input());
-        Require(weapon.IsReloading());
+    int reloadTicks = 0;
+    while (weapon.IsReloading() && reloadTicks < 131) {
+        weapon.Tick(IdleInput());
+        ++reloadTicks;
     }
-    weapon.Tick(idle_input());
+    Require(reloadTicks == 131); // still reloading one tick before the end
+    Require(weapon.IsReloading());
+    weapon.Tick(IdleInput());
     Require(!weapon.IsReloading());
+    Require(weapon.TickCount() - reloadStartedAt == 133u); // 1 start + 132 work
     Require(weapon.State() == WeaponSimState::Ready);
     Require(weapon.RoundsInMagazine() == 30);
     Require(weapon.ReserveAmmo() == 180);
-    Require(weapon.TickCount() - reloadStart == 134);
+    Require(weapon.IsReloading() == false);
 
     // Tactical reload (magazine not empty) uses reloadSeconds (also 2.2 s).
     for (int i = 0; i < 10; ++i) {
@@ -709,53 +750,502 @@ void TestMagReloadStateMachine() {
     Require(weapon.RoundsInMagazine() == 20);
     WeaponSimInput reload{};
     reload.reloadPressed = true;
+    const std::uint64_t tacticalStartedAt = weapon.TickCount();
     weapon.Tick(reload);
     Require(weapon.IsReloading());
     Require(weapon.ReloadTicks(false) == 132);
-    for (int i = 0; i < 131; ++i) {
-        weapon.Tick(reload_input_quiet());
-        Require(weapon.IsReloading());
+    int tacticalTicks = 0;
+    while (weapon.IsReloading() && tacticalTicks < 200) {
+        weapon.Tick(IdleInput());
+        ++tacticalTicks;
     }
-    weapon.Tick(reload_input_quiet());
+    Require(tacticalTicks == 132);
     Require(!weapon.IsReloading());
+    Require(weapon.TickCount() - tacticalStartedAt == 133u);
     Require(weapon.RoundsInMagazine() == 30);
     Require(weapon.ReserveAmmo() == 170);
 
     // A reload request on a full magazine is refused.
     WeaponSimInput refuse{};
     refuse.reloadPressed = true;
-    const bool started = weapon.Result().reloadStarted;
     weapon.Tick(refuse);
     Require(!weapon.IsReloading());
     Require(weapon.State() == WeaponSimState::Ready);
-    (void)started;
+    Require(weapon.RoundsInMagazine() == 30);
 
-    // Emptying the reserve: reloads only transfer what is left.
-    WeaponSim starved(rifle, 1.0f / 60.0f);
-    starved.TuningRef().startingReserveAmmo = 0;
-    Require(starved.ReserveAmmo() == 210); // tuning changes do not retro-apply
-    WeaponSim fromReserve(rifle, 1.0f / 60.0f);
-    for (int i = 0; i < 210; ++i) {
-        fromReserve.Tick(fire);
-        if (fromReserve.State() == WeaponSimState::Empty) {
-            break;
+    // Reloads only transfer what the reserve holds: with 10 rounds banked the
+    // magazine ends up partially loaded and the weapon stays empty afterwards.
+    WeaponArchetypeDef starvedDef = rifle;
+    starvedDef.startingReserveAmmo = 10;
+    WeaponSim starved(starvedDef, 1.0f / 60.0f);
+    Require(starved.ReserveAmmo() == 10);
+    int starvedFired = 0;
+    for (int tick = 1; tick <= 600 && starved.RoundsInMagazine() > 0; ++tick) {
+        starved.Tick(fire);
+        starvedFired += starved.Result().shotsFired;
+    }
+    Require(starvedFired == 30);
+    for (int i = 0; i < 400 && !starved.IsReloading(); ++i) {
+        starved.Tick(fire);
+    }
+    Require(starved.IsReloading());
+    int starvedReloadTicks = 0;
+    while (starved.IsReloading() && starvedReloadTicks < 300) {
+        starved.Tick(IdleInput());
+        ++starvedReloadTicks;
+    }
+    Require(starvedReloadTicks == 132);
+    Require(starved.RoundsInMagazine() == 10); // only 10 were available
+    Require(starved.ReserveAmmo() == 0);
+
+    // Empty the rest: no reserve left, so no auto-reload and the weapon stays
+    // empty no matter how long the trigger is held.
+    for (int tick = 1; tick <= 600 && starved.RoundsInMagazine() > 0; ++tick) {
+        starved.Tick(fire);
+    }
+    Require(starved.RoundsInMagazine() == 0);
+    Require(starved.ReserveAmmo() == 0);
+    Require(starved.State() == WeaponSimState::Empty);
+    for (int tick = 1; tick <= 600; ++tick) {
+        starved.Tick(fire);
+    }
+    Require(starved.State() == WeaponSimState::Empty);
+    Require(!starved.IsReloading());
+    Require(starved.Result().shotsFired == 0);
+}
+
+// -----------------------------------------------------------------------------
+//  9. Long run: no NaN, bounded pools, deterministic chain
+// -----------------------------------------------------------------------------
+
+// Weapon -> ballistics chain: the hot weapon spawns projectiles into a
+// ballistics sim, exactly the way GameplayWeapons is expected to drive them.
+struct ChainResult {
+    std::uint32_t historyHash = 0u;
+    std::size_t shots = 0u;
+    std::uint64_t weaponTicks = 0u;
+    std::uint64_t ballisticTicks = 0u;
+    int activeProjectiles = 0;
+    std::size_t historySize = 0u;
+};
+
+struct Chain {
+    WeaponSim weapon{WeaponTable::Get(WeaponArchetypeId::LightMachineGun), 1.0f / 60.0f};
+    std::vector<MaterialBand> bands{};
+    BallisticSim ballistics{};
+    std::uint32_t inputSeed = 0u;
+    std::size_t shots = 0u;
+
+    Chain() {
+        WeaponArchetypeDef def = WeaponTable::Get(WeaponArchetypeId::LightMachineGun);
+        def.startingReserveAmmo = 100000; // keep it firing for the whole run
+
+        BallisticTuning tuning = VacuumTuning(1.0f / 60.0f);
+        ApplyArchetypeBallistics(def, tuning);
+        tuning.maxRange = 460.0f;
+        tuning.maxLifetimeSeconds = 6.0f;
+        tuning.maxProjectiles = 48;
+        tuning.maxEvents = 512;
+        tuning.tracerEveryNthProjectile = 5u;
+        tuning.tracerEveryNTicks = 8;
+        tuning.tracerJitterDegrees = 1.5f;
+
+        bands.push_back(MaterialBand{20.0f, 25.0f, MaterialKind::SheetMetal, 6.0f});
+        bands.push_back(MaterialBand{40.0f, 45.0f, MaterialKind::Flesh, 25.0f});
+
+        weapon = WeaponSim(def, 1.0f / 60.0f);
+        ballistics = BallisticSim(tuning);
+        ballistics.SetImpactProbe(BandProbe, &bands);
+        inputSeed = 0x13579BDFu;
+    }
+
+    void Advance(float dt, int steps) {
+        const WeaponSimInput input = HoldInput(inputSeed, true);
+        for (int i = 0; i < steps; ++i) {
+            weapon.Step(dt, input);
+            for (const WeaponSimShot& shot : weapon.Result().shots) {
+                ballistics.Spawn(shot.origin, shot.direction * shot.muzzleVelocity, shot.randomSeed);
+                ++shots;
+            }
+            ballistics.Step(dt);
+
+            // Bounded pools / no NaN, sampled every 512 steps so the loop
+            // stays cheap but the invariants are exercised continuously.
+            if (i % 512 == 0) {
+                Require(ballistics.ActiveProjectileCount() <= 48);
+                Require(ballistics.ProjectileCapacity() == 48);
+                Require(ballistics.History().size() <= 512u);
+                Require(weapon.RoundsInMagazine() >= 0);
+                Require(weapon.ReserveAmmo() >= 0);
+                for (const BallisticProjectile& projectile : ballistics.Projectiles()) {
+                    Require(IsFinite(projectile.position.x));
+                    Require(IsFinite(projectile.position.y));
+                    Require(IsFinite(projectile.position.z));
+                    Require(IsFinite(projectile.velocity.x));
+                    Require(IsFinite(projectile.velocity.y));
+                    Require(IsFinite(projectile.velocity.z));
+                    Require(IsFinite(projectile.traveledDistance));
+                    Require(projectile.traveledDistance >= 0.0f);
+                    Require(IsFinite(projectile.ageSeconds));
+                    Require(projectile.ageSeconds >= 0.0f);
+                }
+            }
         }
     }
-    Require(fromReserve.State() == WeaponSimState::Empty);
-    Require(fromReserve.ReserveAmmo() == 210 || fromReserve.ReserveAmmo() == 180);
+
+    [[nodiscard]] ChainResult Result() const {
+        ChainResult result{};
+        result.historyHash = ballistics.HistoryHash();
+        result.shots = shots;
+        result.weaponTicks = weapon.TickCount();
+        result.ballisticTicks = ballistics.Tick();
+        result.activeProjectiles = ballistics.ActiveProjectileCount();
+        result.historySize = ballistics.History().size();
+        return result;
+    }
+
+    void VerifyNoNaN() const {
+        Require(IsFinite(weapon.CurrentSpreadDegrees()));
+        Require(IsFinite(weapon.CurrentRecoil().pitchDegrees));
+        Require(IsFinite(weapon.CurrentRecoil().yawDegrees));
+        Require(ballistics.SpawnedCount() == static_cast<std::uint32_t>(shots));
+        for (const BallisticEvent& event : ballistics.History()) {
+            Require(IsFinite(event.position.x));
+            Require(IsFinite(event.position.y));
+            Require(IsFinite(event.position.z));
+            Require(IsFinite(event.velocity.x));
+            Require(IsFinite(event.velocity.y));
+            Require(IsFinite(event.damage));
+            Require(event.damage >= 0.0f);
+        }
+    }
+};
+
+[[nodiscard]] Chain RunLongChain() {
+    Chain chain;
+    chain.Advance(1.0f / 60.0f, 50000);  // 50k ticks, 1 tick per Step
+    chain.Advance(1.0f / 30.0f, 50000);  // 100k ticks, 2 ticks per Step
+    return chain;
 }
 
-[[nodiscard]] WeaponSimInput idle_input() {
-    return WeaponSimInput{};
+void TestNoNaNOver100kSteps() {
+    const Chain chain = RunLongChain();
+    const ChainResult first = chain.Result();
+    chain.VerifyNoNaN();
+
+    Require(first.weaponTicks == 150000u);
+    Require(first.ballisticTicks == 150000u);
+    Require(first.shots > 1000u);
+    Require(first.activeProjectiles >= 0);
+    Require(first.activeProjectiles <= 48);
+    Require(first.historySize <= 512u);
+
+    // The whole chain is deterministic: an identical run must hash identically.
+    const Chain replay = RunLongChain();
+    const ChainResult second = replay.Result();
+    Require(second.historyHash == first.historyHash);
+    Require(second.shots == first.shots);
+    Require(second.weaponTicks == first.weaponTicks);
+    Require(second.ballisticTicks == first.ballisticTicks);
+
+    std::printf("  long run: %zu shots, %llu ticks, history hash 0x%08X\n",
+                first.shots, static_cast<unsigned long long>(first.ballisticTicks),
+                first.historyHash);
 }
 
-[[nodiscard]] WeaponSimInput reload_input_quiet() {
-    return WeaponSimInput{};
+// -----------------------------------------------------------------------------
+//  10. Weapon table + DPS math
+// -----------------------------------------------------------------------------
+void TestWeaponTableAndDps() {
+    Require(WeaponTable::Count() ==
+            static_cast<std::size_t>(WeaponArchetypeId::Count));
+    Require(std::strcmp(WeaponTable::Name(WeaponArchetypeId::Pistol), "Pistol") == 0);
+    Require(WeaponTable::Find("SniperRifle") != nullptr);
+    Require(WeaponTable::Find("AssaultRifle") == WeaponTable::Find("AssaultRifle"));
+    Require(WeaponTable::Find("NoSuchWeapon") == nullptr);
+
+    for (std::size_t i = 0; i < WeaponTable::Count(); ++i) {
+        const WeaponArchetypeDef def =
+            WeaponTable::Get(static_cast<WeaponArchetypeId>(static_cast<std::uint8_t>(i)));
+        Require(static_cast<std::size_t>(def.id) == i);
+        Require(!def.name.empty());
+        Require(def.damage > 0.0f);
+        Require(def.roundsPerMinute > 0.0f);
+        Require(def.magazineCapacity >= 1);
+        Require(def.startingReserveAmmo >= 0);
+        Require(def.reloadSeconds > 0.0f);
+        Require(def.emptyReloadSeconds >= def.reloadSeconds);
+        Require(def.hipSpreadDegrees > 0.0f);
+        Require(def.maxSpreadDegrees > 0.0f);
+        Require(def.BurstDps() > 0.0f);
+        Require(def.SustainedDps() > 0.0f);
+        Require(def.SustainedDps() <= def.BurstDps() + 1.0e-3f);
+        Require(def.TimeToEmptySeconds() > 0.0f);
+        Require(IsFinite(def.SustainedDps()));
+    }
+
+    // Pinned DPS values (damage * magazine / (magazine firing time + reload)).
+    const WeaponArchetypeDef& rifle = WeaponTable::Get(WeaponArchetypeId::AssaultRifle);
+    const double rifleExpected = 24.0 * 30.0 / (30.0 * (60.0 / 600.0) + 2.2);
+    Require(std::abs(rifle.SustainedDps() - rifleExpected) < 1.0e-3);
+
+    const WeaponArchetypeDef& smg = WeaponTable::Get(WeaponArchetypeId::SubmachineGun);
+    const double smgExpected = 18.0 * 32.0 / (32.0 * (60.0 / 900.0) + 2.1);
+    Require(std::abs(smg.SustainedDps() - smgExpected) < 1.0e-3);
+
+    const WeaponArchetypeDef& shotgun = WeaponTable::Get(WeaponArchetypeId::Shotgun);
+    const double shotgunExpected = 14.0 * 9.0 * 8.0 / (8.0 * (60.0 / 75.0) + 3.4);
+    Require(std::abs(shotgun.SustainedDps() - shotgunExpected) < 1.0e-3);
+
+    const WeaponArchetypeDef& lmg = WeaponTable::Get(WeaponArchetypeId::LightMachineGun);
+    const WeaponArchetypeDef& sniper = WeaponTable::Get(WeaponArchetypeId::SniperRifle);
+    const WeaponArchetypeDef& pistol = WeaponTable::Get(WeaponArchetypeId::Pistol);
+
+    // Sanity ordering: sustained damage of an LMG beats a sniper rifle.
+    Require(lmg.SustainedDps() > sniper.SustainedDps());
+    Require(rifle.SustainedDps() > pistol.SustainedDps());
+    Require(sniper.BurstDps() > rifle.BurstDps());      // sniper hits hardest
+    Require(shotgun.SustainedDps() > pistol.SustainedDps());
+
+    // Ballistic bridge: the tuning mirrors the archetype.
+    BallisticTuning tuning{};
+    ApplyArchetypeBallistics(sniper, tuning);
+    Require(BitEqual(tuning.baseDamage, sniper.damage));
+    Require(BitEqual(tuning.maxRange, sniper.maxRange));
+    Require(BitEqual(tuning.penetrationPower, sniper.penetrationPower));
+    Require(BitEqual(tuning.linearDrag, sniper.linearDrag));
+    Require(BitEqual(tuning.gravityScale, sniper.gravityScale));
+    Require(tuning.tracerEveryNthProjectile == sniper.tracerEveryNthProjectile);
+}
+
+// -----------------------------------------------------------------------------
+//  11. Seeded recoil patterns
+// -----------------------------------------------------------------------------
+void TestSeededRecoilPatternDeterminism() {
+    const WeaponArchetypeDef& rifle = WeaponTable::Get(WeaponArchetypeId::AssaultRifle);
+    const RecoilPatternV22 patternA = rifle.BuildRecoilPattern();
+    const RecoilPatternV22 patternB = rifle.BuildRecoilPattern();
+
+    Require(patternA.points.size() == static_cast<std::size_t>(rifle.recoilPointCount));
+    Require(patternA.points.size() == patternB.points.size());
+    Require(patternA.recoveryDegreesPerSecond == patternB.recoveryDegreesPerSecond);
+    for (std::size_t i = 0; i < patternA.points.size(); ++i) {
+        Require(BitEqual(patternA.points[i].pitchDegrees, patternB.points[i].pitchDegrees));
+        Require(BitEqual(patternA.points[i].yawDegrees, patternB.points[i].yawDegrees));
+    }
+    Require(IsFinite(patternA.points[0].pitchDegrees));
+
+    // Cumulative vertical climb.
+    for (std::size_t i = 1; i < patternA.points.size(); ++i) {
+        Require(patternA.points[i].pitchDegrees > patternA.points[i - 1].pitchDegrees);
+        Require(std::abs(patternA.points[i].yawDegrees) < 1.0f);
+    }
+
+    // Sample wraps modulo the pattern length.
+    Require(BitEqual(patternA.Sample(patternA.points.size()).pitchDegrees,
+                    patternA.points[0].pitchDegrees));
+    Require(BitEqual(patternA.Sample(patternA.points.size() + 2u).yawDegrees,
+                    patternA.points[2u].yawDegrees));
+
+    // A different seed produces a different pattern.
+    WeaponArchetypeDef tweaked = rifle;
+    tweaked.recoilSeed = 0xDEADBEEFu;
+    const RecoilPatternV22 tweakedPattern = tweaked.BuildRecoilPattern();
+    bool differs = false;
+    for (std::size_t i = 0; i < tweakedPattern.points.size(); ++i) {
+        differs = differs || !BitEqual(tweakedPattern.points[i].yawDegrees,
+                                       patternA.points[i].yawDegrees);
+    }
+    Require(differs);
+
+    // Two WeaponSim instances rebuild the identical pattern.
+    const WeaponSim one(rifle, 1.0f / 120.0f);
+    const WeaponSim two(rifle, 1.0f / 120.0f);
+    Require(one.RecoilPattern().points.size() == two.RecoilPattern().points.size());
+    for (std::size_t i = 0; i < one.RecoilPattern().points.size(); ++i) {
+        Require(BitEqual(one.RecoilPattern().points[i].pitchDegrees,
+                        two.RecoilPattern().points[i].pitchDegrees));
+        Require(BitEqual(one.RecoilPattern().points[i].yawDegrees,
+                        two.RecoilPattern().points[i].yawDegrees));
+    }
+
+    // Spread and recoil grow while firing and recover afterwards.
+    const WeaponSim firing(rifle, 1.0f / 120.0f);
+    const WeaponSimInput input = HoldInput(0x01020304u, true);
+    const float baseSpread = firing.CurrentSpreadDegrees();
+    const RecoilPointV22 baseRecoil = firing.CurrentRecoil();
+    Require(baseRecoil.pitchDegrees == 0.0f);
+    Require(baseRecoil.yawDegrees == 0.0f);
+    for (int tick = 1; tick <= 37; ++tick) {
+        firing.Tick(input);
+    }
+    Require(firing.CurrentSpreadDegrees() > baseSpread);
+    Require(firing.CurrentRecoil().pitchDegrees > baseRecoil.pitchDegrees);
+    Require(firing.CurrentRecoil().pitchDegrees ==
+            firing.RecoilPattern().Sample(3u).pitchDegrees);
+    for (int tick = 1; tick <= 600; ++tick) {
+        firing.Tick(IdleInput());
+    }
+    Require(firing.CurrentSpreadDegrees() <= baseSpread + 1.0e-4f);
+    Require(firing.CurrentRecoil().pitchDegrees == 0.0f);
+    Require(firing.CurrentRecoil().yawDegrees == 0.0f);
+}
+
+// -----------------------------------------------------------------------------
+//  12. JSON-free plain serialization
+// -----------------------------------------------------------------------------
+[[nodiscard]] bool SameWeaponDef(const WeaponArchetypeDef& lhs, const WeaponArchetypeDef& rhs) {
+    if (lhs.id != rhs.id || lhs.name != rhs.name) return false;
+    if (!BitEqual(lhs.damage, rhs.damage)) return false;
+    if (!BitEqual(lhs.muzzleVelocity, rhs.muzzleVelocity)) return false;
+    if (!BitEqual(lhs.maxRange, rhs.maxRange)) return false;
+    if (!BitEqual(lhs.linearDrag, rhs.linearDrag)) return false;
+    if (!BitEqual(lhs.gravityScale, rhs.gravityScale)) return false;
+    if (!BitEqual(lhs.penetrationPower, rhs.penetrationPower)) return false;
+    if (!BitEqual(lhs.projectileMass, rhs.projectileMass)) return false;
+    if (!BitEqual(lhs.projectileRadius, rhs.projectileRadius)) return false;
+    if (!BitEqual(lhs.rangeDamageRetention, rhs.rangeDamageRetention)) return false;
+    if (!BitEqual(lhs.roundsPerMinute, rhs.roundsPerMinute)) return false;
+    if (lhs.magazineCapacity != rhs.magazineCapacity) return false;
+    if (lhs.startingReserveAmmo != rhs.startingReserveAmmo) return false;
+    if (lhs.pelletsPerShot != rhs.pelletsPerShot) return false;
+    if (lhs.automatic != rhs.automatic) return false;
+    if (lhs.autoReloadOnEmpty != rhs.autoReloadOnEmpty) return false;
+    if (!BitEqual(lhs.reloadSeconds, rhs.reloadSeconds)) return false;
+    if (!BitEqual(lhs.emptyReloadSeconds, rhs.emptyReloadSeconds)) return false;
+    if (!BitEqual(lhs.hipSpreadDegrees, rhs.hipSpreadDegrees)) return false;
+    if (!BitEqual(lhs.aimSpreadDegrees, rhs.aimSpreadDegrees)) return false;
+    if (!BitEqual(lhs.perShotSpreadDegrees, rhs.perShotSpreadDegrees)) return false;
+    if (!BitEqual(lhs.maxSpreadDegrees, rhs.maxSpreadDegrees)) return false;
+    if (!BitEqual(lhs.spreadRecoveryDegreesPerSecond, rhs.spreadRecoveryDegreesPerSecond)) return false;
+    if (lhs.recoilSeed != rhs.recoilSeed) return false;
+    if (lhs.recoilPointCount != rhs.recoilPointCount) return false;
+    if (!BitEqual(lhs.recoilPitchDegreesPerShot, rhs.recoilPitchDegreesPerShot)) return false;
+    if (!BitEqual(lhs.recoilPitchGrowth, rhs.recoilPitchGrowth)) return false;
+    if (!BitEqual(lhs.recoilYawJitterDegrees, rhs.recoilYawJitterDegrees)) return false;
+    if (!BitEqual(lhs.recoilYawDriftDegrees, rhs.recoilYawDriftDegrees)) return false;
+    if (!BitEqual(lhs.recoilRecoveryDegreesPerSecond, rhs.recoilRecoveryDegreesPerSecond)) return false;
+    if (lhs.tracerEveryNthProjectile != rhs.tracerEveryNthProjectile) return false;
+    return true;
+}
+
+void TestSerializationRoundTrip() {
+    // 1. Every archetype round-trips bit-exactly through the plain text
+    //    format, including the derived recoil pattern.
+    for (std::size_t i = 0; i < WeaponTable::Count(); ++i) {
+        const WeaponArchetypeDef def =
+            WeaponTable::Get(static_cast<WeaponArchetypeId>(static_cast<std::uint8_t>(i)));
+
+        std::string text;
+        Require(SerializeWeaponDef(def, text));
+        Require(text.rfind("AG3D.WEAPON.DEF.1", 0) == 0);
+        Require(text.find('\n') != std::string::npos);
+
+        WeaponArchetypeDef restored{};
+        Require(DeserializeWeaponDef(text.data(), text.size(), restored));
+        Require(SameWeaponDef(def, restored));
+
+        const RecoilPatternV22 original = def.BuildRecoilPattern();
+        const RecoilPatternV22 copy = restored.BuildRecoilPattern();
+        Require(original.points.size() == copy.points.size());
+        for (std::size_t p = 0; p < original.points.size(); ++p) {
+            Require(BitEqual(original.points[p].pitchDegrees, copy.points[p].pitchDegrees));
+            Require(BitEqual(original.points[p].yawDegrees, copy.points[p].yawDegrees));
+        }
+
+        // Re-serializing the restored definition must be byte-identical.
+        std::string again;
+        Require(SerializeWeaponDef(restored, again));
+        Require(again == text);
+    }
+
+    // 2. Payloads with a foreign header are rejected, not half-applied.
+    WeaponArchetypeDef garbage{};
+    const char* foreign = "AG3D.WEAPON.STATE.1\nid=2\n";
+    Require(!DeserializeWeaponDef(foreign, std::strlen(foreign), garbage));
+    const char* truncated = "AG3D.WEAPON.DEF.1"; // no newline, no keys
+    Require(DeserializeWeaponDef(truncated, std::strlen(truncated), garbage)); // header only: defaults
+    Require(!DeserializeWeaponDef(nullptr, 0u, garbage));
+
+    // 3. WeaponSim state round-trips and both instances stay in lockstep.
+    const WeaponArchetypeDef& rifle = WeaponTable::Get(WeaponArchetypeId::AssaultRifle);
+    WeaponSim sim(rifle, 1.0f / 60.0f);
+    const WeaponSimInput fire = HoldInput(0xCAFEBABEu, true);
+    for (int tick = 1; tick <= 137; ++tick) {
+        WeaponSimInput input = fire;
+        input.reloadPressed = (tick == 64);
+        sim.Step(1.0f / 60.0f, input);
+    }
+    std::string state;
+    Require(SerializeWeaponSim(sim, state));
+    Require(state.rfind("AG3D.WEAPON.STATE.1", 0) == 0);
+
+    WeaponSim restored{};
+    Require(DeserializeWeaponSim(state.data(), state.size(), restored));
+
+    const WeaponSimSnapshot before = sim.Snapshot();
+    const WeaponSimSnapshot after = restored.Snapshot();
+    Require(before.archetype == after.archetype);
+    Require(before.roundsInMagazine == after.roundsInMagazine);
+    Require(before.reserveAmmo == after.reserveAmmo);
+    Require(before.reloading == after.reloading);
+    Require(before.reloadTicksRemaining == after.reloadTicksRemaining);
+    Require(before.cooldownTicks == after.cooldownTicks);
+    Require(before.shotSerial == after.shotSerial);
+    Require(before.recoilIndex == after.recoilIndex);
+    Require(before.ticks == after.ticks);
+    Require(before.semiAutoLatch == after.semiAutoLatch);
+    Require(BitEqual(before.spreadDegrees, after.spreadDegrees));
+    Require(BitEqual(before.recoilPitchDegrees, after.recoilPitchDegrees));
+    Require(BitEqual(before.recoilYawDegrees, after.recoilYawDegrees));
+    Require(BitEqual(before.fixedDt, after.fixedDt));
+    Require(restored.FireIntervalTicks() == sim.FireIntervalTicks());
+    Require(restored.RoundsInMagazine() == sim.RoundsInMagazine());
+
+    // Lockstep from the restored snapshot, including a reload.
+    for (int tick = 1; tick <= 400; ++tick) {
+        WeaponSimInput input = fire;
+        input.reloadPressed = (tick == 120);
+        sim.Step(1.0f / 60.0f, input);
+        restored.Step(1.0f / 60.0f, input);
+        Require(sim.Result().shotsFired == restored.Result().shotsFired);
+        Require(sim.RoundsInMagazine() == restored.RoundsInMagazine());
+        Require(sim.State() == restored.State());
+    }
+    Require(BitEqual(sim.CurrentSpreadDegrees(), restored.CurrentSpreadDegrees()));
+    Require(BitEqual(sim.CurrentRecoil().pitchDegrees, restored.CurrentRecoil().pitchDegrees));
+    Require(BitEqual(sim.CurrentRecoil().yawDegrees, restored.CurrentRecoil().yawDegrees));
+    Require(sim.ShotSerial() == restored.ShotSerial());
+    Require(sim.TickCount() == restored.TickCount());
+    Require(sim.TickCount() > 500u);
+
+    // Snapshot serialization is deterministic as well.
+    std::string stateAgain;
+    Require(SerializeWeaponSim(sim, stateAgain));
+    std::string stateRestored;
+    Require(SerializeWeaponSim(restored, stateRestored));
+    Require(stateAgain == stateRestored);
 }
 
 } // namespace
 
 int main() {
     std::printf("v22h_weapons_tests: BallisticsV22 + WeaponTuningV22\n");
+
+    TestBallisticDeterminismAndGolden();
+    TestProjectileDropsUnderGravity();
+    TestDragSlowsProjectile();
+    TestPenetrationStopsAtHardMaterial();
+    TestTracerEventsAndHistoryHash();
+
+    TestFireRateTimingExactTicks();
+    TestSemiAutoLatch();
+    TestMagReloadStateMachine();
+    TestNoNaNOver100kSteps();
+    TestWeaponTableAndDps();
+    TestSeededRecoilPatternDeterminism();
+    TestSerializationRoundTrip();
+
+    std::printf("PASS: %d/%d checks\n", g_passes, g_tests);
     return 0;
 }

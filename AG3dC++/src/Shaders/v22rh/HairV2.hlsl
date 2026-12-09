@@ -16,13 +16,21 @@
 //   Object (b1) : World, Tint, Extra, Extra2, Extra3
 //   Bones  (b2) : BoneMatrices[64]  (only when REHUMAN_SKINNED is defined)
 //
-// Object field meaning (v2 semantics)
-//   Extra.x  root to tip gradient  Extra.y  shine
-//   Extra.z  frizz                 Extra.w  anisotropy
-//   Extra2.x grey                  Extra2.y density
-//   Extra2.z alpha cutoff          Extra2.w translucency
-//   Extra3.x card depth offset     Extra3.y wind sway
-//   Extra3.z clumpiness            Extra3.w wetness
+// Object field meaning (matches what EditorApp uploads for the hair slot)
+//   Extra.x  roughness        Extra.y  shine
+//   Extra.z  frizz            Extra.w  anisotropy
+//   Extra2.x grey             Extra2.y density
+//   Extra2.z strand thickness in microns
+//   Extra2.w root to tip gradient
+//   Extra3.x clumpiness       Extra3.y wetness
+//   Extra3.z card depth offset Extra3.w unused
+//
+// NOTE on Extra2.z: the legacy ReHumanHair.hlsl treats this slot as an
+// alpha cutoff, but EditorApp uploads the strand thickness in microns
+// (35..140).  Comparing an alpha in [0,1] against 70 discards every
+// fragment, so the legacy hair is fully clipped.  This shader reads the
+// value as a strand thickness (microns) and derives the card coverage from
+// it instead, which is what the uploaded data actually means.
 //
 // Resources
 //   t0 Albedo, t1 ShadowMap, t2 CardAlpha, t3 FlowNoise
@@ -58,9 +66,9 @@ cbuffer Object : register(b1)
 {
     float4x4 World;
     float4 Tint;
-    float4 Extra;   // x root to tip, y shine, z frizz, w anisotropy
-    float4 Extra2;  // x grey, y density, z alpha cutoff, w translucency
-    float4 Extra3;  // x card depth offset, y wind sway, z clumpiness, w wetness
+    float4 Extra;   // x roughness, y shine, z frizz, w anisotropy
+    float4 Extra2;  // x grey, y density, z strand thickness (microns), w root to tip
+    float4 Extra3;  // x clumpiness, y wetness, z card depth offset, w unused
 };
 
 #ifdef REHUMAN_SKINNED
@@ -204,6 +212,14 @@ float HairV2_KajiyaKay(float3 tangent, float3 halfVector, float exponent)
     return pow(sinTH, exponent);
 }
 
+// sRGB swatch to linear reflectance (the descriptor stores display values).
+float3 HairV2_SrgbToLinear(float3 colour)
+{
+    const float3 low = colour / 12.92f;
+    const float3 high = pow((colour + 0.055f) / 1.055f, float3(2.4f));
+    return lerp(low, high, step(0.04045f, colour));
+}
+
 float4 PSMain(VSOut input) : SV_TARGET
 {
     // ---- card alpha ------------------------------------------------------
@@ -211,10 +227,11 @@ float4 PSMain(VSOut input) : SV_TARGET
     // below is what actually shapes the silhouette.
     const float cardAlpha = CardAlpha.Sample(LinearSampler, input.uv).r;
     const float alpha = cardAlpha * input.color.a;
-    // The engine historically uploaded the strand thickness in microns into
-    // this slot; clamping keeps such a value at "keep everything".
-    const float alphaCutoff = saturate(Extra2.z);
-    clip(alpha - alphaCutoff);
+    // The strand thickness in microns (35..140) maps to a coverage: a thin
+    // strand covers less of the card than a thick one.
+    const float thicknessMicrons = saturate((Extra2.z - 30.0f) / 110.0f);
+    const float coverage = lerp(0.55f, 1.0f, thicknessMicrons);
+    clip(alpha * coverage - 0.35f);
 
     const float3 viewDirection = normalize(CameraPos.xyz - input.worldPosition);
     const float3 normal = normalize(input.normal);
@@ -225,17 +242,18 @@ float4 PSMain(VSOut input) : SV_TARGET
     // Clumping bends neighbouring strands towards each other.  The low
     // frequency noise groups the strands into wet looking locks.
     const float clumpNoise = Fbm2Low(input.uv * float2(5.0f, 2.0f) + 4.0f);
-    const float clump = saturate(Extra3.z) * (0.35f + 0.65f * clumpNoise);
+    const float clump = saturate(Extra3.x) * (0.35f + 0.65f * clumpNoise);
     strand = normalize(strand + normal * (clump - 0.5f) * 0.35f);
 
     const float3 bitangent = normalize(cross(normal, strand));
 
     // ---- colour ----------------------------------------------------------
     float3 albedo = Albedo.Sample(LinearSampler, input.uv).rgb;
-    albedo *= Tint.rgb * input.color.rgb;
+    albedo *= HairV2_SrgbToLinear(saturate(input.color.rgb)) * saturate(Tint.rgb);
 
     // Root to tip gradient: the roots are darker and denser, the tips lighter.
-    const float tip = saturate(input.uv.y * saturate(Extra.x));
+    const float rootToTip = saturate(Extra2.w);
+    const float tip = saturate(input.uv.y * rootToTip);
     albedo = lerp(albedo * 0.55f, albedo * 1.35f, tip);
 
     // Grey hair desaturates towards a neutral silver, and the tips of grey
@@ -252,7 +270,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float flowDetail = FlowNoise.Sample(LinearSampler, input.uv * 4.0f).r;
     albedo *= lerp(1.0f, flowDetail, 0.15f);
 
-    albedo = clamp(albedo, float3(0.01f, 0.008f, 0.006f), float3(0.5f, 0.45f, 0.4f));
+    albedo = clamp(albedo, float3(0.004f, 0.003f, 0.002f), float3(0.5f, 0.45f, 0.4f));
 
     // ---- lighting --------------------------------------------------------
     const float3 lightDirection = normalize(-SunDir.xyz);
@@ -274,7 +292,9 @@ float4 PSMain(VSOut input) : SV_TARGET
     //   TRT : secondary coloured highlight, tangent shifted towards the root
     //   TT  : transmission lobe, broad and tinted by the albedo
     const float shine = saturate(Extra.y);
-    const float exponent = lerp(180.0f, 420.0f, shine);
+    const float roughness = clamp(Extra.x, 0.05f, 0.9f);
+    // A rougher strand spreads the highlight over a wider band.
+    const float exponent = lerp(420.0f, 90.0f, roughness);
     const float R = HairV2_KajiyaKay(strand, halfVector, exponent);
 
     const float3 rootShift = normalize(strand - normal * 0.06f);
@@ -291,9 +311,9 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     // ---- wetness ---------------------------------------------------------
     // The shader visible weather wetness is the live cloud / storm coverage
-    // control in SkyParams.w; Extra3.w adds a per character override.
+    // control in SkyParams.w; Extra3.y adds a per character override.
     const float weatherWet = WeatherWetness01(SkyParams.w);
-    const float wet = saturate(max(weatherWet, saturate(Extra3.w)));
+    const float wet = saturate(max(weatherWet, saturate(Extra3.y)));
     // Wet hair is darker, tighter and glossier.
     albedo *= lerp(1.0f, 0.58f, wet);
     const float wetSpecular = lerp(1.0f, 2.1f, wet);
@@ -303,7 +323,8 @@ float4 PSMain(VSOut input) : SV_TARGET
     // backlit hair glow.
     const float back = saturate(dot(viewDirection, -lightDirection));
     const float grazing = pow(1.0f - NdotV, 3.0f);
-    const float translucency = saturate(Extra2.w) * lerp(1.0f, 0.6f, wet);
+    // Wet strands clump and block more light, so they transmit less.
+    const float translucency = lerp(0.35f, 0.18f, wet);
     const float3 transmission = albedo *
         (pow(back, 4.0f) * 0.5f + pow(back, 12.0f) * 0.3f + grazing * 0.4f) *
         translucency * float3(1.0f, 0.8f, 0.55f);

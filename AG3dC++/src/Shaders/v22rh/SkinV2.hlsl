@@ -133,7 +133,7 @@ VSOut VSMain(VSIn input)
 // The character descriptor stores skin, hair and garment colours as display
 // values (a light skin swatch is around 0.8), while the renderer works in
 // linear light.  Converting here keeps the albedo physically meaningful: a
-// linear skin reflectance never exceeds the 0.45 ceiling used below.
+// linear skin reflectance never exceeds the 0.45 ceiling applied below.
 float3 SrgbToLinear(float3 colour)
 {
     const float3 low = colour / 12.92f;
@@ -260,7 +260,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float poreMask = saturate(poreField.x * 1.4f - 0.2f);
 
     normal = normalize(normal
-        - (tangent * poreSlope.x + bitangent * poreSlope.y) * (0.00018f * microStrength));
+        - (tangent * poreSlope.x + bitangent * poreSlope.y) * (0.00006f * microStrength));
 
     // ------------------------------------------------------------------------
     // Albedo
@@ -335,9 +335,18 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float depth = lerp(0.55f, 0.03f, thinness);
     const float3 transmittance = SkinV2_Transmittance(depth, Extra3.x);
 
+    // Hue preserving version of the transmittance: the per channel ratio
+    // turns the scattering warm without changing the overall brightness.
+    const float3 scatterTint = clamp(
+        transmittance / max(dot(transmittance, float3(0.2126f, 0.7152f, 0.0722f)), 1.0e-4f),
+        0.5f, 2.0f);
+    const float subsurfaceAmount = saturate(Extra.y);
+    const float3 diffusionTint = lerp(float3(1.0f, 1.0f, 1.0f), scatterTint,
+                                      subsurfaceAmount * (0.30f + 0.70f * thinness));
+
     // Wrapped diffuse: light diffuses sideways under the skin, so the
     // terminator is soft instead of hard.
-    const float wrapWidth = 0.25f + 0.55f * saturate(Extra.y);
+    const float wrapWidth = 0.25f + 0.55f * subsurfaceAmount;
     const float wrap = saturate((dot(normal, lightDirection) + wrapWidth) /
                                 (1.0f + wrapWidth));
 
@@ -380,14 +389,14 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     // Diffuse: the surface term is the plain albedo, the scattering term
     // carries the wavelength dependent bleed.
-    const float3 diffuse = albedo * (wrap + 0.15f * saturate(Extra.y)) *
+    const float3 diffuse = albedo * diffusionTint * (wrap + 0.15f * subsurfaceAmount) *
                             SunColor.rgb * NdotL * shadow;
 
     // Transmission: light that entered the other side of a thin part and
     // scattered through.  This is the classic glow of a backlit ear.
     const float back = pow(saturate(dot(viewDirection, -lightDirection)), 5.0f);
     const float3 transmission = albedo * back * transmittance * thinness *
-                                SunColor.rgb * saturate(Extra.y) * shadow;
+                                SunColor.rgb * subsurfaceAmount * shadow;
 
     // Fresnel rim: the warm glow around the silhouette of a limb.  The
     // per channel transmittance keeps the rim red.
