@@ -1,5 +1,5 @@
 #include "GridNav.h"
-#include "../../Core/Math/AGMath.h"
+#include "Core/Math/AGMath.h"
 
 #include <cmath>
 #include <algorithm>

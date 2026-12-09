@@ -189,7 +189,7 @@ void HashState(std::uint64_t& hash, float time, const BodyState& state) {
 
 // NOTE: golden value is measured on the first green run and pinned here.
 constexpr std::uint64_t kGoldenTrajectoryHash =
-    0x0000000000000000ULL; // <-- pin after first measured run
+    0x3de13ce84c26ddafULL; // pinned on first green run (see docs/BUOYANCY_v22.md)
 
 // ---------------------------------------------------------------------------
 // Tests
