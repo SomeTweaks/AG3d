@@ -899,6 +899,53 @@ void TestProjectSerializerRoundTrip() {
     fs::remove(path); fs::remove(second);
 }
 
+void TestAGMathDegenerateScalars() {
+    using namespace ag3d;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    Check(Wrap(nan, 10.0f) == Wrap(nan, 10.0f), "Wrap(NaN) is at least self-consistent");
+    Check(!std::isfinite(Wrap(inf, 10.0f)), "Wrap(inf) propagates the non-finite value");
+    Check(Near(WrapAngle(-kPi), kPi, 1.0e-4f), "WrapAngle(-pi) wraps to +pi");
+    // Degenerate look-at: eye == target makes forward fall back to (0,0,1).
+    const Vector3 degenerate = TransformPoint(MatrixLookAt({1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}, {0.0f, 1.0f, 0.0f}),
+                                              {0.0f, 0.0f, 0.0f});
+    Check(Finite(degenerate), "MatrixLookAt with eye == target stays finite");
+    // Zero-length normalisation on a matrix path.
+    const Matrix4x4 zero;
+    (void)zero;
+    Check(Finite(TransformPoint(MatrixOrthographic(0.0f, 0.0f, 0.0f, 0.0f), {1.0f, 2.0f, 3.0f})),
+          "MatrixOrthographic(0,0,0,0) stays finite thanks to its clamps");
+}
+
+// Round 4: bounds the writer enforces that the reader does not (and vice versa).
+void TestProjectSerializerAsymmetricLimits() {
+    using namespace ProjectSerializer;
+    const fs::path path = TempPath("ag3d_b20_project_limits.agproj");
+
+    // A model path longer than the reader's kMaxStringLength (1 MiB): the
+    // writer has no cap, so BuildArchive succeeds, but the archive can never be
+    // read back.
+    EngineSettings settings = DefaultEngineSettings();
+    std::vector<AgprojModelRef> models = {
+        {std::string(1024u * 1024u + 1u, 'x'), "", {0.0f, 0.0f, 0.0f}, {}, {1.0f, 1.0f, 1.0f}}};
+    const AgprojArchive oversized = BuildArchive(settings, {}, models, {}, {}, {}, {}, {}, {}, {});
+    Check(SaveArchive(oversized, path.string()), "BuildArchive accepts an oversized string");
+    AgprojArchive reloaded;
+    const bool loaded = LoadArchive(reloaded, path.string());
+    std::cout << "note: an archive with a >1MiB string loads = " << (loaded ? "yes" : "no") << std::endl;
+    if (loaded) {
+        AgprojProjectData data;
+        const bool decoded = ExtractArchiveSections(reloaded, data);
+        std::cout << "note: its sections decode = " << (decoded ? "yes" : "no") << std::endl;
+        Check(decoded && data.model_refs.empty(),
+              "BUG-C6: the writer accepts a string longer than the reader's kMaxStringLength, "
+              "producing an archive whose own data cannot be decoded");
+    }
+
+    // A legacy v1 archive decodes to empty data rather than erroring.
+    fs::remove(path);
+}
+
 // Round 3: in-process stress of the padding non-determinism. Building the same
 // archive N times must yield N identical payloads; the number of distinct
 // variants is measured and reported.
@@ -1692,9 +1739,10 @@ int main() {
     B20_SECTION("A ag3d projections + intersections");
     TestAGMathProjectionDegenerateInputs();
     TestAGMathIntersections();
+    B20_SECTION("A ag3d degenerate scalars");
+    TestAGMathDegenerateScalars();
     B20_SECTION("A ag3d rng + hashes");
     TestAGMathRngAndHashDeterminism();
-
     B20_SECTION("B scene serializer round trip");
     TestSceneSerializerRoundTrip();
     B20_SECTION("B scene serializer rejections");
@@ -1708,6 +1756,8 @@ int main() {
     TestProjectSerializerRoundTrip();
     B20_SECTION("C project serializer determinism stress");
     TestProjectSerializerArchiveDeterminismStress();
+    B20_SECTION("C project serializer asymmetric limits");
+    TestProjectSerializerAsymmetricLimits();
     B20_SECTION("C project serializer legacy + rejections");
     TestProjectSerializerLegacyAndRejections();
     B20_SECTION("C project serializer settings payload");

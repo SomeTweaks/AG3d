@@ -2052,6 +2052,17 @@ void EditorApp::Impl::Shutdown() {
         }
         foliagePhysicsCB[i].Reset();
     }
+    // Unmap the timestamp readback buffers before releasing them: they are
+    // persistently mapped, and destroying a mapped resource is the same
+    // destroyed-while-mapped UB class as the old whiteTexture double-free.
+    for (UINT slot = 0; slot < kRenderTimestampSlots; ++slot) {
+        if (timestampReadback[slot] && timestampMapped[slot]) {
+            timestampReadback[slot]->Unmap(0, nullptr);
+            timestampMapped[slot] = nullptr;
+        }
+        timestampReadback[slot].Reset();
+        timestampSlotFrame[slot] = 0;
+    }
     whiteTexture = nullptr;
 }
 
@@ -13803,6 +13814,9 @@ bool EditorApp::Initialize(const GpuServices& gpu, HWND hwnd, uint32_t width,
     m_impl = std::make_unique<Impl>();
     if (!m_impl->Initialize(gpu, hwnd, width, height)) {
         m_lastError = m_impl->error;
+        // Run the full teardown so persistently-mapped upload/readback buffers
+        // are unmapped before their ComPtrs die (destroyed-while-mapped UB).
+        m_impl->Shutdown();
         m_impl.reset();
         m_initialized = false;
         return false;

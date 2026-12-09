@@ -1710,6 +1710,43 @@ void TestSecurityAndRobustness() {
          "(state.acceleration is clamped to [-emergencyDeceleration, "
          "acceleration]); add a tuning validation pass");
 }
+
+// -----------------------------------------------------------------------------
+// Final round: dead connectivity / dead fields
+// -----------------------------------------------------------------------------
+
+void TestRoadNetworkConnectivity() {
+    using namespace ag3d::ai;
+    RoadNetwork network;
+    const std::uint32_t a = network.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t b = network.AddNode({0.0f, 0.0f, 100.0f});
+    const std::uint32_t first = network.AddLane(a, b, {}, 3.5f, 14.0f);
+    const std::uint32_t c = network.AddNode({100.0f, 0.0f, 100.0f});
+    const std::uint32_t second = network.AddLane(b, c, {}, 3.5f, 14.0f);
+
+    // RoadLane::nextLaneId is never assignable through the public API, so
+    // FollowLane can never plan across a junction: it always orders a full stop
+    // at the end of a lane. Verified here (see REVIEW_v22_b03.md R-10).
+    Check(network.FindLane(first)->nextLaneId == kInvalidRoadId,
+          "RoadLane::nextLaneId is never populated by RoadNetwork");
+    Check(network.FindLane(second) != nullptr, "a successor lane exists in the graph");
+
+    LaneFollowState atEnd;
+    atEnd.laneId = first;
+    atEnd.position = {0.0f, 0.0f, 99.0f};
+    atEnd.forward = {0.0f, 0.0f, 1.0f};
+    atEnd.speed = 10.0f;
+    const LaneFollowCommand endCommand = network.FollowLane(atEnd);
+    Check(endCommand.atLaneEnd, "the vehicle is at the lane end");
+    Check(Near(endCommand.targetSpeed, 0.0f),
+          "FollowLane zeroes the target speed at every lane end");
+    Note("RoadNetwork::FollowLane uses lane->nextLaneId to decide whether a "
+         "lane end is a dead end, but RoadLane::nextLaneId is never assignable "
+         "through the public API, so the vehicle always stops at the end of "
+         "every lane and the junction is never crossed (R-10)");
+    Note("Intersection::outgoingLanes and TrafficIntersection::radius are "
+         "written but never read by the simulation (dead fields, R-11)");
+}
 } // namespace
 
 int main() {
@@ -1735,6 +1772,7 @@ int main() {
     TestTrafficReservations();
     TestTrafficKnownDefects();
     TestSecurityAndRobustness();
+    TestRoadNetworkConnectivity();
 
     std::printf("v22r_b03 AI audit: %d checks run, %d failures, %d findings.\n",
                 g_checks, g_failures, g_findings);
@@ -1745,6 +1783,7 @@ int main() {
     std::printf("v22r_b03 AI audit: PASS\n");
     return 0;
 }
+
 
 
 

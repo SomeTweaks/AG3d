@@ -42,8 +42,7 @@ int g_failures = 0;
 
 void Require(bool condition, const char* message) {
     if (!condition) {
-        std::printf("FAIL: %s
-", message);
+        std::printf("FAIL: %s\n", message);
         ++g_failures;
     }
 }
@@ -503,6 +502,8 @@ int main() {
 ", g_failures);
     return 1;
 }
+
+
 
 
 
