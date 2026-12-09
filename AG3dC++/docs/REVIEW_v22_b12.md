@@ -99,3 +99,9 @@ P9 CityRoadGridGenerator.cpp:1200-1217 erase+restart collinear cleanup O(n^2); :
 P10 EditorApp.cpp:8190-8199 foliage collider loop 'continue' instead of 'break' after kMaxFoliageColliders
 SECURITY addendum in AUDIT_v22.md targets OTHERSOURCES (rage script VM/network) - NOT this repo's src; but F-04/F-05 (GLB/OBJ loaders), F-15 (EngineSettings stoi + raw memcpy in ProjectSerializer) DO apply here.
 NOTE: changelog claims several P-items fixed (scratch hoisted, albedo handles cached, quit-after cached). Must verify which remain in current EditorApp.cpp.
+### src/AI/* (dump2 23551+)
+- Perception: FindMemory O(members) per target per NPC per frame - fine at crowd scale; memory vector remove_if compact. OK.
+- TaskFSM: trivial state machine. OK.
+- RoadNetwork.cpp: CRITICAL per-vehicle-per-frame cost chain: FollowLane -> ProjectOntoLane -> (a) LaneLength() re-samples max(32, segs*16) EvaluateLane EVERY call (no cache) [RoadNetwork.cpp:751-768] (b) coarse pass max(48, (n-1)*24) EvaluateLane [784-798] (c) 12-iteration ternary search x2 EvaluateLane [803-814]; EACH EvaluateLane does FindLane = O(lanes) LINEAR SCAN [720-721,653-660]. With L lanes, V vehicles: V*(len+coarse+24)*L flops/frame. 100 veh x ~450 samples x 500 lanes = 22M+ ops/frame -> blows 33.3ms. Fix: hash/vector-index lanes by id, cache LaneLength + arc LUT per lane, incremental projection window around previous t, cache LightForLane lane->intersection map [695-718].
+- PopulationSpawner: IsValidSpawnPosition O(entities)/attempt, capped by maxSpawnsPerUpdate - OK at 64/32.
+- TrafficVehicle.h: v22 traffic network prebuilds cumulative/tangent/curvature tables per lane (good); fixed-timestep + ascending-id deterministic. Verify TrafficVehicle.cpp projection uses tables (dump3).
