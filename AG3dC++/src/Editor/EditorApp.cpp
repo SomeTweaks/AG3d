@@ -1845,9 +1845,9 @@ bool EditorApp::Impl::Initialize(const GpuServices& services, HWND window, uint3
             const float len = std::sqrt(dx * dx + dz * dz);
             const float mx = (road.start.x + road.end.x) * 0.5f;
             const float mz = (road.start.z + road.end.z) * 0.5f;
-            cameraPosition = {mx, SampleTerrainHeight(mx, mz) + 2.2f, mz};
+            cameraPosition = {mx, SampleTerrainHeight(mx, mz) + 2.6f, mz};
             cameraYaw = len > 1.0e-3f ? std::atan2(dx, dz) : 0.0f;
-            cameraPitch = 0.0f;
+            cameraPitch = -0.06f;
         } else {
             cameraPosition = {6.0f, 8.0f, -80.0f};
             cameraYaw = 0.10f;

@@ -261,7 +261,7 @@ int main() {
         Require(std::isfinite(prop.yaw));
         Require(std::isfinite(prop.scale) && prop.scale > 0.0f);
         Require(static_cast<unsigned>(prop.type) <=
-                static_cast<unsigned>(CityStreetPropType::ParkedCar));
+                static_cast<unsigned>(CityStreetPropType::Mailbox));
         if (prop.roadIndex != 0xffffffffu)
             Require(prop.roadIndex < grid.roads.size());
         if (prop.intersectionIndex != 0xffffffffu)
@@ -344,6 +344,10 @@ int main() {
     std::size_t edgeLineCount = 0;
     std::size_t crosswalkCount = 0;
     std::size_t stopLineCount = 0;
+    std::size_t centerDashCount = 0;
+    std::size_t laneDividerCount = 0;
+    std::size_t turnArrowCount = 0;
+    std::size_t parkingBoxCount = 0;
     for (const CityRoadMarking& mark : grid.roadMarkings) {
         Require(std::isfinite(mark.position.x));
         Require(std::isfinite(mark.position.z));
@@ -360,13 +364,31 @@ int main() {
             case CityRoadMarkingType::StopLine:
                 ++stopLineCount;
                 break;
+            case CityRoadMarkingType::CenterDash:
+                ++centerDashCount;
+                break;
+            case CityRoadMarkingType::LaneDivider:
+                ++laneDividerCount;
+                break;
+            case CityRoadMarkingType::TurnArrowLeft:
+            case CityRoadMarkingType::TurnArrowStraight:
+            case CityRoadMarkingType::TurnArrowRight:
+                ++turnArrowCount;
+                break;
+            case CityRoadMarkingType::ParkingBox:
+                ++parkingBoxCount;
+                break;
             default:
                 break;
         }
     }
-    Require(edgeLineCount > 0);   // curb fillets
-    Require(crosswalkCount > 0);  // zebra crossings
-    Require(stopLineCount > 0);   // stop bars
+    Require(edgeLineCount > 0);       // curb fillets + road edge lines
+    Require(crosswalkCount > 0);      // zebra crossings
+    Require(stopLineCount > 0);       // stop bars
+    Require(centerDashCount > 0);     // center dashes on two-way roads
+    Require(laneDividerCount > 0);    // lane dividers on multi-lane roads
+    Require(turnArrowCount > 0);      // turn arrows at avenue intersections
+    Require(parkingBoxCount > 0);     // parking boxes on streets
 
     // Waterfront grid also gets intersection detail.
     Require(!promoGrid.roadMarkings.empty());

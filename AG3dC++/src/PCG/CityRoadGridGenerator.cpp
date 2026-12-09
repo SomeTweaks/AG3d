@@ -13,19 +13,36 @@ constexpr float kEpsilon = 1.0e-4f;
 constexpr float kMinimumLotArea = 100.0f;
 constexpr std::size_t kMaximumGeneratedLots = 250000;
 
-// Street-dressing tuning (v21). All placements are pure functions of the
+// Street-dressing tuning (v21, extended v22). All placements are pure functions of the
 // grid plus Hash01(seed ^ salt), so Generate stays bit-deterministic.
-constexpr float kLamppostSpacing = 24.0f;
-constexpr float kSidewalkPropSpacing = 36.0f;
-constexpr float kParkedCarSpacing = 9.0f;
+constexpr float kLamppostSpacing = 22.0f;          // 18-25 m range, avg ~22 m
+constexpr float kLamppostJitter = 3.0f;            // ±3 m jitter for 18-25 m effective spacing
+constexpr float kSidewalkPropSpacing = 30.0f;      // benches/bins/hydrants/signs/bollards/planters/umbrellas/mailboxes
+constexpr float kParkedCarSpacing = 8.5f;          // slightly tighter parking
 constexpr float kPromenadePalmSpacing = 18.0f;
+constexpr float kCenterDashLength = 3.0f;          // center dash segment length
+constexpr float kCenterDashGap = 6.0f;             // gap between center dashes
+constexpr float kLaneDividerLength = 3.0f;
+constexpr float kLaneDividerGap = 9.0f;
+constexpr float kEdgeLineChunkLength = 10.0f;      // solid edge line chunked for LOD
+constexpr float kEdgeLineGap = 2.0f;
+constexpr float kParkingBoxLength = 6.0f;          // standard parking slot
+constexpr float kParkingBoxWidth = 2.5f;
+constexpr float kParkingBoxGap = 0.5f;
 // Parked cars must keep >= 6 m from every intersection center so they never
 // block crossings (tests assert >= 5 m).
 constexpr float kCarIntersectionClearance = 6.0f;
 constexpr float kCornerPropClearance = 3.0f;
 constexpr float kCornerMargin = 0.8f;
+constexpr float kTurnArrowOffset = 12.0f;          // distance from intersection for turn arrows
+constexpr float kTurnArrowLength = 4.0f;
+constexpr float kTurnArrowWidth = 2.0f;
 constexpr std::size_t kMaximumStreetProps = 4096;
+constexpr std::size_t kMaximumRoadMarkings = 16384;
 constexpr std::uint32_t kNoIndex = 0xffffffffu;
+
+// Forward declarations for functions used before definition.
+bool IsPedestrianRoadType(CityRoadType type);
 
 struct Bounds {
     float minimumX = std::numeric_limits<float>::max();
@@ -707,6 +724,273 @@ void AddIntersectionDetail(const std::vector<CityPoint>& polygon,
     }
 }
 
+// -----------------------------------------------------------------------------
+//  Road segment markings (v22): center dashes, lane dividers, edge lines,
+//  parking boxes. Emitted along road spans, clipped to the road geometry so
+//  they never extend past intersections (v21 clip fix preserved).
+// -----------------------------------------------------------------------------
+void AddRoadSegmentMarkings(const std::vector<CityPoint>& polygon,
+                            const CityRoadGridSettings& settings,
+                            CityRoadGrid& grid) {
+    grid.roadMarkings.reserve(grid.roadMarkings.size() + 4096);
+    const std::uint32_t seed = settings.seed;
+
+    for (std::size_t roadIndex = 0; roadIndex < grid.roads.size(); ++roadIndex) {
+        const CityRoadSegment& road = grid.roads[roadIndex];
+        const CityPoint delta = Subtract(road.end, road.start);
+        const float length = std::sqrt(LengthSquared(delta));
+        if (length <= kEpsilon)
+            continue;
+        const CityPoint direction = Scale(delta, 1.0f / length);
+        const CityPoint right{direction.z, -direction.x};
+        const float yaw = std::atan2(direction.x, direction.z);
+        const auto at = [&](float distance, float lateral) {
+            return Add(Add(road.start, Scale(direction, distance)),
+                       Scale(right, lateral));
+        };
+
+        // Find intersection cuts along this road so we don't emit markings
+        // inside intersection zones.
+        struct MarkCut { float distance = 0.0f; };
+        std::vector<MarkCut> cuts;
+        cuts.reserve(8);
+        for (const CityRoadIntersection& intersection : grid.intersections) {
+            const CityPoint relative = Subtract(intersection.position, road.start);
+            const float distance = Dot(relative, direction);
+            const float lateral = std::fabs(Cross(direction, relative));
+            const float halfWidth = road.width * 0.5f + settings.sidewalkWidth + 1.0f;
+            if (distance >= -halfWidth && distance <= length + halfWidth &&
+                lateral < halfWidth)
+                cuts.push_back({std::clamp(distance, 0.0f, length)});
+        }
+        std::sort(cuts.begin(), cuts.end(),
+                  [](const MarkCut& a, const MarkCut& b) { return a.distance < b.distance; });
+
+        const float halfWidth = road.width * 0.5f;
+        const bool isTwoWay = road.backwardLanes > 0 && !road.isOneWay;
+        const bool isAvenue = road.type == CityRoadType::Avenue;
+        const bool isHighway = road.type == CityRoadType::Highway;
+        const bool isPromenade = road.type == CityRoadType::Promenade;
+        const bool isPedestrian = IsPedestrianRoadType(road.type);
+
+        // Helper: check if a point on the road is inside an intersection zone.
+        auto inIntersection = [&](float distance) {
+            for (const MarkCut& cut : cuts) {
+                if (std::fabs(distance - cut.distance) < halfWidth + 3.0f)
+                    return true;
+            }
+            return false;
+        };
+
+        const int roadSalt = static_cast<int>(roadIndex) * 8192;
+        const auto roadId = static_cast<std::uint32_t>(roadIndex);
+
+        // --- Center dashes (two-way roads only) ---
+        if (isTwoWay && (isAvenue || isPedestrian)) {
+            const float lateral = 0.0f; // center of road
+            for (float distance = kCenterDashLength * 0.5f;
+                 distance < length - kCenterDashLength * 0.5f;
+                 distance += kCenterDashLength + kCenterDashGap) {
+                if (grid.roadMarkings.size() >= kMaximumRoadMarkings)
+                    break;
+                if (inIntersection(distance))
+                    continue;
+                const CityPoint pos = at(distance, lateral);
+                if (!ContainsPointOrBoundary(polygon, pos))
+                    continue;
+                grid.roadMarkings.push_back(
+                    {pos, yaw, kCenterDashLength, 0.15f,
+                     CityRoadMarkingType::CenterDash, roadId, kNoIndex});
+            }
+        }
+
+        // --- Lane dividers (multi-lane same-direction) ---
+        if (road.forwardLanes > 1) {
+            const float laneWidth = road.width / static_cast<float>(road.forwardLanes + road.backwardLanes);
+            // Dividers between forward lanes
+            for (std::uint8_t lane = 1; lane < road.forwardLanes; ++lane) {
+                const float lateral = -halfWidth + lane * laneWidth * 2.0f;
+                for (float distance = kLaneDividerLength * 0.5f;
+                     distance < length - kLaneDividerLength * 0.5f;
+                     distance += kLaneDividerLength + kLaneDividerGap) {
+                    if (grid.roadMarkings.size() >= kMaximumRoadMarkings)
+                        break;
+                    if (inIntersection(distance))
+                        continue;
+                    const CityPoint pos = at(distance, lateral);
+                    if (!ContainsPointOrBoundary(polygon, pos))
+                        continue;
+                    grid.roadMarkings.push_back(
+                        {pos, yaw, kLaneDividerLength, 0.12f,
+                         CityRoadMarkingType::LaneDivider, roadId, kNoIndex});
+                }
+            }
+        }
+        if (road.backwardLanes > 1 && isTwoWay) {
+            const float laneWidth = road.width / static_cast<float>(road.forwardLanes + road.backwardLanes);
+            for (std::uint8_t lane = 1; lane < road.backwardLanes; ++lane) {
+                const float lateral = halfWidth - lane * laneWidth * 2.0f;
+                for (float distance = kLaneDividerLength * 0.5f;
+                     distance < length - kLaneDividerLength * 0.5f;
+                     distance += kLaneDividerLength + kLaneDividerGap) {
+                    if (grid.roadMarkings.size() >= kMaximumRoadMarkings)
+                        break;
+                    if (inIntersection(distance))
+                        continue;
+                    const CityPoint pos = at(distance, lateral);
+                    if (!ContainsPointOrBoundary(polygon, pos))
+                        continue;
+                    grid.roadMarkings.push_back(
+                        {pos, yaw, kLaneDividerLength, 0.12f,
+                         CityRoadMarkingType::LaneDivider, roadId, kNoIndex});
+                }
+            }
+        }
+
+        // --- Edge lines (both sides, all road types except promenade) ---
+        if (!isPromenade) {
+            for (int side = -1; side <= 1; side += 2) {
+                const float lateral = side * (halfWidth - 0.15f); // just inside asphalt edge
+                for (float distance = 0.0f; distance < length; distance += kEdgeLineChunkLength + kEdgeLineGap) {
+                    if (grid.roadMarkings.size() >= kMaximumRoadMarkings)
+                        break;
+                    if (inIntersection(distance))
+                        continue;
+                    const float chunkLen = std::min(kEdgeLineChunkLength, length - distance);
+                    const CityPoint pos = at(distance + chunkLen * 0.5f, lateral);
+                    if (!ContainsPointOrBoundary(polygon, pos))
+                        continue;
+                    grid.roadMarkings.push_back(
+                        {pos, yaw, chunkLen, 0.15f,
+                         CityRoadMarkingType::EdgeLine, roadId, kNoIndex});
+                }
+            }
+        }
+
+        // --- Parking boxes (kerbside on streets/alleys in shop districts) ---
+        // We'll emit them in AddStreetProps where we have lot context, but also
+        // place some along road segments deterministically for streets/alleys.
+        if ((road.type == CityRoadType::Street || road.type == CityRoadType::Alley) &&
+            isPedestrian) {
+            // Parking lane is typically 2.0-2.5 m from curb
+            const float parkingLateralOffset = halfWidth - kParkingBoxWidth - 0.3f;
+            for (int side = -1; side <= 1; side += 2) {
+                const float lateral = side * parkingLateralOffset;
+                // Deterministic slot pattern per road side
+                const int sideSalt = roadSalt + (side > 0 ? 0x1000 : 0x2000);
+                int slot = 0;
+                for (float distance = kParkingBoxLength * 0.5f + 3.0f;
+                     distance < length - kParkingBoxLength * 0.5f - 3.0f;
+                     distance += kParkingBoxLength + kParkingBoxGap, ++slot) {
+                    if (grid.roadMarkings.size() >= kMaximumRoadMarkings)
+                        break;
+                    if (inIntersection(distance))
+                        continue;
+                    // ~70% fill rate, deterministic
+                    if (Hash01(sideSalt + slot, seed ^ 0xdeadbeefu) > 0.7f)
+                        continue;
+                    const CityPoint pos = at(distance, lateral);
+                    if (!ContainsPointOrBoundary(polygon, pos))
+                        continue;
+                    grid.roadMarkings.push_back(
+                        {pos, yaw, kParkingBoxLength, kParkingBoxWidth,
+                         CityRoadMarkingType::ParkingBox, roadId, kNoIndex});
+                }
+            }
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+//  Turn arrows at avenue intersections (v22).
+//  Emits Left/Straight/Right arrows on approach lanes of avenue intersections.
+// -----------------------------------------------------------------------------
+void AddIntersectionTurnArrows(const std::vector<CityPoint>& polygon,
+                               const CityRoadGridSettings& settings,
+                               CityRoadGrid& grid) {
+    const std::uint32_t seed = settings.seed;
+
+    for (std::size_t intersectionIndex = 0;
+         intersectionIndex < grid.intersections.size(); ++intersectionIndex) {
+        const CityRoadIntersection& intersection = grid.intersections[intersectionIndex];
+        // Only avenue-avenue or avenue-street intersections get turn arrows
+        const bool uIsAvenue = intersection.axisUType == CityRoadType::Avenue;
+        const bool vIsAvenue = intersection.axisVType == CityRoadType::Avenue;
+        if (!uIsAvenue && !vIsAvenue)
+            continue;
+
+        const float uHalf = intersection.axisUWidth * 0.5f;
+        const float vHalf = intersection.axisVWidth * 0.5f;
+        const float uSidewalk = settings.sidewalkWidth;
+        const float vSidewalk = settings.sidewalkWidth;
+
+        // Four approaches: ±U and ±V
+        struct Approach {
+            CityPoint direction;   // pointing INTO intersection
+            CityPoint right;       // right vector of approach
+            float halfWidth;
+            float sidewalk;
+            CityPoint centerOffset; // offset from intersection center to stop line
+        };
+        Approach approaches[4] = {
+            {intersection.axisUDirection,
+             {intersection.axisUDirection.z, -intersection.axisUDirection.x},
+             uHalf, uSidewalk,
+             Scale(intersection.axisUDirection, -(uHalf + uSidewalk + 1.5f))},
+            {Scale(intersection.axisUDirection, -1.0f),
+             Scale({intersection.axisUDirection.z, -intersection.axisUDirection.x}, -1.0f),
+             uHalf, uSidewalk,
+             Scale(intersection.axisUDirection, uHalf + uSidewalk + 1.5f)},
+            {intersection.axisVDirection,
+             {intersection.axisVDirection.z, -intersection.axisVDirection.x},
+             vHalf, vSidewalk,
+             Scale(intersection.axisVDirection, -(vHalf + vSidewalk + 1.5f))},
+            {Scale(intersection.axisVDirection, -1.0f),
+             Scale({intersection.axisVDirection.z, -intersection.axisVDirection.x}, -1.0f),
+             vHalf, vSidewalk,
+             Scale(intersection.axisVDirection, vHalf + vSidewalk + 1.5f)}
+        };
+
+        for (int a = 0; a < 4; ++a) {
+            const Approach& ap = approaches[a];
+            // Number of lanes on this approach
+            std::uint8_t lanes = 1;
+            if (a < 2) {
+                lanes = (intersection.axisUType == CityRoadType::Avenue) ? 2 : 1;
+            } else {
+                lanes = (intersection.axisVType == CityRoadType::Avenue) ? 2 : 1;
+            }
+            // For each lane, emit appropriate arrow
+            for (std::uint8_t lane = 0; lane < lanes; ++lane) {
+                const float laneOffset = (lane - (lanes - 1) * 0.5f) * 3.5f;
+                const CityPoint arrowPos = Add(
+                    Add(intersection.position, ap.centerOffset),
+                    Scale(ap.right, laneOffset));
+                if (!ContainsPointOrBoundary(polygon, arrowPos))
+                    continue;
+
+                CityRoadMarkingType arrowType = CityRoadMarkingType::TurnArrowStraight;
+                // Deterministic turn assignment per lane
+                const int arrowSalt = static_cast<int>(intersectionIndex) * 16 + a * 4 + lane;
+                const float pick = Hash01(arrowSalt, seed ^ 0xfeedfaceu);
+                if (pick < 0.35f)
+                    arrowType = CityRoadMarkingType::TurnArrowLeft;
+                else if (pick < 0.70f)
+                    arrowType = CityRoadMarkingType::TurnArrowStraight;
+                else
+                    arrowType = CityRoadMarkingType::TurnArrowRight;
+
+                const float yaw = std::atan2(ap.direction.x, ap.direction.z);
+                if (grid.roadMarkings.size() < kMaximumRoadMarkings) {
+                    grid.roadMarkings.push_back(
+                        {arrowPos, yaw, kTurnArrowLength, kTurnArrowWidth,
+                         arrowType, kNoIndex, static_cast<std::uint32_t>(intersectionIndex)});
+                }
+            }
+        }
+    }
+}
+
 void AddTrafficLanes(CityRoadGrid& grid) {
     struct IntersectionPorts {
         std::array<std::uint32_t, 4> incoming{};
@@ -1019,6 +1303,16 @@ void AddStreetProps(const std::vector<CityPoint>& polygon,
             {position, yaw, type, scale, roadIndex, intersectionIndex});
     };
 
+    // District-aware prop bias
+    const bool isDowntown = (grid.lots.size() > 0 &&
+        grid.lots[0].district == CityDistrictType::DowntownHighRise);
+    const bool isMidtown = (grid.lots.size() > 0 &&
+        grid.lots[0].district == CityDistrictType::MidtownShops);
+    const bool isSuburban = (grid.lots.size() > 0 &&
+        grid.lots[0].district == CityDistrictType::Suburban);
+    const bool isIndustrial = (grid.lots.size() > 0 &&
+        grid.lots[0].district == CityDistrictType::Industrial);
+
     for (std::size_t roadIndex = 0; roadIndex < grid.roads.size(); ++roadIndex) {
         if (full())
             break;
@@ -1065,14 +1359,17 @@ void AddStreetProps(const std::vector<CityPoint>& polygon,
             return true;
         };
 
-        const int roadSalt = static_cast<int>(roadIndex) * 4096;
+        const int roadSalt = static_cast<int>(roadIndex) * 8192;
         const auto roadId = static_cast<std::uint32_t>(roadIndex);
+        const bool isPedestrian = IsPedestrianRoadType(road.type);
+        const bool isPromenade = road.type == CityRoadType::Promenade;
+        const bool isHighwayOrRamp = road.type == CityRoadType::Highway ||
+                                     road.type == CityRoadType::Ramp;
 
-        // Lampposts: every ~24 m, alternating sides, avenues/streets only
-        // (never highways/ramps/promenade).
-        if (road.type == CityRoadType::Avenue ||
-            road.type == CityRoadType::Street) {
-            const float lateral = road.width * 0.5f + 0.6f;
+        // --- Lampposts: ALL road types except highways/ramps/promenade ---
+        // Spacing ~22 m ±3 m jitter => effective 18-25 m, alternating sides.
+        if (!isHighwayOrRamp && !isPromenade) {
+            const float lateral = road.width * 0.5f + 0.6f + settings.sidewalkWidth * 0.3f;
             int slot = 0;
             for (float distance = kLamppostSpacing * 0.5f;
                  distance < length - 2.0f && !full();
@@ -1080,27 +1377,27 @@ void AddStreetProps(const std::vector<CityPoint>& polygon,
                 const float side = (slot % 2 == 0) ? 1.0f : -1.0f;
                 const float jitter =
                     (Hash01(roadSalt + slot, seed ^ 0x51ed270bu) - 0.5f) *
-                    2.0f;
+                    2.0f * kLamppostJitter; // ±3 m
                 const float along = distance + jitter;
                 const float lateralSigned = side * lateral;
                 if (!clearOfIntersections(along, lateralSigned,
                                           kCornerPropClearance))
                     continue;
+                const float scale = 0.95f + Hash01(roadSalt + slot, seed ^ 0x12345678u) * 0.1f;
                 addProp(at(along, lateralSigned), yaw,
-                        CityStreetPropType::Lamppost, 1.0f, roadId, kNoIndex);
+                        CityStreetPropType::Lamppost, scale, roadId, kNoIndex);
             }
         }
 
-        // Parked cars in the parking-lane offset on streets/alleys, never
-        // within 6 m of an intersection center.
+        // --- Parked cars on streets/alleys ---
         if (road.type == CityRoadType::Street ||
             road.type == CityRoadType::Alley) {
             const float lateral = road.width * 0.5f - 1.0f;
             int slot = 0;
             for (float distance = 6.0f; distance < length - 4.0f && !full();
                  distance += kParkedCarSpacing, ++slot) {
-                if (Hash01(roadSalt + slot, seed ^ 0xc2b2ae35u) < 0.25f)
-                    continue; // empty parking slot
+                if (Hash01(roadSalt + slot, seed ^ 0xc2b2ae35u) < 0.30f)
+                    continue; // ~70% fill, slightly more cars
                 const float side = (slot % 2 == 0) ? 1.0f : -1.0f;
                 const float lateralSigned = side * lateral;
                 if (!clearOfIntersections(distance, lateralSigned,
@@ -1116,41 +1413,107 @@ void AddStreetProps(const std::vector<CityPoint>& polygon,
             }
         }
 
-        // Benches / trash bins / fire hydrants on the sidewalk fringe of
-        // pedestrian roads (hydrants only where vehicles run).
-        if (IsPedestrianRoadType(road.type) ||
-            road.type == CityRoadType::Promenade) {
+        // --- Sidewalk props: benches, bins, hydrants, signs, bollards, planters, umbrellas, mailboxes ---
+        if (isPedestrian || isPromenade) {
             const float lateral = road.width * 0.5f +
                                   settings.sidewalkWidth * 0.5f + 0.2f;
             int slot = 0;
             for (float distance = 10.0f; distance < length - 6.0f && !full();
                  distance += kSidewalkPropSpacing, ++slot) {
-                if (Hash01(roadSalt + slot, seed ^ 0x9e3779b9u) < 0.45f)
-                    continue;
+                if (Hash01(roadSalt + slot, seed ^ 0x9e3779b9u) < 0.35f)
+                    continue; // ~65% chance per slot
                 const float pick =
                     Hash01(roadSalt + slot, seed ^ 0x85ebca6bu);
                 CityStreetPropType type;
-                if (road.type == CityRoadType::Promenade)
-                    type = pick < 0.75f ? CityStreetPropType::Bench
-                                        : CityStreetPropType::TrashBin;
-                else if (pick < 0.40f)
-                    type = CityStreetPropType::Bench;
-                else if (pick < 0.70f)
-                    type = CityStreetPropType::TrashBin;
-                else
-                    type = CityStreetPropType::FireHydrant;
+                if (isPromenade) {
+                    // Promenade: benches, bins, planters, umbrellas
+                    if (pick < 0.35f)
+                        type = CityStreetPropType::Bench;
+                    else if (pick < 0.55f)
+                        type = CityStreetPropType::TrashBin;
+                    else if (pick < 0.75f)
+                        type = CityStreetPropType::Planter;
+                    else
+                        type = CityStreetPropType::CafeUmbrella;
+                } else if (isDowntown) {
+                    // Downtown: hydrants, signs, bollards, planters
+                    if (pick < 0.25f)
+                        type = CityStreetPropType::FireHydrant;
+                    else if (pick < 0.45f)
+                        type = CityStreetPropType::StreetSign;
+                    else if (pick < 0.60f)
+                        type = CityStreetPropType::Bollard;
+                    else if (pick < 0.75f)
+                        type = CityStreetPropType::Planter;
+                    else if (pick < 0.85f)
+                        type = CityStreetPropType::Bench;
+                    else
+                        type = CityStreetPropType::TrashBin;
+                } else if (isMidtown) {
+                    // Midtown shops: benches, bins, umbrellas, mailboxes, signs
+                    if (pick < 0.25f)
+                        type = CityStreetPropType::Bench;
+                    else if (pick < 0.40f)
+                        type = CityStreetPropType::TrashBin;
+                    else if (pick < 0.55f)
+                        type = CityStreetPropType::CafeUmbrella;
+                    else if (pick < 0.70f)
+                        type = CityStreetPropType::Mailbox;
+                    else if (pick < 0.85f)
+                        type = CityStreetPropType::StreetSign;
+                    else
+                        type = CityStreetPropType::Planter;
+                } else if (isSuburban) {
+                    // Suburban: mailboxes, hydrants, benches, bins
+                    if (pick < 0.30f)
+                        type = CityStreetPropType::Mailbox;
+                    else if (pick < 0.50f)
+                        type = CityStreetPropType::FireHydrant;
+                    else if (pick < 0.70f)
+                        type = CityStreetPropType::Bench;
+                    else
+                        type = CityStreetPropType::TrashBin;
+                } else { // Industrial
+                    // Industrial: hydrants, bollards, signs
+                    if (pick < 0.40f)
+                        type = CityStreetPropType::FireHydrant;
+                    else if (pick < 0.70f)
+                        type = CityStreetPropType::Bollard;
+                    else
+                        type = CityStreetPropType::StreetSign;
+                }
                 const float side = (slot % 2 == 0) ? 1.0f : -1.0f;
                 const float lateralSigned = side * lateral;
                 if (!clearOfIntersections(distance, lateralSigned,
                                           kCornerPropClearance))
                     continue;
-                addProp(at(distance, lateralSigned), yaw, type, 1.0f, roadId,
+                const float propScale = 0.9f + Hash01(roadSalt + slot, seed ^ 0xabcdef01u) * 0.2f;
+                addProp(at(distance, lateralSigned), yaw, type, propScale, roadId,
+                        kNoIndex);
+            }
+        }
+
+        // --- Bus shelters at intervals on avenues/streets (mid-block) ---
+        if ((road.type == CityRoadType::Avenue || road.type == CityRoadType::Street) &&
+            isPedestrian && !isDowntown) { // not on high-speed downtown avenues
+            const float lateral = road.width * 0.5f + settings.sidewalkWidth + 0.5f;
+            int slot = 0;
+            for (float distance = 40.0f; distance < length - 40.0f && !full();
+                 distance += 80.0f, ++slot) { // ~every 80 m
+                if (Hash01(roadSalt + slot, seed ^ 0xcafebabeu) < 0.5f)
+                    continue; // 50% chance per stop
+                const float side = (slot % 2 == 0) ? 1.0f : -1.0f;
+                const float lateralSigned = side * lateral;
+                if (!clearOfIntersections(distance, lateralSigned, 5.0f))
+                    continue;
+                addProp(at(distance, lateralSigned), yaw,
+                        CityStreetPropType::BusShelter, 1.0f, roadId,
                         kNoIndex);
             }
         }
 
         // Palms along the waterfront promenade ribbon.
-        if (road.type == CityRoadType::Promenade) {
+        if (isPromenade) {
             const float lateral = road.width * 0.5f - 1.5f;
             int slot = 0;
             for (float distance = kPromenadePalmSpacing * 0.5f;
@@ -1184,8 +1547,8 @@ void AddStreetProps(const std::vector<CityPoint>& polygon,
             continue;
         for (int corner = 0; corner < 4 && !full(); ++corner) {
             if (Hash01(static_cast<int>(intersectionIndex) * 4 + corner,
-                       seed ^ 0xbb67ae85u) < 0.25f)
-                continue; // not every corner gets a light
+                       seed ^ 0xbb67ae85u) < 0.20f)
+                continue; // ~80% of corners get a light (was 75%)
             const float signU = (corner & 1) != 0 ? 1.0f : -1.0f;
             const float signV = (corner & 2) != 0 ? 1.0f : -1.0f;
             const CityPoint position = Add(
@@ -1505,8 +1868,15 @@ bool CityRoadGridGenerator::Generate(
     AddIntersectionDetail(localPolygon, uLines, vLines, settings, origin,
                           axisU, axisV, output);
 
+    // v22: road segment markings (center dashes, lane dividers, edge lines,
+    // parking boxes) along all road spans.
+    AddRoadSegmentMarkings(polygon, settings, output);
+
     AddLots(localPolygon, uLines, vLines, settings, district, origin,
             axisU, axisV, output.lots);
+
+    // v22: turn arrows at avenue intersections.
+    AddIntersectionTurnArrows(polygon, settings, output);
 
     // Waterfront esplanade: a wide promenade ribbon hugging the inside of
     // the city boundary (the coast side), so the seawall edge is walkable
