@@ -717,3 +717,33 @@ void Test_WorldPartition_cells_and_streaming() {
     }
     Check(threw, "invalid cell size must throw");
 }
+
+// ---------------------------------------------------------------------------
+// main - runs every test appended by the a01 slice.
+// ---------------------------------------------------------------------------
+int main() {
+    Test_ag_world_editor_stub();
+    Test_imgui_widgets_vendored();
+    Test_SceneSerializer_roundtrip_and_reject();
+    Test_SoundManager_slots();
+    Test_ReHumanGroom_determinism_and_lods();
+    Test_ReHumanTypes_sanitize_and_enum_roundtrip();
+    Test_SpatialSpline_contracts();
+    Test_WeatherSystem_determinism_and_transitions();
+    Test_Projectile_behaviours();
+    Test_InteriorGenerator_contracts();
+    Test_Suspension_header_contracts();
+    Test_DebugLineBatcher_offset_contract();
+    Test_ReHumanSkin_shader_source_scan();
+    Test_ParticleV2_shader_source_scan();
+    Test_GridNav_astar_and_cache();
+    Test_AudioV22_mix_determinism_and_blocks();
+    Test_WorldPartition_cells_and_streaming();
+
+    if (g_failures == 0) {
+        std::cout << "All v22r_a01 slice tests passed.\n";
+        return 0;
+    }
+    std::cerr << g_failures << " v22r_a01 test(s) failed.\n";
+    return 1;
+}
