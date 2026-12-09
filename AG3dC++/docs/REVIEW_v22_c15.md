@@ -304,3 +304,111 @@ Scope: All 28 HLSL files under src/Shaders
 - Entry points: VSMain, PSMain (skinned)
 - CB Layout: Matches legacy ReHumanHair
 - Issues: CardAlpha white texture - procedural mask from Extra2.z microns OK
+
+### 27. v22rh/EyeV2.hlsl
+- Iris pattern: Polar procedural (fibres, crypts, collarette, limbal ring)
+- Pupil: CB-driven radius (Extra.x)
+- Cornea: IOR-driven F0 (1.376), clear coat wetness
+- Sclera: Procedural veins + redness + corner yellow
+- Caustic: Light through pupil onto sclera (Extra2.x)
+- Geometry detection: flatness from mesh Z derivatives
+- Entry points: VSMain, PSMain (skinned)
+- CB Layout: Matches legacy ReHumanEye
+- Issues: forwardFacing lerp for sclera back-face culling OK
+
+### 28. v22rh/ClothV2.hlsl
+- Analytic weave: Warp/weft cosine + checkerboard over/under
+- Charlie sheen: Estevez-Kulla + Neubelt visibility
+- Fuzz: Analytic gradient FBM tilts micro-normal
+- Wetness: Darkening + smoothing + water film highlight
+- Translucency: Wrapped transmission (thickness x Extra3.z)
+- Wrinkles/dirt: FBM-based
+- Entry points: VSMain, PSMain (skinned)
+- CB Layout: Matches legacy ReHumanCloth
+- Issues: WeaveNormal texture optional (editor binds white) OK
+
+### 29. v22ui/OverlayV2.hlsl
+- Standalone shader (does not replace Overlay.hlsl)
+- CB: OverlayV2CB (b0) - ViewProj, CameraPos, Viewport, PulseParams, HoverColor, GridFade, LabelUVScale, ExtraParams, Flags, RenderMode, DepthTest, Time
+- Render modes: 14 modes (SOLID, SELECTION_OUTLINE, HOVER, GIZMO_*, BRUSH_CIRCLE, CITY_BOUNDARY, NODE_HANDLE, ROAD_DRAFT, GRID_MINOR/MAJOR, DISTANCE_LABEL, LINE_AA_QUAD)
+- Feature flags: 10 flags (DEPTH_TEST, PULSE, HOVER, ANTI_ALIAS, ALPHA_TEST, GRID_FADE, SELECTED, LABEL_ATLAS, DEPTH_REVERSED, NODE_DISC)
+- Analytic AA line quads: Point-to-segment distance in quad-local space
+- Grid fade: Distance-based minor/major independent
+- Depth test: Shader-side scene-depth rejection (optional)
+- Entry points: VSMain, PSMain
+- Resources: t0=SceneDepth, t1=LabelAtlas (optional)
+- Issues: OverlayV2DepthTestEnabled() checks both CB flag and DepthTest field - correct; MODE_LINE_AA_QUAD requires caller to expand segment to quad - documented
+
+---
+## CROSS-CUTTING ISSUES (Ranked)
+
+### CRITICAL (Blocking SM 5.0 compliance / correctness)
+1. **Fbm2D4 code duplication** - Defined locally in: Terrain.hlsl, BuildingPBR.hlsl, v22/BuildingV2.hlsl, v22rh/SkinV2.hlsl, v22rh/ClothV2.hlsl. Should be in AG3DCommon.hlsli once. Fix: Move to AG3DCommon, remove 5 local copies.
+2. **ConcreteMicroGrainNormal duplication** - BuildingPBR.hlsl, v22/BuildingV2.hlsl. Same fix.
+
+### HIGH (Security / Contract violation)
+3. **Legacy ReHumanHair Extra2.z bug** - Uploads microns (35..140), shader treats as alpha cutoff (70) - all fragments discarded. Fixed in v22rh/HairV2 but legacy still in tree. Fix: Deprecate legacy or patch.
+4. **Shader Model 6.0+ claim in PhotorealWeathering.hlsl** - Comment says SM 6.0+ but code is SM 5.0. Misleads dxc/validation. Fix: Update comment to SM 5.0.
+5. **CloudComposite Post CB duplication** - viewportRect in Frame CB + postC in Post CB with different layout. Fix: Unify to single source.
+
+### MEDIUM (Perf / Maintainability / Contract drift)
+6. **AG3DCommon missing helpers** - Fbm2D4, ConcreteMicroGrainNormal, ProceduralBumpD, ValueNoiseD, Fbm2Low, Fbm2Coarse scattered. Fix: Centralize.
+7. **Hardcoded shadow bias 0.0008f** - Appears in TreeFoliage.hlsl only (TreeFoliage shadow uses ShadowParams.y - 0.0008f). Should be in ShadowParams.y or ShadowParams.z.
+8. **Cloud shadow step counts** - Building=3, Prop/Road/WaterV2=2, Terrain=2, TreeFoliage=N/A. Inconsistent; document rationale or unify via CB.
+9. **FogParams.x (water level) overloaded** - Used as water level, ground proxy for cloud shadow, underwater threshold. Fragile coupling. Fix: Split into dedicated CB fields.
+10. **v22/AtmosphereSkyV2 SkyParams.w overloaded** - Cloud coverage + night flag. Fix: Add explicit night flag.
+11. **Legacy Overlay.hlsl dual gamma path** - OVERLAY_DISPLAY_SPACE define creates two code paths. v22ui/OverlayV2 supersedes; mark legacy deprecated.
+12. **RainV2 CSMain not compiled** - Optional compute shader for splash rings; document or wire up.
+
+### LOW / INFO
+13. **Determinism helpers unused** - AGMath.h::ApproxEqual zero call sites in src/; guideline not followed.
+14. **PhotorealWeathering.hlsl SM 6.0+ comment** - Doc bug only.
+15. **AG3DCommon.hlsli missing Fbm2D4** - Forces local copies.
+16. **Website index.html claims SM 6.0+** - Contradicts engine contract (SM 5.0).
+17. **TreeFoliage hardcoded cull distance 350.0f** - Should be CB tunable.
+18. **BuildingV2 Extra3.w > 0.5f storefront split** - Magic threshold.
+
+---
+## RECOMMENDED FIX ORDER (Minimal patches)
+1. **Move Fbm2D4 + ConcreteMicroGrainNormal + ProceduralBumpD + ValueNoiseD + Fbm2Low + Fbm2Coarse to AG3DCommon.hlsli** (single commit, removes 5+ local copies).
+2. **Patch legacy ReHumanHair Extra2.z** - Either delete legacy file or add #ifndef REHUMAN_HAIR_V2 guard with microns logic.
+3. **Update PhotorealWeathering.hlsl header comment** to SM 5.0.
+4. **Unify viewportRect** - Remove postC from Post CB, use Frame CB viewportRect everywhere.
+5. **Add Fbm2D4 to AG3DCommon** - Enables analytic gradient helpers for all shaders.
+6. **Document cloud shadow step counts** in SHADOWS_v22.md (2 vs 3 rationale).
+7. **Wire RainV2 CSMain** or document as optional.
+8. **Split FogParams.x** into waterLevel + groundProxyLevel + underwaterThreshold.
+9. **Deprecate legacy Overlay.hlsl** - Add #pragma message(" Use v22ui/OverlayV2.hlsl\).
+
+## VERIFICATION COMMANDS (Run after each fix)
+`cmd
+:: 1. Compile all shaders with dxc (SM 5.0)
+python F:\AG3D\AG3dC++\tools\v22\shader_matrix.py --quiet
+:: Expect: 72/72 entry points, 0 failures
+
+:: 2. Build + test
+cmake --build F:\AG3D\AG3dC++\build_v22 --config Release --parallel
+ctest --test-dir F:\AG3D\AG3dC++\build_v22 -C Release --output-on-failure
+:: Expect: all green (except ragdoll_tests known issue)
+
+:: 3. Headless editor run
+set AG3D_DEMO_CITY=1 & set AG3D_QUIT_AFTER=240 & set AG3D_RAYTEST=1
+F:\AG3D\Release\v22\ag3d_editor.exe
+findstr /c:" RAYTEST\ F:\AG3D\Release\editor_log.txt
+:: Expect: maxErr=0.000px
+findstr /c:\ERROR\ F:\AG3D\Release\editor_log.txt
+:: Expect: no ERROR lines
+
+:: 4. Regression test
+F:\WinTemp\v22r_c15_tests.exe
+:: Expect: ALL TESTS PASSED
+`
+
+## CONCLUSION
+The v22 renderer shader set is **feature-complete and visually sophisticated** (ACES tonemap, HBAO-lite SSAO, CAS sharpening, wavelength-dependent SSS, analytic weave, procedural iris/hair/skin, GGX water glint, rain rings, explosion layers, OverlayV2 editor UI).
+
+**Two critical code-duplication issues** (Fbm2D4, ConcreteMicroGrainNormal) and **one legacy bug** (ReHumanHair alpha cutoff) are the only blockers for a clean SM 5.0 baseline. All other findings are maintainability/perf polish. The v22 shader sets (v22/, v22fx/, v22rh/, v22ui/) are drop-in compatible with the existing pipeline and ready for integration per INTEGRATION_v22.md Steps 6-11.
+
+**Recommendation:** Merge the 5 helper functions to AG3DCommon, patch the legacy hair bug, update the SM 6.0+ comment, then run the verification gate. The renderer is production-ready for v22.
+
+*End of REVIEW_v22_c15.md*

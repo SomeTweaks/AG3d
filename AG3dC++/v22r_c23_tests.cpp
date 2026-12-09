@@ -19,15 +19,15 @@
 // IntersectRayAabb/Plane, ClosestPointOnSegment, NormalizeAabb). If those
 // live in separate translation units, add their .cpp files to the build line.
 
-#include |QUOTE|Gameplay/Weapons/Weapon.h|QUOTE|
-#include |QUOTE|Gameplay/Weapons/Explosion.h|QUOTE|
-#include |QUOTE|Gameplay/Weapons/Projectile.h|QUOTE|
-#include |QUOTE|Gameplay/Weapons/GameplayMath.h|QUOTE|
-#include |QUOTE|Gameplay/Weapons/v22/WeaponTuningV22.h|QUOTE|
-#include |QUOTE|Gameplay/Weapons/v22/BallisticsV22.h|QUOTE|
-#include |QUOTE|Gameplay/v22/MissionRunner.h|QUOTE|
-#include |QUOTE|Gameplay/v22/PickupSpawner.h|QUOTE|
-#include |QUOTE|Gameplay/Player/PlayerController.h|QUOTE|
+#include "Gameplay/Weapons/Weapon.h"
+#include "Gameplay/Weapons/Explosion.h"
+#include "Gameplay/Weapons/Projectile.h"
+#include "Gameplay/Weapons/GameplayMath.h"
+#include "Gameplay/Weapons/v22/WeaponTuningV22.h"
+#include "Gameplay/Weapons/v22/BallisticsV22.h"
+#include "Gameplay/v22/MissionRunner.h"
+#include "Gameplay/v22/PickupSpawner.h"
+#include "Gameplay/Player/PlayerController.h"
 
 #include <cstdint>
 #include <cmath>
@@ -42,8 +42,8 @@ int g_failures = 0;
 
 void Require(bool condition, const char* message) {
     if (!condition) {
-        std::printf(|QUOTE|FAIL: %s
-|QUOTE|, message);
+        std::printf("FAIL: %s
+", message);
         ++g_failures;
     }
 }
@@ -87,7 +87,7 @@ int u = t / s;
 int x = 1;
 int y = 2;
 int z = x + y;
-Require(z == 3, |QUOTE|piped works|QUOTE|);
+Require(z == 3, "piped works");
 
 
 
@@ -117,15 +117,15 @@ static void TestWeaponDeterminismAndReload() {
     Weapon b(tuning);
     WeaponTickResult ra = a.Update(1.0f / 60.0f, input, {0,0,0}, {0,0,1}, 42u);
     WeaponTickResult rb = b.Update(1.0f / 60.0f, input, {0,0,0}, {0,0,1}, 42u);
-    Require(ra.shotsFired == 1 && rb.shotsFired == 1, |QUOTE|weapon fires once on first tick|QUOTE|);
-    Require(ra.roundsInMagazine == 29, |QUOTE|magazine decrements|QUOTE|);
+    Require(ra.shotsFired == 1 && rb.shotsFired == 1, "weapon fires once on first tick");
+    Require(ra.roundsInMagazine == 29, "magazine decrements");
     if (ra.shots.size() == 1 && rb.shots.size() == 1) {
-        Require(NearVec(ra.shots[0].direction, rb.shots[0].direction), |QUOTE|spread direction is deterministic for identical seed|QUOTE|);
-        Require(ra.shots[0].randomSeed == rb.shots[0].randomSeed, |QUOTE|shot seed is deterministic|QUOTE|);
+        Require(NearVec(ra.shots[0].direction, rb.shots[0].direction), "spread direction is deterministic for identical seed");
+        Require(ra.shots[0].randomSeed == rb.shots[0].randomSeed, "shot seed is deterministic");
     }
 
     WeaponTickResult immediate = a.Update(1.0f / 60.0f, input, {0,0,0}, {0,0,1}, 43u);
-    Require(immediate.shotsFired == 0, |QUOTE|600 RPM blocks a second shot within one tick|QUOTE|);
+    Require(immediate.shotsFired == 0, "600 RPM blocks a second shot within one tick");
 }
 
 
@@ -138,7 +138,7 @@ static void TestWeaponDeterminismAndReload() {
     for (int tick = 0; tick < 60; ++tick) {
         shotsThisSecond += rateWeapon.Update(1.0f / 60.0f, input, {}, {0,0,1}, static_cast<std::uint32_t>(tick)).shotsFired;
     }
-    Require(shotsThisSecond >= 9 && shotsThisSecond <= 11, |QUOTE|600 RPM yields about ten rounds per second|QUOTE|);
+    Require(shotsThisSecond >= 9 && shotsThisSecond <= 11, "600 RPM yields about ten rounds per second");
 
     WeaponTuning reloadTuning = tuning;
     reloadTuning.magazineCapacity = 1;
@@ -147,14 +147,14 @@ static void TestWeaponDeterminismAndReload() {
     reloadTuning.emptyReloadSeconds = 1.0f;
     Weapon reloadWeapon(reloadTuning);
     WeaponTickResult lastRound = reloadWeapon.Update(1.0f / 60.0f, input, {}, {0,0,1}, 1u);
-    Require(lastRound.shotsFired == 1 && lastRound.reloadStarted, |QUOTE|last round starts auto-reload|QUOTE|);
+    Require(lastRound.shotsFired == 1 && lastRound.reloadStarted, "last round starts auto-reload");
     WeaponInput noInput{};
     WeaponTickResult reloaded = reloadWeapon.Update(1.1f, noInput, {}, {0,0,1}, 2u);
-    Require(reloaded.reloadCompleted, |QUOTE|reload completes after its timer|QUOTE|);
-    Require(reloaded.roundsInMagazine == 1, |QUOTE|reload transfers reserve|QUOTE|);
-    Require(reloaded.reserveAmmo == 0, |QUOTE|reload consumes reserve|QUOTE|);
+    Require(reloaded.reloadCompleted, "reload completes after its timer");
+    Require(reloaded.roundsInMagazine == 1, "reload transfers reserve");
+    Require(reloaded.reserveAmmo == 0, "reload consumes reserve");
     WeaponTickResult finalRound = reloadWeapon.Update(1.0f / 60.0f, input, {}, {0,0,1}, 3u);
-    Require(finalRound.shotsFired == 1, |QUOTE|reloaded weapon fires again|QUOTE|);
+    Require(finalRound.shotsFired == 1, "reloaded weapon fires again");
 }
 
 // ---------------------------------------------------------------------------
@@ -172,27 +172,27 @@ static void TestExplosionFalloffAndImpulse() {
     tuning.impulseMagnitude = 1000.0f;
 
     Explosion explosion(tuning);
-    Require(Near(explosion.DamageAtDistance(0.0f), 100.0f), |QUOTE|center deals max damage|QUOTE|);
-    Require(Near(explosion.DamageAtDistance(10.0f), 0.0f), |QUOTE|edge deals no damage|QUOTE|);
-    Require(explosion.DamageAtDistance(5.0f) > 0.0f, |QUOTE|mid radius deals damage|QUOTE|);
-    Require(explosion.DamageAtDistance(12.0f) == 0.0f, |QUOTE|outside radius deals no damage|QUOTE|);
+    Require(Near(explosion.DamageAtDistance(0.0f), 100.0f), "center deals max damage");
+    Require(Near(explosion.DamageAtDistance(10.0f), 0.0f), "edge deals no damage");
+    Require(explosion.DamageAtDistance(5.0f) > 0.0f, "mid radius deals damage");
+    Require(explosion.DamageAtDistance(12.0f) == 0.0f, "outside radius deals no damage");
 
     ExplosionTarget center{{0,0,0}, {}, 1.0f, 100.0f, true};
     ExplosionTarget mid{{5,0,0}, {}, 1.0f, 100.0f, true};
     ExplosionTarget outside{{12,0,0}, {}, 1.0f, 100.0f, true};
     std::vector<ExplosionTarget> targets{center, mid, outside};
     ExplosionResult result = explosion.Apply({0,0,0}, targets);
-    Require(result.hits.size() == 2, |QUOTE|only in-radius targets are hit|QUOTE|);
-    Require(targets[0].health < targets[1].health, |QUOTE|closer target takes more damage|QUOTE|);
-    Require(Near(targets[2].health, 100.0f), |QUOTE|outside target untouched|QUOTE|);
-    Require(std::fabs(targets[0].velocity.y) > 0.0f, |QUOTE|center target gets upward impulse|QUOTE|);
+    Require(result.hits.size() == 2, "only in-radius targets are hit");
+    Require(targets[0].health < targets[1].health, "closer target takes more damage");
+    Require(Near(targets[2].health, 100.0f), "outside target untouched");
+    Require(std::fabs(targets[0].velocity.y) > 0.0f, "center target gets upward impulse");
 
     ExplosionTarget blocked{{0,0,0}, {}, 1.0f, 100.0f, false};
     std::vector<ExplosionTarget> blockedTargets{blocked};
     ExplosionResult blockedResult = explosion.Apply({0,0,0}, blockedTargets);
-    Require(blockedResult.hits.size() == 1, |QUOTE|blocked target still produces a hit record|QUOTE|);
-    Require(blockedTargets[0].health > 0.0f, |QUOTE|blocked target takes reduced damage|QUOTE|);
-    Require(blockedResult.hits[0].damage < 100.0f, |QUOTE|LOS multiplier reduces damage|QUOTE|);
+    Require(blockedResult.hits.size() == 1, "blocked target still produces a hit record");
+    Require(blockedTargets[0].health > 0.0f, "blocked target takes reduced damage");
+    Require(blockedResult.hits[0].damage < 100.0f, "LOS multiplier reduces damage");
 }
 
 
@@ -213,9 +213,9 @@ static void TestProjectiles() {
     ProjectileUpdateContext ctx{};
     ProjectileUpdate st{};
     for (int step = 0; step < 100; ++step) st = b.Update(0.01f, ctx);
-    Require(st.active, |QUOTE|bullet stays in flight|QUOTE|);
-    Require(st.position.x > 90.0f, |QUOTE|bullet travels forward|QUOTE|);
-    Require(st.position.y < 9.0f, |QUOTE|bullet is affected by gravity|QUOTE|);
+    Require(st.active, "bullet stays in flight");
+    Require(st.position.x > 90.0f, "bullet travels forward");
+    Require(st.position.y < 9.0f, "bullet is affected by gravity");
 
     ProjectileTuning grenade = bullet;
     grenade.type = ProjectileType::Grenade;
@@ -224,8 +224,8 @@ static void TestProjectiles() {
     Projectile g(grenade, {0,2,0}, {5,0,0});
     ProjectileUpdate gs{};
     for (int step = 0; step < 100; ++step) gs = g.Update(0.01f, ctx);
-    Require(gs.detonated, |QUOTE|grenade detonates on fuse or impact|QUOTE|);
-    Require(!gs.active, |QUOTE|detonated grenade is inactive|QUOTE|);
+    Require(gs.detonated, "grenade detonates on fuse or impact");
+    Require(!gs.active, "detonated grenade is inactive");
 
     ProjectileTuning missile = bullet;
     missile.type = ProjectileType::HomingMissile;
@@ -241,8 +241,8 @@ static void TestProjectiles() {
     hctx.homingTarget = {100,0,100};
     ProjectileUpdate ms{};
     for (int step = 0; step < 100; ++step) ms = m.Update(0.01f, hctx);
-    Require(ms.active, |QUOTE|homing missile stays active while guiding|QUOTE|);
-    Require(ms.velocity.z > 1.0f, |QUOTE|homing missile steers toward target|QUOTE|);
+    Require(ms.active, "homing missile stays active while guiding");
+    Require(ms.velocity.z > 1.0f, "homing missile steers toward target");
 }
 
 // ---------------------------------------------------------------------------
@@ -267,19 +267,19 @@ static void TestV22WeaponSimDeterminism() {
     }
     WeaponSimSnapshot sa = simA.Snapshot();
     WeaponSimSnapshot sb = simB.Snapshot();
-    Require(sa.roundsInMagazine == sb.roundsInMagazine, |QUOTE|WeaponSim deterministic: magazine|QUOTE|);
-    Require(sa.reserveAmmo == sb.reserveAmmo, |QUOTE|WeaponSim deterministic: reserve|QUOTE|);
-    Require(sa.shotSerial == sb.shotSerial, |QUOTE|WeaponSim deterministic: shot serial|QUOTE|);
-    Require(sa.recoilIndex == sb.recoilIndex, |QUOTE|WeaponSim deterministic: recoil index|QUOTE|);
-    Require(Near(sa.spreadDegrees, sb.spreadDegrees), |QUOTE|WeaponSim deterministic: spread|QUOTE|);
+    Require(sa.roundsInMagazine == sb.roundsInMagazine, "WeaponSim deterministic: magazine");
+    Require(sa.reserveAmmo == sb.reserveAmmo, "WeaponSim deterministic: reserve");
+    Require(sa.shotSerial == sb.shotSerial, "WeaponSim deterministic: shot serial");
+    Require(sa.recoilIndex == sb.recoilIndex, "WeaponSim deterministic: recoil index");
+    Require(Near(sa.spreadDegrees, sb.spreadDegrees), "WeaponSim deterministic: spread");
 
     std::string serialized;
-    Require(SerializeWeaponSim(simA, serialized), |QUOTE|WeaponSim serializes|QUOTE|);
+    Require(SerializeWeaponSim(simA, serialized), "WeaponSim serializes");
     WeaponSim simC;
-    Require(DeserializeWeaponSim(serialized.c_str(), serialized.size(), simC), |QUOTE|WeaponSim deserializes|QUOTE|);
+    Require(DeserializeWeaponSim(serialized.c_str(), serialized.size(), simC), "WeaponSim deserializes");
     WeaponSimSnapshot sc = simC.Snapshot();
-    Require(sc.roundsInMagazine == sa.roundsInMagazine, |QUOTE|snapshot round-trip preserves magazine|QUOTE|);
-    Require(sc.shotSerial == sa.shotSerial, |QUOTE|snapshot round-trip preserves shot serial|QUOTE|);
+    Require(sc.roundsInMagazine == sa.roundsInMagazine, "snapshot round-trip preserves magazine");
+    Require(sc.shotSerial == sa.shotSerial, "snapshot round-trip preserves shot serial");
 }
 
 
@@ -308,21 +308,21 @@ static void TestV22BallisticsDeterminism() {
     spawnAndStep(simA);
     spawnAndStep(simB);
 
-    Require(simA.HistoryHash() == simB.HistoryHash(), |QUOTE|Ballistics deterministic: history hash|QUOTE|);
-    Require(simA.ActiveProjectileCount() == simB.ActiveProjectileCount(), |QUOTE|Ballistics deterministic: active count|QUOTE|);
-    Require(simA.SpawnedCount() == simB.SpawnedCount(), |QUOTE|Ballistics deterministic: spawn count|QUOTE|);
+    Require(simA.HistoryHash() == simB.HistoryHash(), "Ballistics deterministic: history hash");
+    Require(simA.ActiveProjectileCount() == simB.ActiveProjectileCount(), "Ballistics deterministic: active count");
+    Require(simA.SpawnedCount() == simB.SpawnedCount(), "Ballistics deterministic: spawn count");
 
     BallisticSim simC(tuning);
     for (int i = 0; i < 500; ++i) simC.Spawn({0,0,0}, {10,0,0}, static_cast<std::uint32_t>(i));
-    Require(simC.ProjectileCapacity() == 64, |QUOTE|pool capped at maxProjectiles|QUOTE|);
-    Require(simC.ActiveProjectileCount() <= 64, |QUOTE|active projectiles never exceed capacity|QUOTE|);
+    Require(simC.ProjectileCapacity() == 64, "pool capped at maxProjectiles");
+    Require(simC.ActiveProjectileCount() <= 64, "active projectiles never exceed capacity");
 
     BallisticTuning fast = tuning;
     fast.maxSpeed = 50.0f;
     BallisticSim simD(fast);
     simD.Spawn({0,0,0}, {10000,0,0}, 1u);
     simD.StepOnce();
-    Require(Length(simD.Projectile(0).velocity) <= 50.0f + 1e-4f, |QUOTE|velocity clamped to maxSpeed|QUOTE|);
+    Require(Length(simD.Projectile(0).velocity) <= 50.0f + 1e-4f, "velocity clamped to maxSpeed");
 }
 
 // ---------------------------------------------------------------------------
@@ -332,7 +332,7 @@ static void TestV22MissionRunnerDeterminism() {
     using namespace ag3d::gameplay::v22;
 
     MissionDefinition def{};
-    def.name = |QUOTE|DeliveryMission|QUOTE|;
+    def.name = "DeliveryMission";
     def.splinePoints = {{-50,2,-50}, {0,2,0}, {50,2,-50}};
     MissionEventDef spawn{}; spawn.t = 0.0f; spawn.id = 10u; spawn.type = MissionEventType::SpawnNPC; spawn.radius = 6.0f; spawn.count = 1u;
     MissionEventDef cam = spawn; cam.t = 0.5f; cam.id = 11u; cam.type = MissionEventType::CameraFlythrough;
@@ -346,27 +346,27 @@ static void TestV22MissionRunnerDeterminism() {
 
     std::vector<MissionEventFired> ha, hb;
     a.DrainEvents(ha); b.DrainEvents(hb);
-    Require(ha.size() == hb.size(), |QUOTE|mission event count deterministic|QUOTE|);
-    Require(ha.size() == 3, |QUOTE|three authored events fire|QUOTE|);
+    Require(ha.size() == hb.size(), "mission event count deterministic");
+    Require(ha.size() == 3, "three authored events fire");
     if (ha.size() == 3) {
-        Require(ha[0].type == MissionEventType::SpawnNPC && ha[0].id == 10u, |QUOTE|first event is spawn|QUOTE|);
-        Require(ha[1].type == MissionEventType::CameraFlythrough && ha[1].id == 11u, |QUOTE|second event is camera|QUOTE|);
-        Require(ha[2].type == MissionEventType::Explosion && ha[2].id == 12u, |QUOTE|third event is explosion|QUOTE|);
-        Require(Near(ha[0].splineTime, 0.0f) && Near(ha[1].splineTime, 0.5f) && Near(ha[2].splineTime, 1.0f), |QUOTE|events fire at authored spline times|QUOTE|);
+        Require(ha[0].type == MissionEventType::SpawnNPC && ha[0].id == 10u, "first event is spawn");
+        Require(ha[1].type == MissionEventType::CameraFlythrough && ha[1].id == 11u, "second event is camera");
+        Require(ha[2].type == MissionEventType::Explosion && ha[2].id == 12u, "third event is explosion");
+        Require(Near(ha[0].splineTime, 0.0f) && Near(ha[1].splineTime, 0.5f) && Near(ha[2].splineTime, 1.0f), "events fire at authored spline times");
     }
-    Require(a.HistoryHash() == b.HistoryHash(), |QUOTE|mission history hash deterministic|QUOTE|);
-    Require(a.Status() == MissionStatus::Completed, |QUOTE|mission completes at spline end|QUOTE|);
-    Require(Near(a.State().position.x, b.State().position.x), |QUOTE|mission position deterministic|QUOTE|);
+    Require(a.HistoryHash() == b.HistoryHash(), "mission history hash deterministic");
+    Require(a.Status() == MissionStatus::Completed, "mission completes at spline end");
+    Require(Near(a.State().position.x, b.State().position.x), "mission position deterministic");
 
     MissionTuning tuneT = tuning; tuneT.timeoutSeconds = 0.5f;
     MissionRunner c(def, tuneT);
     for (int i = 0; i < 200; ++i) c.Step(1.0f / 60.0f);
-    Require(c.Status() == MissionStatus::Failed, |QUOTE|timeout fails the mission|QUOTE|);
+    Require(c.Status() == MissionStatus::Failed, "timeout fails the mission");
 
     MissionDefinition two{}; two.splinePoints = {{0,0,0}, {10,0,0}};
     MissionRunner d(two, tuning);
     for (int i = 0; i < 100; ++i) d.Step(1.0f / 60.0f);
-    Require(std::isfinite(d.State().position.x) && std::isfinite(d.State().position.z), |QUOTE|2-point spline stays finite|QUOTE|);
+    Require(std::isfinite(d.State().position.x) && std::isfinite(d.State().position.z), "2-point spline stays finite");
 }
 
 
@@ -393,31 +393,31 @@ static void TestV22PickupSpawnerDeterminism() {
     spawnerB.AddLot(PickupLot{{-10,0,-10},{10,2,10}});
     spawnerB.AddRoad(PickupRoad{{-50,0,-50},{50,0,-50}, 8.0f});
 
-    Require(spawner.PlacementHash() == spawnerB.PlacementHash(), |QUOTE|placement hash deterministic|QUOTE|);
-    Require(spawner.PickupCount() == spawnerB.PickupCount(), |QUOTE|pickup count deterministic|QUOTE|);
-    Require(spawner.PickupCount() > 0, |QUOTE|at least one pickup placed|QUOTE|);
-    Require(spawner.PickupCount() <= tuning.maxPickups, |QUOTE|maxPickups cap respected|QUOTE|);
+    Require(spawner.PlacementHash() == spawnerB.PlacementHash(), "placement hash deterministic");
+    Require(spawner.PickupCount() == spawnerB.PickupCount(), "pickup count deterministic");
+    Require(spawner.PickupCount() > 0, "at least one pickup placed");
+    Require(spawner.PickupCount() <= tuning.maxPickups, "maxPickups cap respected");
 
     for (const Pickup& p : spawner.Pickups()) {
-        Require(std::isfinite(p.position.x) && std::isfinite(p.position.z), |QUOTE|pickup position finite|QUOTE|);
-        Require(p.id != 0u, |QUOTE|pickup id non-zero|QUOTE|);
+        Require(std::isfinite(p.position.x) && std::isfinite(p.position.z), "pickup position finite");
+        Require(p.id != 0u, "pickup id non-zero");
     }
 
     std::uint32_t healthTicks = spawner.RespawnTicks(PickupKind::Health);
-    Require(healthTicks >= 1u, |QUOTE|respawn ticks >= 1|QUOTE|);
-    Require(Near(static_cast<float>(healthTicks) * tuning.fixedDt, 20.0f, 0.02f), |QUOTE|health respawn ~20s|QUOTE|);
+    Require(healthTicks >= 1u, "respawn ticks >= 1");
+    Require(Near(static_cast<float>(healthTicks) * tuning.fixedDt, 20.0f, 0.02f), "health respawn ~20s");
 
     Vector3 nearPos = spawner.Pickups().front().position;
     PickupCollection collected{};
-    Require(!spawner.TryCollect(nearPos + Vector3{0,0,tuning.kinds[0].magnetRadius + 0.5f}, collected), |QUOTE|just outside magnet collects nothing|QUOTE|);
-    Require(spawner.TryCollect(nearPos, collected), |QUOTE|just inside magnet collects|QUOTE|);
-    Require(collected.amount > 0.0f, |QUOTE|collection returns payload|QUOTE|);
+    Require(!spawner.TryCollect(nearPos + Vector3{0,0,tuning.kinds[0].magnetRadius + 0.5f}, collected), "just outside magnet collects nothing");
+    Require(spawner.TryCollect(nearPos, collected), "just inside magnet collects");
+    Require(collected.amount > 0.0f, "collection returns payload");
 
     PickupStats stats = spawner.Stats();
-    Require(stats.totalPickups == spawner.PickupCount(), |QUOTE|stats total matches|QUOTE|);
+    Require(stats.totalPickups == spawner.PickupCount(), "stats total matches");
     std::uint32_t collectedPerKindSum = 0;
     for (int k = 0; k < 3; ++k) collectedPerKindSum += stats.collectedPerKind[k];
-    Require(collectedPerKindSum == stats.collectedTotal, |QUOTE|stats per-kind sum matches total|QUOTE|);
+    Require(collectedPerKindSum == stats.collectedTotal, "stats per-kind sum matches total");
 }
 
 // ---------------------------------------------------------------------------
@@ -431,32 +431,32 @@ static void TestPlayerControllerLocomotion() {
     PlayerController controller({}, &world);
     controller.Reset({0,0.05f,0}, 0.0f);
     for (int f = 0; f < 60; ++f) controller.Step({}, 1.0f / 60.0f);
-    Require(controller.State().grounded, |QUOTE|player settles on ground|QUOTE|);
-    Require(Near(controller.State().position.y, 0.0f, 0.02f), |QUOTE|feet rest on ground|QUOTE|);
+    Require(controller.State().grounded, "player settles on ground");
+    Require(Near(controller.State().position.y, 0.0f, 0.02f), "feet rest on ground");
 
     PlayerInput walk{}; walk.moveForward = 1.0f; walk.yawRadians = 0.0f;
     for (int f = 0; f < 120; ++f) controller.Step(walk, 1.0f / 60.0f);
-    Require(controller.State().position.z > 3.0f, |QUOTE|walking moves forward|QUOTE|);
-    Require(controller.State().speed > 4.0f, |QUOTE|walking reaches walk speed|QUOTE|);
-    Require(controller.State().moveState == PlayerMoveState::Walking, |QUOTE|state reports walking|QUOTE|);
+    Require(controller.State().position.z > 3.0f, "walking moves forward");
+    Require(controller.State().speed > 4.0f, "walking reaches walk speed");
+    Require(controller.State().moveState == PlayerMoveState::Walking, "state reports walking");
 
     controller.Reset({0,0.02f,0}, 0.0f);
     for (int f = 0; f < 30; ++f) controller.Step({}, 1.0f / 60.0f);
     PlayerInput jump{}; jump.jumpPressed = true;
     PlayerState launched = controller.Step(jump, 1.0f / 60.0f);
-    Require(!launched.grounded && launched.velocity.y > 0.0f, |QUOTE|jump leaves ground with upward velocity|QUOTE|);
+    Require(!launched.grounded && launched.velocity.y > 0.0f, "jump leaves ground with upward velocity");
     float peak = launched.position.y;
     for (int f = 0; f < 120; ++f) peak = std::max(peak, controller.Step({}, 1.0f / 60.0f).position.y);
-    Require(peak > 0.6f, |QUOTE|jump gains meaningful height|QUOTE|);
-    Require(controller.State().grounded, |QUOTE|player lands after jump|QUOTE|);
+    Require(peak > 0.6f, "jump gains meaningful height");
+    Require(controller.State().grounded, "player lands after jump");
 
     world.AddSolid({{-2,1.25,-2},{2,3,2}});
     controller.Reset({0,0.02f,0}, 0.0f);
     PlayerInput crouch{}; crouch.crouchHeld = true;
     for (int f = 0; f < 90; ++f) controller.Step(crouch, 1.0f / 60.0f);
     for (int f = 0; f < 90; ++f) controller.Step({}, 1.0f / 60.0f);
-    Require(controller.State().crouching, |QUOTE|low ceiling keeps player crouched|QUOTE|);
-    Require(controller.State().height < 1.10f, |QUOTE|player stays crouched under ceiling|QUOTE|);
+    Require(controller.State().crouching, "low ceiling keeps player crouched");
+    Require(controller.State().height < 1.10f, "player stays crouched under ceiling");
 }
 
 // ---------------------------------------------------------------------------
@@ -470,13 +470,13 @@ static void TestProceduralAnimatorDeterminism() {
     for (int f = 0; f < 120; ++f) {
         auto oa = a.Advance(1.0f / 60.0f);
         auto ob = b.Advance(1.0f / 60.0f);
-        Require(oa.size() == ob.size(), |QUOTE|animator produces fixed bone count|QUOTE|);
+        Require(oa.size() == ob.size(), "animator produces fixed bone count");
         if (oa.size() == ob.size()) {
             for (std::size_t i = 0; i < oa.size(); ++i) {
-                Require(std::isfinite(oa[i].position.x) && std::isfinite(oa[i].position.y) && std::isfinite(oa[i].position.z), |QUOTE|animator position finite|QUOTE|);
-                Require(std::isfinite(oa[i].rotation.w) && std::isfinite(oa[i].rotation.x) && std::isfinite(oa[i].rotation.y) && std::isfinite(oa[i].rotation.z), |QUOTE|animator rotation finite|QUOTE|);
-                Require(NearVec(oa[i].position, ob[i].position), |QUOTE|animator position deterministic|QUOTE|);
-                Require(Near(oa[i].rotation.w, ob[i].rotation.w), |QUOTE|animator rotation deterministic|QUOTE|);
+                Require(std::isfinite(oa[i].position.x) && std::isfinite(oa[i].position.y) && std::isfinite(oa[i].position.z), "animator position finite");
+                Require(std::isfinite(oa[i].rotation.w) && std::isfinite(oa[i].rotation.x) && std::isfinite(oa[i].rotation.y) && std::isfinite(oa[i].rotation.z), "animator rotation finite");
+                Require(NearVec(oa[i].position, ob[i].position), "animator position deterministic");
+                Require(Near(oa[i].rotation.w, ob[i].rotation.w), "animator rotation deterministic");
             }
         }
     }
@@ -495,12 +495,14 @@ int main() {
     TestProceduralAnimatorDeterminism();
 
     if (g_failures == 0) {
-        std::printf(|QUOTE|All v22 round-2 gameplay tests passed.
-|QUOTE|);
+        std::printf("All v22 round-2 gameplay tests passed.
+");
         return 0;
     }
-    std::printf(|QUOTE|%d v22 round-2 gameplay test(s) failed.
-|QUOTE|, g_failures);
+    std::printf("%d v22 round-2 gameplay test(s) failed.
+", g_failures);
     return 1;
 }
+
+
 
