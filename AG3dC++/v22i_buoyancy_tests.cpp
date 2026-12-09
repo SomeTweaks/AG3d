@@ -546,13 +546,13 @@ int main() {
     std::cout << "v22i_buoyancy_tests.cpp — AG3D v22 deterministic buoyancy tests\n"
               << "=================================================================\n";
 
-    TestFlatWaterPitchSettles();
     TestDeterminismAndGoldenHash();
     TestSettlesAtExpectedWaterline();
     TestMultiSampleEquilibriumMatchesSingleSample();
     TestHeavierBodySitsLower();
     TestNoNanOver100kSteps();
     TestWaveFollowingReducesPitch();
+    TestFlatWaterPitchSettles();
     TestEnergyDecaysNoPerpetualMotion();
 
     std::cout << "=================================================================\n";

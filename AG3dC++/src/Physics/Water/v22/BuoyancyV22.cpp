@@ -123,10 +123,15 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
     const Vector3 up{0.0f, 1.0f, 0.0f};
     const float mass = std::max(state.mass, 1.0e-6f);
 
+#ifdef BUOYANCY_V22_DEBUG_FORCE
+    static int dbgCalls = 0;
+    const int myDbgCall = dbgCalls++;
+#endif
+
     int submergedCount = 0;
     float displacedVolume = 0.0f;
-    Vector3 forceSum{};
-    Vector3 torqueSum{};
+    float forceSumX = 0.0f, forceSumY = 0.0f, forceSumZ = 0.0f;
+    float torqueSumX = 0.0f, torqueSumY = 0.0f, torqueSumZ = 0.0f;
     Vector3 sumApplicationPoint{};
     float submissionWeightSum = 0.0f;
 
@@ -157,15 +162,21 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
             m_tuning.buoyancyFollowsNormal ? surface.normal : up;
         const Vector3 buoyForce =
             buoyDir * (rho * g * volume * m_tuning.submergedVolumeScale);
-        forceSum.x += buoyForce.x;
-        forceSum.y += buoyForce.y;
-        forceSum.z += buoyForce.z;
+        forceSumX += buoyForce.x;
+        forceSumY += buoyForce.y;
+        forceSumZ += buoyForce.z;
 
         const Vector3 r = worldPoint - com;
+#ifdef BUOYANCY_V22_DEBUG_FORCE
+        if (myDbgCall < 2) {
+            fprintf(stderr, "DBG call %d sample vol=%f Fy=%f forceSumY=%f\n", myDbgCall, volume, buoyForce.y, forceSumY);
+        }
+#endif
+
         const Vector3 tBuoy = Cross(r, buoyForce);
-        torqueSum.x += tBuoy.x;
-        torqueSum.y += tBuoy.y;
-        torqueSum.z += tBuoy.z;
+        torqueSumX += tBuoy.x;
+        torqueSumY += tBuoy.y;
+        torqueSumZ += tBuoy.z;
 
         // Drag relative to the surface water motion at this sample.
         const Vector3 pointVelocity =
@@ -175,13 +186,13 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
         const Vector3 drag = -(m_tuning.linearDrag * relVelocity +
                                m_tuning.quadraticDrag * relSpeed * relVelocity) *
                              fraction;
-        forceSum.x += drag.x;
-        forceSum.y += drag.y;
-        forceSum.z += drag.z;
+        forceSumX += drag.x;
+        forceSumY += drag.y;
+        forceSumZ += drag.z;
         const Vector3 tDrag = Cross(r, drag);
-        torqueSum.x += tDrag.x;
-        torqueSum.y += tDrag.y;
-        torqueSum.z += tDrag.z;
+        torqueSumX += tDrag.x;
+        torqueSumY += tDrag.y;
+        torqueSumZ += tDrag.z;
 
         sumApplicationPoint += worldPoint * fraction;
         submissionWeightSum += fraction;
@@ -206,9 +217,9 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
         const Vector3 angularDrag = -(m_tuning.angularDamping * omega +
                                       m_tuning.rotationalDrag * omegaSpeed * omega) *
                                      submersion;
-        torqueSum.x += angularDrag.x;
-        torqueSum.y += angularDrag.y;
-        torqueSum.z += angularDrag.z;
+        torqueSumX += angularDrag.x;
+        torqueSumY += angularDrag.y;
+        torqueSumZ += angularDrag.z;
 
         // Explicit wave following: align hull up-axis with the surface normal
         // at the centre of mass (pitch/roll tracking).
@@ -222,25 +233,25 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
                 const float omegaAlong = Dot(omega, axis);
                 const Vector3 tFollow = axis * (-m_tuning.waveFollowGain * tiltAngle -
                                                 m_tuning.waveFollowDamping * omegaAlong);
-                torqueSum.x += tFollow.x;
-                torqueSum.y += tFollow.y;
-                torqueSum.z += tFollow.z;
+                torqueSumX += tFollow.x;
+                torqueSumY += tFollow.y;
+                torqueSumZ += tFollow.z;
             }
         }
 
         // Global linear/angular damping while in water.
-        forceSum.x += state.velocity.x * (-m_tuning.waterLinearDamping * mass) * submersion;
-        forceSum.y += state.velocity.y * (-m_tuning.waterLinearDamping * mass) * submersion;
-        forceSum.z += state.velocity.z * (-m_tuning.waterLinearDamping * mass) * submersion;
+        forceSumX += state.velocity.x * (-m_tuning.waterLinearDamping * mass) * submersion;
+        forceSumY += state.velocity.y * (-m_tuning.waterLinearDamping * mass) * submersion;
+        forceSumZ += state.velocity.z * (-m_tuning.waterLinearDamping * mass) * submersion;
         const Vector3 tDamp = state.angularVelocity *
                               (-m_tuning.waterAngularDamping * mass * submersion);
-        torqueSum.x += tDamp.x;
-        torqueSum.y += tDamp.y;
-        torqueSum.z += tDamp.z;
+        torqueSumX += tDamp.x;
+        torqueSumY += tDamp.y;
+        torqueSumZ += tDamp.z;
     }
 
-    out.force = forceSum;
-    out.torque = torqueSum;
+    out.force = Vector3{forceSumX, forceSumY, forceSumZ};
+    out.torque = Vector3{torqueSumX, torqueSumY, torqueSumZ};
 
     return out;
 }
