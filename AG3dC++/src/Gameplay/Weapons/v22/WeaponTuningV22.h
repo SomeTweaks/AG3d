@@ -284,6 +284,8 @@ public:
     [[nodiscard]] int FireIntervalTicks() const noexcept;
     [[nodiscard]] int ReloadTicks(bool fromEmpty) const noexcept;
     [[nodiscard]] std::uint64_t TickCount() const noexcept { return m_ticks; }
+    // Monotonic shot counter (each trigger pull consumes one serial).
+    [[nodiscard]] std::uint32_t ShotSerial() const noexcept { return m_shotSerial; }
     [[nodiscard]] float CurrentSpreadDegrees() const noexcept { return m_spreadDegrees; }
     [[nodiscard]] RecoilPointV22 CurrentRecoil() const noexcept;
 

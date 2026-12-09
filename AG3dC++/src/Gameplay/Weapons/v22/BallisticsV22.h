@@ -220,6 +220,10 @@ public:
     void Kill(std::uint32_t projectileId) noexcept;
 
     [[nodiscard]] const BallisticProjectile& Projectile(std::uint32_t id) const noexcept;
+    // Full pool, for debuggers / tests that scan for NaN or leak checks.
+    [[nodiscard]] const std::vector<BallisticProjectile>& Projectiles() const noexcept {
+        return m_projectiles;
+    }
     [[nodiscard]] bool IsActive(std::uint32_t projectileId) const noexcept;
     [[nodiscard]] int ActiveProjectileCount() const noexcept;
     [[nodiscard]] int ProjectileCapacity() const noexcept { return static_cast<int>(m_projectiles.size()); }
