@@ -646,6 +646,7 @@ using ag3d::ai::v22::TrafficLane;
 using ag3d::ai::v22::TrafficNetwork;
 using ag3d::ai::v22::TrafficTuning;
 using ag3d::ai::v22::TrafficVehicle;
+using ag3d::ai::v22::TrafficVehicleState;
 using ag3d::ai::v22::TrafficVehicleMode;
 using ag3d::pcg::CityPoint;
 using ag3d::pcg::CityRoadType;
@@ -901,7 +902,7 @@ void TestTrafficIntersectionExclusivity() {
     for (int i = 0; i < 8; ++i) {
         const std::uint32_t lane =
             static_cast<std::uint32_t>((splineCount / 2 + i * 3) % splineCount);
-        static_cast<void>(network.AddVehicle(lane, 1.0f + 4.0f * i, 11.0f);
+        static_cast<void>(network.AddVehicle(lane, 1.0f + 4.0f * i, 11.0f));
     }
 
     bool exclusivityHeld = true;
@@ -1048,3 +1049,126 @@ void TestTrafficPublicAccessors() {
         "an unknown vehicle id is rejected");
 }
 
+
+// ---------------------------------------------------------------------------
+// A deliberately awkward topology: an approach road lane ends at an incoming
+// port of intersection 0, and the lane that leaves that port is another *road*
+// lane (not a movement spline). The vehicle reserves the intersection, never
+// enters the junction body, and the release path (which only fires when a
+// movement lane is left) never runs.
+// ---------------------------------------------------------------------------
+RoadGraph BuildLeakGraph() {
+    RoadGraph graph;
+    const std::uint32_t inPort = static_cast<std::uint32_t>(graph.nodes.size());
+    graph.nodes.push_back(TrafficLaneNode{CityPoint{0.0f, 0.0f}, 0u, false});
+    const std::uint32_t outPort = static_cast<std::uint32_t>(graph.nodes.size());
+    graph.nodes.push_back(TrafficLaneNode{CityPoint{6.0f, 0.0f}, 0u, false});
+    const std::uint32_t boundary = static_cast<std::uint32_t>(graph.nodes.size());
+    graph.nodes.push_back(TrafficLaneNode{CityPoint{-60.0f, 0.0f}, 0xffffffffu, true});
+
+    // 0: approach road lane boundary -> inPort (endIntersection = 0).
+    graph.splines.push_back(TrafficLaneSpline{
+        boundary, inPort, CityRoadType::Street, false,
+        {CityPoint{-60.0f, 0.0f}, CityPoint{0.0f, 0.0f}}, 0});
+    // 1: the odd "road" lane that starts at the incoming port.
+    graph.splines.push_back(TrafficLaneSpline{
+        inPort, boundary, CityRoadType::Street, false,
+        {CityPoint{0.0f, 0.0f}, CityPoint{-60.0f, 0.0f}}, 0});
+    // 2: a regular movement spline inside the junction body.
+    graph.splines.push_back(TrafficLaneSpline{
+        inPort, outPort, CityRoadType::Street, false,
+        {CityPoint{0.0f, 0.0f}, CityPoint{6.0f, 0.0f}}, 0});
+    return graph;
+}
+
+void TestTrafficReservationLeak() {
+    Section("Traffic.reservation-leak");
+
+    const RoadGraph graph = BuildLeakGraph();
+    TrafficTuning tuning;
+    tuning.intersectionApproachDistance = 26.0f;
+    tuning.intersectionStopOffset = 2.0f;
+    TrafficNetwork network(graph, tuning, 31337u);
+
+    const std::uint32_t id = network.AddVehicle(0, 1.0f, 12.0f);
+    Check(id != kInvalidVehicle, "the vehicle was inserted on the approach lane");
+
+    const std::uint32_t chosen = network.SuccessorOf(0, *network.FindVehicle(id));
+    std::cout << "  info: successor of the approach lane = " << chosen << '\n';
+    Check(chosen == 1u,
+        "ChooseSuccessor picks the road lane over the movement spline "
+        "(the vehicle never enters the intersection body)");
+
+    bool ownedAfterPassing = false;
+    for (int tick = 0; tick < 3000; ++tick) {
+        network.Step(1.0f / 60.0f);
+        if (tick % 250 == 0) {
+            const TrafficVehicle* vehicle = network.FindVehicle(id);
+            if (vehicle == nullptr) {
+                break;
+            }
+            // Once the vehicle is back behind the port (it drove out and comes
+            // back) the intersection must already be free.
+            if (vehicle->State().lane == 1u &&
+                vehicle->State().distanceAlong > 5.0f &&
+                network.ReservationOwner(0u) != kInvalidVehicle) {
+                ownedAfterPassing = true;
+            }
+        }
+    }
+    const std::uint32_t ownerAtEnd = network.ReservationOwner(0u);
+    std::cout << "  info: intersection owner after 3000 ticks = " << ownerAtEnd << '\n';
+    Finding(ownerAtEnd == kInvalidVehicle,
+        "TrafficNetwork: a vehicle that reserves an intersection and then "
+        "leaves it through a non-movement lane never calls ReleaseReservation "
+        "(the release only fires on the movement-lane exit), so "
+        "m_intersectionOwner stays pinned and every other vehicle yields at "
+        "that intersection forever. Expected: release as soon as the vehicle "
+        "is past the stop line / inside the body, not on the body exit.");
+
+    // A second vehicle must still be able to use the intersection afterwards.
+    const std::uint32_t second = network.AddVehicle(0, 1.0f, 12.0f);
+    Check(second != kInvalidVehicle, "a second vehicle can still be inserted");
+    if (second != kInvalidVehicle) {
+        for (int tick = 0; tick < 3000; ++tick) {
+            network.Step(1.0f / 60.0f);
+        }
+        const TrafficVehicle* vehicle = network.FindVehicle(second);
+        Check(vehicle != nullptr && std::isfinite(vehicle->State().position.x),
+            "the second vehicle remains in a finite state");
+    }
+}
+
+} // namespace
+
+int main() {
+    std::cout << "AG3D v22 c17 AI tests\n";
+    TestTaskFsmBehaviorSelection();
+    TestTaskFsmEventLatching();
+    TestTaskFsmSubstateStability();
+    TestTaskFsmCombatReload();
+    TestPerceptionSenses();
+    TestPerceptionMemoryGrowth();
+    TestPerceptionCloseSenseDiscontinuity();
+    TestPopulationSpawner();
+    TestRoadNetworkLaneFollowing();
+    TestRoadNetworkDegenerateLanes();
+    TestRoadNetworkTrafficLights();
+    TestTrafficDeterminismAndStability();
+    TestTrafficIntersectionExclusivity();
+    TestTrafficLaneChangeIsUnreachable();
+    TestTrafficPublicAccessors();
+    TestTrafficReservationLeak();
+
+    std::cout << "\nsummary: " << g_failures << " regression failure(s), "
+              << g_findings << " open finding(s)\n";
+    if (g_failures != 0) {
+        std::cerr << "RESULT: REGRESSION FAILURES PRESENT\n";
+        return 1;
+    }
+    std::cout << "RESULT: ALL REGRESSION CHECKS PASSED"
+              << (g_findings != 0 ? " (open findings reproduced above)"
+                                  : "")
+              << '\n';
+    return 0;
+}

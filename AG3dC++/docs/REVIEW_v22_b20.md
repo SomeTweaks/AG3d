@@ -581,4 +581,5 @@ so they cost nothing until someone follows the documented "use AGMath" rule.
 The highest-value single fix in the slice is **S-1**: a one-line index correction
 that silently shortens every spline-driven path in the engine, and one that
 `docs\GAMEPLAY_v22.md` currently reports as already understood for a different
-symptom that no longer exists.
+symptom that no longer exists.
+
