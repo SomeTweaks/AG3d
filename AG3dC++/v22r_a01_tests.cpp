@@ -502,3 +502,143 @@ void Test_ParticleV2_shader_source_scan() {
     Check(source.find("% 6u") != std::string::npos, "corner decode must assume a 6-vertex quad");
     Check(source.find("HeightFog") != std::string::npos, "particles should apply height fog");
 }
+
+// [idx 196] src/World/Pathfinding/v22/GridNav.cpp reviewed: deterministic A* (FIFO tie-break
+// via insertion counter), no corner cutting on diagonals, DDA line-of-sight, LRU cache with
+// deterministic eviction. Notes: octile heuristic uses 1412 (sqrt2=1.41421...) so the
+// heuristic is very slightly inadmissible; file relies on GridNav.h for <algorithm>/<tuple>/
+// <limits> includes (hygiene only).
+#include "src/World/Pathfinding/v22/GridNav.h"
+void Test_GridNav_astar_and_cache() {
+    using namespace ag3d::world::nav;
+    GridConfig cfg;
+    cfg.width = 16;
+    cfg.height = 16;
+    cfg.cellSize = 1.0f;
+    Grid grid(cfg);
+    std::vector<std::uint8_t> mask((16u * 16u + 7u) / 8u, 0xFFu);  // all walkable
+    // carve a wall column x=8 with a gap at z=8
+    for (std::uint32_t z = 0; z < 16u; ++z) {
+        if (z == 8u) continue;
+        const std::size_t i = z * 16u + 8u;
+        mask[i / 8] &= static_cast<std::uint8_t>(~(1u << (7u - (i % 8u))));
+    }
+    grid.BuildFromMask(mask);
+    Check(grid.IsWalkable(0, 0) && !grid.IsWalkable(8, 0) && grid.IsWalkable(8, 8),
+          "mask should carve the wall with a gap");
+
+    DeterministicRng rng(1234u);
+    const Vector3 start = grid.GridToWorld(0, 0);
+    const Vector3 goal = grid.GridToWorld(15, 0);
+    const std::vector<Vector2> path = FindPath(grid, start, goal, rng);
+    Check(!path.empty(), "A* should find a path through the gap");
+    if (!path.empty()) {
+        Check(Near(path.front().x, grid.GridToWorld(0, 0).x, 1.0e-4f), "path should start at start cell");
+        Check(Near(path.back().x, grid.GridToWorld(15, 0).x, 1.0e-4f), "path should end at goal cell");
+        for (const Vector2& p : path) {
+            const auto [cx, cz] = grid.WorldToGrid(p.x, p.y);
+            Check(grid.IsWalkable(static_cast<std::uint32_t>(cx), static_cast<std::uint32_t>(cz)),
+                  "path cells must be walkable");
+        }
+    }
+    DeterministicRng rng2(1234u);
+    const std::vector<Vector2> path2 = FindPath(grid, start, goal, rng2);
+    Check(path == path2, "FindPath must be deterministic for the same inputs");
+
+    const std::vector<std::pair<std::int32_t, std::int32_t>> raw =
+        AStarSearch(grid, {0, 0}, {15, 15}, rng);
+    Check(!raw.empty(), "AStarSearch should reach the diagonal goal");
+    const auto smoothed = SmoothPath(grid, raw);
+    Check(smoothed.size() <= raw.size(), "string-pulling must not lengthen the cell path");
+
+    PathCache cache(2);
+    std::vector<std::pair<std::int32_t, std::int32_t>> out;
+    Check(!cache.Lookup(1, out), "empty cache should miss");
+    cache.Insert(1, {{0, 0}, {1, 0}});
+    cache.Insert(2, {{0, 0}, {2, 0}});
+    Check(cache.Lookup(1, out) && out.size() == 2, "cache should hit after insert");
+    cache.Insert(3, {{0, 0}, {3, 0}});  // exceeds maxEntries=2 -> evict LRU (hash 2, unless 1 was just used)
+    Check(cache.Lookup(1, out), "recently used entry should survive eviction");
+
+    Check(!FindPath(grid, grid.GridToWorld(8, 0), goal, rng).empty() == false,
+          "path from inside a wall should be empty");
+}
+
+// [idx 210] v22c_audio_tests.cpp reviewed: solid component coverage, but the header comment
+// promises "mix determinism (two runs bit-identical)" which no test actually checks, and the
+// voice 'active' flag is not publicly settable (documented API gap). My tests below close the
+// mix-determinism gap.
+#include "src/Audio/v22/AudioV22.h"
+void Test_AudioV22_mix_determinism_and_blocks() {
+    using namespace ag3d::audio;
+    ProceduralAudioTuning tuning{};
+    tuning.seed = 0x12345678u;
+    AudioListener listener{};
+    listener.position = {0.0f, 0.0f, 0.0f};
+    AudioSourceDesc source{};
+    source.position = {0.0f, 0.0f, -10.0f};
+
+    ProceduralAudioEngine a{tuning}, b{tuning};
+    a.SetListener(listener);
+    b.SetListener(listener);
+    std::vector<float> outA(512), outB(512);
+    for (int block = 0; block < 20; ++block) {
+        a.Step(outA.data(), 512);
+        b.Step(outB.data(), 512);
+    }
+    Check(outA == outB, "two engines with the same seed must produce bit-identical output");
+    for (float s : outA) {
+        Check(std::isfinite(s) && s >= -1.0f && s <= 1.0f, "output must be finite and clamped to [-1,1]");
+    }
+
+    ProceduralAudioEngine engine{tuning};
+    engine.SetListener(listener);
+    for (std::size_t blockSize : {std::size_t{1}, std::size_t{256}, std::size_t{512}, std::size_t{1024}}) {
+        std::vector<float> out(blockSize);
+        engine.Step(out.data(), blockSize);
+        for (float s : out) {
+            Check(std::isfinite(s), "Step must accept any block size and stay finite");
+        }
+    }
+
+    Oscillator o1, o2;
+    OscillatorTuning ot{};
+    ot.waveform = Waveform::Sine;
+    ot.frequency = 440.0f;
+    ot.noiseSeed = 99u;
+    o1.SetTuning(ot);
+    o2.SetTuning(ot);
+    for (int i = 0; i < 512; ++i) {
+        Check(o1.NextSample() == o2.NextSample(), "oscillators with same tuning must be sample-identical");
+    }
+
+    AdsrEnvelope env;
+    AdsrTuning at{};
+    at.attackSeconds = 0.01f;
+    at.decaySeconds = 0.1f;
+    at.sustainLevel = 0.75f;
+    at.releaseSeconds = 0.25f;
+    env.SetTuning(at);
+    env.NoteOn();
+    float prev = -1.0f;
+    for (int i = 0; i < 512; ++i) {
+        const float level = env.NextSample();
+        if (env.Stage() == EnvelopeStage::Attack) {
+            Check(level >= prev - 1.0e-5f, "ADSR attack must be monotonic");
+            prev = level;
+        }
+        Check(level >= 0.0f && level <= 1.0f, "ADSR level must stay in [0,1]");
+    }
+
+    BiquadFilter filter;
+    BiquadTuning bt{};
+    bt.kind = BiquadKind::LowPass;
+    bt.q = 0.707f;
+    filter.SetTuning(bt);
+    for (float freq : {10.0f, 1000.0f, 20000.0f}) {
+        filter.SetFrequency(freq);
+        for (int i = 0; i < 512; ++i) {
+            Check(std::isfinite(filter.Process(1.0f)), "biquad must stay finite at any frequency");
+        }
+    }
+}

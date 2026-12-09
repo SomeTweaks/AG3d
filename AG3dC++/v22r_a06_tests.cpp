@@ -8,6 +8,9 @@
 //
 //  Conventions: Y-up, left-handed, metres/seconds/radians. Plain main(),
 //  Require() aborts on failure (same style as BuildingGenerator_tests.cpp).
+//  NOTE: no braced-init lists with commas may appear inside Require(...) —
+//  the preprocessor splits them into extra macro arguments. All such values
+//  are hoisted into named locals first.
 //
 //  Build (from the AG3dC++ root, after vcvars64):
 //    cl /nologo /std:c++20 /EHsc /I src v22r_a06_tests.cpp ^
@@ -84,7 +87,7 @@ void TestDeterministicRng() {
     for (int i = 0; i < 64; ++i) {
         const float x = c.NextRange(-2.0f, 5.0f);
         const float y = d.NextRange(-2.0f, 5.0f);
-        Require(Near(x, y, 0.0f));
+        Require(x == y);
         Require(x >= -2.0f && x <= 5.0f);
     }
     // Hash helpers are pure functions of their inputs.
@@ -97,10 +100,13 @@ void TestDeterministicRng() {
 //  2. AGMath vector / angle / quaternion contracts
 // ---------------------------------------------------------------------------
 void TestMathAngleAndVector() {
-    // Y-up is the neutral fallback everywhere.
-    const Vector3 zero{};
-    Require(Near(Normalize(zero).y, 1.0f));   // fallback = +Y
-    Require(SafeNormalize(zero) == zero);     // explicit zero fallback
+    const Vector3 zeroVector;
+    const Vector3 upVector = Normalize(zeroVector);
+    const Vector3 up{0.0f, 1.0f, 0.0f};
+    Require(Near(upVector.y, 1.0f));          // Y-up neutral fallback
+    Require(Near(upVector.x, 0.0f));
+    Require(Near(upVector.z, 0.0f));
+    Require(SafeNormalize(zeroVector) == zeroVector);   // explicit zero fallback
 
     Require(Near(WrapAngle(kPi), 0.0f, 1.0e-5f));
     Require(Near(WrapAngle(-kPi), 0.0f, 1.0e-5f));
@@ -109,23 +115,31 @@ void TestMathAngleAndVector() {
     Require(Near(Wrap(-0.25f, 2.0f), 1.75f, 1.0e-5f));
     Require(Wrap(1.0f, 0.0f) == 0.0f);        // degenerate period
 
-    // Slerp endpoints and identity.
-    const Quat qYawHalf = Quat::FromAxisAngle(Vector3{0.0f, 1.0f, 0.0f}, kHalfPi);
+    // Slerp endpoints.
+    const Quat qYawHalf = Quat::FromAxisAngle(up, kHalfPi);
     const Quat identity = Quat::Identity();
     const Quat mid = Slerp(identity, qYawHalf, 0.0f);
-    Require(Near(mid.x, identity.x, 1.0e-5f) && Near(mid.w, identity.w, 1.0e-5f));
+    Require(Near(mid.x, identity.x, 1.0e-5f));
+    Require(Near(mid.w, identity.w, 1.0e-5f));
     const Quat end = Slerp(identity, qYawHalf, 1.0f);
-    Require(Near(end.y, qYawHalf.y, 1.0e-4f) && Near(end.w, qYawHalf.w, 1.0e-4f));
-    // Rotating +Z by 90 degrees yaw must land on +X (left-handed Y-up).
-    const Vector3 rotated = qYawHalf.Rotate(Vector3{0.0f, 0.0f, 1.0f});
+    Require(Near(end.y, qYawHalf.y, 1.0e-4f));
+    Require(Near(end.w, qYawHalf.w, 1.0e-4f));
+
+    // Rotating +Z by +90 degrees yaw must land on +X (left-handed Y-up).
+    const Vector3 forward{0.0f, 0.0f, 1.0f};
+    const Vector3 rotated = qYawHalf.Rotate(forward);
     Require(Near(rotated.x, 1.0f, 1.0e-4f));
     Require(Near(rotated.z, 0.0f, 1.0e-4f));
+
     // Quaternion multiplication: q * q^-1 = identity.
-    const Quat round = qYawHalf * qYawHalf.Conjugate();
+    const Quat conjugate = qYawHalf.Conjugate();
+    const Quat round = qYawHalf * conjugate;
     Require(Near(round.w, 1.0f, 1.0e-5f));
-    Require(Near(Length(Vector3{round.x, round.y, round.z}), 0.0f, 1.0e-5f));
+    const Vector3 roundAxis{round.x, round.y, round.z};
+    Require(Near(Length(roundAxis), 0.0f, 1.0e-5f));
+
     // ToMatrix rotates the same way as Rotate().
-    const Vector3 viaMatrix = TransformDirection(qYawHalf.ToMatrix(), Vector3{0.0f, 0.0f, 1.0f});
+    const Vector3 viaMatrix = TransformDirection(qYawHalf.ToMatrix(), forward);
     Require(Near(viaMatrix.x, 1.0f, 1.0e-4f));
 
     // MoveTowards never overshoots.
@@ -138,105 +152,135 @@ void TestMathAngleAndVector() {
 //  3. Intersections
 // ---------------------------------------------------------------------------
 void TestRayIntersections() {
-    const Aabb box{Vector3{-1.0f, -1.0f, 2.0f}, Vector3{1.0f, 1.0f, 4.0f}};
+    const Vector3 boxMin{-1.0f, -1.0f, 2.0f};
+    const Vector3 boxMax{1.0f, 1.0f, 4.0f};
+    const Aabb box{boxMin, boxMax};
 
-    const RayHit hit = IntersectRayAabb(Ray{Vector3{}, Vector3{0.0f, 0.0f, 1.0f}}, box);
+    const Vector3 origin{};
+    const Vector3 dirZ{0.0f, 0.0f, 1.0f};
+    const Vector3 dirX{1.0f, 0.0f, 0.0f};
+    const Ray zRay{origin, dirZ};
+
+    const RayHit hit = IntersectRayAabb(zRay, box);
     Require(hit.hit);
     Require(Near(hit.distance, 2.0f));
     Require(Near(hit.normal.z, -1.0f));       // entry face normal faces the origin
 
-    const RayHit miss = IntersectRayAabb(Ray{Vector3{}, Vector3{1.0f, 0.0f, 0.0f}}, box);
+    const RayHit miss = IntersectRayAabb(Ray{origin, dirX}, box);
     Require(!miss.hit);
 
     // Ray starting inside: tMin stays 0, distance 0, hit reported.
-    const RayHit inside = IntersectRayAabb(
-        Ray{Vector3{0.0f, 0.0f, 3.0f}, Vector3{0.0f, 0.0f, 1.0f}}, box);
+    const Vector3 midPoint{0.0f, 0.0f, 3.0f};
+    const RayHit inside = IntersectRayAabb(Ray{midPoint, dirZ}, box);
     Require(inside.hit);
     Require(inside.distance == 0.0f);
 
     // Parallel ray outside the slab misses; inside the slab hits.
-    const RayHit parallelMiss =
-        IntersectRayAabb(Ray{Vector3{5.0f, 0.0f, 0.0f}, Vector3{0.0f, 0.0f, 1.0f}}, box);
+    const Vector3 offSlab{5.0f, 0.0f, 0.0f};
+    const RayHit parallelMiss = IntersectRayAabb(Ray{offSlab, dirZ}, box);
     Require(!parallelMiss.hit);
-    const RayHit parallelHit =
-        IntersectRayAabb(Ray{Vector3{0.0f, 0.0f, -10.0f}, Vector3{0.0f, 0.0f, 1.0f}}, box);
+    const Vector3 beforeSlab{0.0f, 0.0f, -10.0f};
+    const RayHit parallelHit = IntersectRayAabb(Ray{beforeSlab, dirZ}, box);
     Require(parallelHit.hit);
 
     // Non-normalized direction: distance must come back in world units.
-    const Ray unnormalized{Vector3{}, Vector3{0.0f, 0.0f, 2.0f}};
-    const RayHit scaled = IntersectRayAabb(unnormalized, box, 100.0f, false);
+    const Vector3 doubleZ{0.0f, 0.0f, 2.0f};
+    const RayHit scaled = IntersectRayAabb(Ray{origin, doubleZ}, box, 100.0f, false);
     Require(scaled.hit);
     Require(Near(scaled.distance, 2.0f, 1.0e-4f));
     Require(Near(scaled.point.z, 2.0f, 1.0e-4f));
 
     // maxDistance bounds the result.
-    const RayHit shortRay =
-        IntersectRayAabb(Ray{Vector3{}, Vector3{0.0f, 0.0f, 1.0f}}, box, 1.0f);
+    const RayHit shortRay = IntersectRayAabb(zRay, box, 1.0f);
     Require(!shortRay.hit);
 
-    // Sphere: entry, miss, and inside-origin cases.
-    const RayHit sphereHit = IntersectRaySphere(
-        Ray{Vector3{0.0f, 0.0f, 0.0f}, Vector3{1.0f, 0.0f, 0.0f}},
-        Vector3{5.0f, 0.0f, 0.0f}, 1.0f);
-    Require(sphereHit.hit && Near(sphereHit.distance, 4.0f));
-    const RayHit sphereMiss = IntersectRaySphere(
-        Ray{Vector3{0.0f, 0.0f, 0.0f}, Vector3{1.0f, 0.0f, 0.0f}},
-        Vector3{5.0f, 100.0f, 0.0f}, 1.0f);
+    // Sphere: entry, miss.
+    const Vector3 sphereCenter{5.0f, 0.0f, 0.0f};
+    const RayHit sphereHit = IntersectRaySphere(Ray{origin, dirX}, sphereCenter, 1.0f);
+    Require(sphereHit.hit);
+    Require(Near(sphereHit.distance, 4.0f));
+    const Vector3 sphereHigh{5.0f, 100.0f, 0.0f};
+    const RayHit sphereMiss = IntersectRaySphere(Ray{origin, dirX}, sphereHigh, 1.0f);
     Require(!sphereMiss.hit);
 
     // Plane from point + normal, then a ray hit.
-    const Plane ground = Plane::FromPointNormal(Vector3{0.0f, 0.0f, 0.0f}, Vector3{0.0f, 1.0f, 0.0f});
-    Require(Near(ground.SignedDistance(Vector3{3.0f, 2.0f, -4.0f}), 2.0f));
-    const RayHit planeHit = IntersectRayPlane(
-        Ray{Vector3{0.0f, 5.0f, 0.0f}, Vector3{0.0f, -1.0f, 0.0f}}, ground);
-    Require(planeHit.hit && Near(planeHit.distance, 5.0f));
-    const RayHit planeParallel = IntersectRayPlane(
-        Ray{Vector3{0.0f, 5.0f, 0.0f}, Vector3{1.0f, 0.0f, 0.0f}}, ground);
+    const Vector3 groundPoint;
+    const Plane ground = Plane::FromPointNormal(groundPoint, up);
+    const Vector3 aboveGround{3.0f, 2.0f, -4.0f};
+    Require(Near(ground.SignedDistance(aboveGround), 2.0f));
+    const Vector3 highUp{0.0f, 5.0f, 0.0f};
+    const Vector3 down{0.0f, -1.0f, 0.0f};
+    const RayHit planeHit = IntersectRayPlane(Ray{highUp, down}, ground);
+    Require(planeHit.hit);
+    Require(Near(planeHit.distance, 5.0f));
+    const Vector3 east{1.0f, 0.0f, 0.0f};
+    const RayHit planeParallel = IntersectRayPlane(Ray{highUp, east}, ground);
     Require(!planeParallel.hit);
 
     // Segment helpers.
-    Require(ClosestPointOnSegment(Vector3{0.0f, 0.0f, 0.5f},
-                                  Vector3{0.0f, 0.0f, 0.0f},
-                                  Vector3{0.0f, 0.0f, 1.0f}) == Vector3{0.0f, 0.0f, 0.5f});
-    Require(ClosestPointOnSegment(Vector3{0.0f, 0.0f, -7.0f},
-                                  Vector3{0.0f, 0.0f, 0.0f},
-                                  Vector3{0.0f, 0.0f, 1.0f}) == Vector3{0.0f, 0.0f, 0.0f});
-    Require(Near(SegmentSegmentDistanceSquared(
-        Vector3{0.0f, 0.0f, 0.0f}, Vector3{1.0f, 0.0f, 0.0f},
-        Vector3{0.0f, 3.0f, 0.0f}, Vector3{1.0f, 3.0f, 0.0f}), 9.0f));
-    Require(Near(SegmentSegmentDistanceSquared(
-        Vector3{}, Vector3{}, Vector3{0.0f, 2.0f, 0.0f}, Vector3{0.0f, 2.0f, 0.0f}), 4.0f));
+    const Vector3 segA;
+    const Vector3 segB{0.0f, 0.0f, 1.0f};
+    const Vector3 midProbe{0.0f, 0.0f, 0.5f};
+    const Vector3 closestMid = ClosestPointOnSegment(midProbe, segA, segB);
+    Require(closestMid == midProbe);
+    const Vector3 behindProbe{0.0f, 0.0f, -7.0f};
+    const Vector3 clampedFront = ClosestPointOnSegment(behindProbe, segA, segB);
+    Require(clampedFront == segA);
+    const Vector3 p1a;
+    const Vector3 q1a{1.0f, 0.0f, 0.0f};
+    const Vector3 p2a{0.0f, 3.0f, 0.0f};
+    const Vector3 q2a{1.0f, 3.0f, 0.0f};
+    Require(Near(SegmentSegmentDistanceSquared(p1a, q1a, p2a, q2a), 9.0f));
+    const Vector3 p2b{0.0f, 2.0f, 0.0f};
+    Require(Near(SegmentSegmentDistanceSquared(segA, segA, p2b, p2b), 4.0f));
 }
 
 // ---------------------------------------------------------------------------
 //  4. Aabb + capsule
 // ---------------------------------------------------------------------------
 void TestAabbAndCapsule() {
-    const Aabb box{Vector3{-2.0f, -1.0f, -3.0f}, Vector3{2.0f, 1.0f, 3.0f}};
+    const Vector3 boxMin{-2.0f, -1.0f, -3.0f};
+    const Vector3 boxMax{2.0f, 1.0f, 3.0f};
+    const Aabb box{boxMin, boxMax};
+    const Vector3 centerPoint;
+    const Vector3 outsideX{5.0f, 0.0f, 0.0f};
+    const Vector3 outsideBox{2.5f, 0.0f, 0.0f};
+    const Vector3 flippedMax{-1.0f, -1.0f, -1.0f};
+    const Vector3 flippedMin{1.0f, 1.0f, 1.0f};
+
     Require(box.IsValid());
-    Require(box.Contains(Vector3{}));
-    Require(!box.Contains(Vector3{2.5f, 0.0f, 0.0f}));
-    Require(Near(box.DistanceTo(Vector3{5.0f, 0.0f, 0.0f}), 3.0f));
-    Require(Near(box.DistanceTo(Vector3{0.0f, 0.0f, 0.0f}), 0.0f));
+    Require(box.Contains(centerPoint));
+    Require(!box.Contains(outsideBox));
+    Require(Near(box.DistanceTo(outsideX), 3.0f));
+    Require(Near(box.DistanceTo(centerPoint), 0.0f));
 
-    const Aabb normalized = NormalizeAabb(Aabb{Vector3{1.0f, 1.0f, 1.0f}, Vector3{-1.0f, -1.0f, -1.0f}});
+    const Aabb inverted{flippedMin, flippedMax};
+    const Aabb normalized = NormalizeAabb(inverted);
     Require(normalized.IsValid());
-    Require(Near(normalized.Size().x, 2.0f + 0.001f, 1.0e-3f));
+    const Vector3 normalizedSize = normalized.Size();
+    Require(Near(normalizedSize.x, 2.001f, 1.0e-3f));
 
-    // Capsule vs box: clear miss, clear hit, and a push-out normal for a
-    // capsule resting inside the box.
-    const Capsule farCapsule{Vector3{-50.0f, 0.0f, 0.0f}, Vector3{-40.0f, 0.0f, 0.0f}, 0.5f};
+    // Capsule vs box: clear miss, then a push-out normal for overlap.
+    const Vector3 farA{-50.0f, 0.0f, 0.0f};
+    const Vector3 farB{-40.0f, 0.0f, 0.0f};
+    const Capsule farCapsule{farA, farB, 0.5f};
     Require(!CapsuleOverlapsAabb(farCapsule, box));
 
     Vector3 normal{};
-    const Capsule touching{Vector3{1.9f, 0.0f, 0.0f}, Vector3{2.1f, 0.0f, 0.0f}, 0.5f};
+    const Vector3 straddleA{1.9f, 0.0f, 0.0f};
+    const Vector3 straddleB{2.1f, 0.0f, 0.0f};
+    const Capsule touching{straddleA, straddleB, 0.5f};
     Require(CapsuleOverlapsAabb(touching, box, &normal));
     Require(Near(normal.x, 1.0f, 1.0e-3f));   // pushed out toward +X
 
-    const Capsule inside{Vector3{}, Vector3{0.0f, 0.5f, 0.0f}, 0.2f};
+    const Vector3 insideA;
+    const Vector3 insideB{0.0f, 0.5f, 0.0f};
+    const Capsule within{insideA, insideB, 0.2f};
     Vector3 insideNormal{0.0f, -1.0f, 0.0f};
-    Require(CapsuleOverlapsAabb(inside, box, &insideNormal));
-    Require(std::isfinite(insideNormal.x) && std::isfinite(insideNormal.y) && std::isfinite(insideNormal.z));
+    Require(CapsuleOverlapsAabb(within, box, &insideNormal));
+    Require(std::isfinite(insideNormal.x));
+    Require(std::isfinite(insideNormal.y));
+    Require(std::isfinite(insideNormal.z));
     Require(Near(Length(insideNormal), 1.0f, 1.0e-3f));
 }
 
@@ -336,7 +380,7 @@ void TestTaskFsmBasics() {
         const TaskFSMOutput b = second.Update(1.0f / 60.0f, shared);
         Require(a.behavior == b.behavior);
         Require(a.substate == b.substate);
-        Require(Near(a.substateSeconds, b.substateSeconds, 0.0f));
+        Require(a.substateSeconds == b.substateSeconds);
         Require(a.wantsMove == b.wantsMove);
         if (frame == 30) {
             shared.hasThreat = true;
@@ -405,9 +449,10 @@ void TestDistrictTheming() {
             if (expected <= 0.0f) {
                 continue;  // zero-weight archetypes may legitimately never fire
             }
-            const float observed = static_cast<float>(histogram[w]) / static_cast<float>(kSamples);
+            const float observed =
+                static_cast<float>(histogram[w]) / static_cast<float>(kSamples);
             const float tolerance = std::max(0.02f, expected * 0.25f);
-            if (!(std::abs(observed - expected) <= tolerance)) {
+            if (std::abs(observed - expected) > tolerance) {
                 std::printf(
                     "  archetype %zu: table weight %.4f, observed frequency %.4f"
                     " (SelectArchetype does not implement the weight table)\n",

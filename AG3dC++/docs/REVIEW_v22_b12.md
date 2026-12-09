@@ -56,3 +56,9 @@ Findings below are raw notes; final structured report appended at end (rounds 2 
 ### PickupSpawner.cpp (dump1 30663+)
 - IsFarEnough(): O(pickups) per attempt; Build() = O(lots*attempts*pickups) worst case (1024 attempts/lot, 8192 max pickups). [PickupSpawner.cpp:150-162,197-212]
 - TryCollect/CollectWithin: O(pickups) per collector per frame; CollectWithin allocates candidates vector per call. Needs spatial hash at 8192 pickups x N collectors. [PickupSpawner.cpp:303-385]
+### src/PCG/BuildingGenerator.cpp (file lines = dump1 31092+)
+- BuildingGenerator::ApplyImpactDamage(): loops ALL buildings; ApplyImpactInternal scans EVERY structural cell of every tier (4 sides + ring, 4 cell arrays) with LocalToWorld per cell -> O(city cells) per impact; allocates a debris vector per building per impact. [BuildingGenerator.cpp:4187-4204,3853-3994]
+- On damage: RebuildMeshes() re-emits ALL 3 LODs from scratch for each damaged building (LOD0 full facade detail: per-bay quads, reveals, mullions, signs) -> multi-ms CPU spike per hit; up to 200 buildings per impact. [BuildingGenerator.cpp:3835-3843,3990-3993]
+- Building::Integrity(): O(all cells) per call -> if called per-frame per building (HUD) = O(2M cells)/frame. Verify call site in EditorApp. [BuildingGenerator.cpp:4054-4076]
+- SelectLOD per building per frame: WorldBounds cheap. OK. [BuildingGenerator.cpp:4167-4185]
+- Generation itself (Factory::Build/Emit) deterministic, offline - OK.

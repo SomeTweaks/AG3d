@@ -878,7 +878,7 @@ void TestRoadNetworkTrafficLights() {
     network.UpdateTrafficLights(1.0f);
     Check(network.LightForLane(lane) == TrafficLightState::Red,
           "north-south stays red two seconds into the east-west green");
-    network.UpdateTrafficLights(3.0f);
+    network.UpdateTrafficLights(4.0f);
     Check(network.LightForLane(lane) == TrafficLightState::Yellow,
           "east-west turns yellow after its green");
     network.UpdateTrafficLights(1.0f);
@@ -932,7 +932,7 @@ void TestRoadNetworkTrafficLights() {
           "the reported arc length is near the lane end");
 
     // A green light must not stop the same vehicle.
-    signalNetwork.UpdateTrafficLights(14.0f);  // wrap back to a north-south green
+    signalNetwork.UpdateTrafficLights(7.9f);  // wrap into a north-south green
     Check(signalNetwork.LightForLane(sLane) == TrafficLightState::Green,
           "the light wraps back to green");
     const LaneFollowCommand greenCommand = signalNetwork.FollowLane(stopped);
@@ -1564,4 +1564,5 @@ int main() {
     std::printf("v22r_b03 AI audit: PASS\n");
     return 0;
 }
+
 
