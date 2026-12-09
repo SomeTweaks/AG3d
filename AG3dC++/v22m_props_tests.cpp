@@ -266,11 +266,11 @@ void TestIntersectionLights() {
     inter.elevationOffset = 0.0f;
     inter.axisUType = ag3d::pcg::CityRoadType::Street;
     inter.axisVType = ag3d::pcg::CityRoadType::Street;
-    inter.startAtIntersection = true;
-    inter.endAtIntersection = true;
 
     PropPlacementParams params{};
     params.seed = 888;
+    CityRoadGridSettings settings{};
+    settings.seed = 888;
 
     std::vector<CityRoadSegment> roads;
     CityRoadSegment seg{};
@@ -285,26 +285,21 @@ void TestIntersectionLights() {
 
     std::vector<CityRoadIntersection> intersections = {inter};
 
-    auto props = ag3d::pcg::v22c::GenerateStreetProps(roads, intersections, params);
+    auto props = ag3d::pcg::v22c::GenerateStreetProps(roads, intersections, settings);
 
-    bool hasStartLight = false, hasEndLight = false;
+    int lightCount = 0;
     for (const auto& p : props) {
         if (p.type == ag3d::pcg::CityStreetPropType::TrafficLight) {
-            // Check if it's at start or end zone.
-            // We just check position near the ends.
-            float distToStart = std::abs(p.position[0] - 0.0f);
-            float distToEnd = std::abs(p.position[0] - 100.0f);
-            if (distToStart < 5.0f) hasStartLight = true;
-            if (distToEnd < 5.0f) hasEndLight = true;
+            // Lights sit at the intersection centre +-1 m along axisU (x=50).
+            if (std::abs(p.position[0] - 50.0f) < 5.0f)
+                ++lightCount;
         }
     }
 
-    if (!hasStartLight) {
-        std::cout << "FAIL: no TrafficLight at start intersection\n";
-    } else if (!hasEndLight) {
-        std::cout << "FAIL: no TrafficLight at end intersection\n";
+    if (lightCount >= 2) {
+        std::cout << "PASS: TrafficLights at intersection\n";
     } else {
-        std::cout << "PASS: TrafficLights at both ends\n";
+        std::cout << "FAIL: expected >= 2 TrafficLights near intersection, got " << lightCount << "\n";
     }
 }
 
