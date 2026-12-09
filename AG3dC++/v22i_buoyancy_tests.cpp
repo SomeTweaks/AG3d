@@ -95,13 +95,14 @@ Hull BoxHull(float halfX, float halfZ, float columnHeight) {
 
 BuoyancyTuning StableTuning() {
     BuoyancyTuning t;
-    // Strong damping so the heave mode settles quickly and deterministically.
-    t.linearDrag = 40000.0f;
-    t.quadraticDrag = 100000.0f;
-    t.angularDamping = 20000.0f;
-    t.rotationalDrag = 50000.0f;
-    t.waterLinearDamping = 3.0f;
-    t.waterAngularDamping = 3.0f;
+    // Moderate damping so the heave mode settles quickly and deterministically
+    // without the drag forces from small angular motion blowing up.
+    t.linearDrag = 200.0f;
+    t.quadraticDrag = 800.0f;
+    t.angularDamping = 20.0f;
+    t.rotationalDrag = 15.0f;
+    t.waterLinearDamping = 1.0f;
+    t.waterAngularDamping = 1.0f;
     t.maxSubsteps = 4;
     t.maxSubstepDt = 1.0f / 60.0f;
     return t;

@@ -27,60 +27,6 @@ WaveSurface::WaveSurface(const WaveSpectrum& spectrum) : m_spectrum(spectrum) {}
 
 void WaveSurface::SetSpectrum(const WaveSpectrum& spectrum) { m_spectrum = spectrum; }
 
-SurfaceSample WaveSurface::Evaluate(float x, float z) const {
-    SurfaceSample result;
-    result.position = {x, m_spectrum.baseHeight, z};
-    result.normal = {0.0f, 1.0f, 0.0f};
-    result.velocity = {0.0f, 0.0f, 0.0f};
-
-    const float g = m_spectrum.gravity;
-    const float t = m_spectrum.time;
-
-    for (const GerstnerWave& wave : m_spectrum.waves) {
-        if (wave.wavelength <= 1.0e-6f || wave.amplitude <= 0.0f) {
-            continue;
-        }
-
-        // Horizontal propagation direction (normalised in the XZ plane).
-        Vector3 dir = {wave.direction.x, 0.0f, wave.direction.z};
-        const float dirLengthSquared = Dot(dir, dir);
-        if (dirLengthSquared <= 1.0e-12f) {
-            dir = {1.0f, 0.0f, 0.0f};
-        } else {
-            dir = dir * (1.0f / std::sqrt(dirLengthSquared));
-        }
-
-        const float k = kTwoPi / wave.wavelength;
-        float speed = wave.speed;
-        if (speed <= 0.0f) {
-            // Deep-water dispersion, matching the editor water shader.
-            speed = std::sqrt(g / k) * 0.9f;
-        }
-
-        const float phase = k * Dot(dir, Vector3{x, 0.0f, z}) - speed * t + wave.phaseOffset;
-        const float s = std::sin(phase);
-        const float c = std::cos(phase);
-        const float a = wave.amplitude * wave.steepness;
-
-        // Gerstner displacement.
-        result.position.x += dir.x * a * c;
-        result.position.y += a * s;
-        result.position.z += dir.z * a * c;
-
-        // Analytic normal contribution (accumulated, normalised at the end).
-        result.normal.x -= dir.x * k * a * s;
-        result.normal.z -= dir.z * k * a * s;
-
-        // Surface particle velocity = d(displacement)/dt.
-        result.velocity.x += dir.x * a * speed * s;
-        result.velocity.y += -a * speed * c;
-        result.velocity.z += dir.z * a * speed * s;
-    }
-
-    result.normal = Normalize(result.normal, {0.0f, 1.0f, 0.0f});
-    return result;
-}
-
 // ---------------------------------------------------------------------------
 // Inertia (diagonal, world-space approximation)
 // ---------------------------------------------------------------------------
