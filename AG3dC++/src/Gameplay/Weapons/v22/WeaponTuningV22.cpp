@@ -23,7 +23,7 @@ constexpr int kMaxSubstepsPerTick = 8;
 constexpr char kWeaponDefHeader[] = "AG3D.WEAPON.DEF.1";
 constexpr char kWeaponStateHeader[] = "AG3D.WEAPON.STATE.1";
 
-[[nodiscard]] constexpr float SanitizeDt(float value) noexcept {
+[[nodiscard]] float SanitizeDt(float value) noexcept {
     if (!std::isfinite(value) || value <= 0.0f) {
         return 1.0f / 60.0f;
     }
@@ -227,7 +227,7 @@ void AppendKey(std::string& out, const char* key, bool value) {
 
 // Copies the value of `key` into `out` (line scoped, NUL terminated). Returns
 // false when the key is absent.
-[[nodiscard]] bool ReadText(
+bool ReadText(
     const char* data,
     std::size_t size,
     const char* key,
@@ -251,7 +251,7 @@ void AppendKey(std::string& out, const char* key, bool value) {
 
 // Parses the value of `key` into `out`. Returns false when the key is absent
 // or the value is not a number (so callers can reject truncated payloads).
-[[nodiscard]] bool ReadFloat(const char* data, std::size_t size, const char* key, float& out) noexcept {
+bool ReadFloat(const char* data, std::size_t size, const char* key, float& out) noexcept {
     const char* value = FindValue(data, size, key);
     if (value == nullptr) {
         return false;
@@ -265,7 +265,7 @@ void AppendKey(std::string& out, const char* key, bool value) {
     return true;
 }
 
-[[nodiscard]] bool ReadInt(const char* data, std::size_t size, const char* key, int& out) noexcept {
+bool ReadInt(const char* data, std::size_t size, const char* key, int& out) noexcept {
     const char* value = FindValue(data, size, key);
     if (value == nullptr) {
         return false;
@@ -279,7 +279,7 @@ void AppendKey(std::string& out, const char* key, bool value) {
     return true;
 }
 
-[[nodiscard]] bool ReadBool(const char* data, std::size_t size, const char* key, bool& out) noexcept {
+bool ReadBool(const char* data, std::size_t size, const char* key, bool& out) noexcept {
     int parsed = 0;
     if (!ReadInt(data, size, key, parsed)) {
         return false;
@@ -345,7 +345,7 @@ const WeaponArchetypeDef* WeaponTable::Find(const char* name) noexcept {
         return nullptr;
     }
     for (const WeaponArchetypeDef& def : kArchetypes) {
-        if (std::strcmp(def.name, name) == 0) {
+        if (def.name == name) {
             return &def;
         }
     }

@@ -184,7 +184,7 @@ void BallisticSim::Step(float dt) noexcept {
     const int maxSteps = std::max(1, m_tuning.maxSubstepsPerFrame);
     while (m_accumulator >= m_tuning.fixedDt && steps < maxSteps) {
         m_accumulator -= m_tuning.fixedDt;
-        Tick();
+        StepOnce();
         ++steps;
     }
 
@@ -195,7 +195,7 @@ void BallisticSim::Step(float dt) noexcept {
     }
 }
 
-void BallisticSim::Tick() noexcept {
+void BallisticSim::StepOnce() noexcept {
     ++m_tick;
     m_elapsedSeconds = static_cast<float>(m_tick) * m_tuning.fixedDt;
 
@@ -230,7 +230,9 @@ void BallisticSim::Integrate(std::uint32_t id, BallisticProjectile& projectile, 
         const float decay = std::exp(-tuning.linearDrag * dt);
         projectile.velocity = tuning.wind + (projectile.velocity - tuning.wind) * decay;
     }
-    projectile.velocity += tuning.gravity * dt;
+    projectile.velocity += tuning.gravity * (std::isfinite(tuning.gravityScale)
+            ? tuning.gravityScale
+            : 1.0f) * dt;
     {
         const float speed = Length(projectile.velocity);
         if (speed > tuning.maxSpeed) {
@@ -364,8 +366,8 @@ void BallisticSim::Emit(
         // Deterministic wobble: pure function of (projectile seed, tick).
         DeterministicRng rng(HashCombine(projectile.seed, static_cast<std::uint32_t>(m_tick & 0xFFFFFFFFu)));
         const float radians = DegreesToRadians(std::max(0.0f, m_tuning.tracerJitterDegrees));
-        const float yaw = rng.NextSignedFloat() * radians;
-        const float pitch = rng.NextSignedFloat() * radians;
+        const float yaw = (rng.NextFloat01() * 2.0f - 1.0f) * radians;
+        const float pitch = (rng.NextFloat01() * 2.0f - 1.0f) * radians;
         const Vector3 forward = Normalize(projectile.velocity, Vector3{0.0f, 0.0f, 1.0f});
         const Vector3 right = AnyOrthogonal(forward);
         const Vector3 up = Cross(forward, right);

@@ -82,6 +82,8 @@ struct BallisticTuning {
     float maxFrameSeconds = 0.25f;
     // Constant acceleration (m/s^2). Default earth gravity.
     Vector3 gravity{0.0f, -9.81f, 0.0f};
+    // Per-projectile gravity multiplier (grenades float, heavy rounds drop).
+    float gravityScale = 1.0f;
     // Steady wind velocity (m/s); drag relaxes projectiles toward it instead
     // of toward rest, exactly like Projectile::ApplyAcceleration.
     Vector3 wind{};
@@ -234,7 +236,7 @@ public:
     void Step(float dt) noexcept;
     // Runs exactly one fixed tick. Step() is the public entry point; this is
     // exposed for tests and for hosts that already run a fixed timestep.
-    void Tick() noexcept;
+    void StepOnce() noexcept;
 
     // Event queue (FIFO, drained by the host) and full fire history.
     [[nodiscard]] bool PopEvent(BallisticEvent& out) noexcept;

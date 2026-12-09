@@ -16,7 +16,7 @@
 //   Object (b1) : World, Tint, Extra, Extra2, Extra3
 //   Bones  (b2) : BoneMatrices[64]  (only when REHUMAN_SKINNED is defined)
 //
-// Object field meaning (v2 semantics)
+// Object field meaning (matches what EditorApp uploads for the cloth slots)
 //   Extra.x  roughness        Extra.y  sheen
 //   Extra.z  anisotropy       Extra.w  weave scale
 //   Extra2.x wrinkles        Extra2.y dirt
@@ -71,10 +71,10 @@ cbuffer Bones : register(b2)
 };
 #endif
 
-Texture2D Albedo     : register(t0);
-Texture2D ShadowMap  : register(t1);
-Texture2D WeaveNormal: register(t2);
-Texture2D DetailMask : register(t3);
+Texture2D Albedo      : register(t0);
+Texture2D ShadowMap   : register(t1);
+Texture2D WeaveNormal : register(t2);
+Texture2D DetailMask  : register(t3);
 SamplerState LinearSampler : register(s0);
 SamplerComparisonState ShadowSampler : register(s1);
 
@@ -133,8 +133,8 @@ VSOut VSMain(VSIn input)
 // Analytic weave normal.
 //
 // A plain weave alternates warp and weft threads over and under each other.
-// The thread profile is a sine across the thread, and the over/under pattern
-// is a checkerboard on the thread index, so the height field is
+// The thread profile is a raised cosine across the thread, and the over and
+// under pattern is a checkerboard on the thread index, so the height field is
 //
 //   h(u,v) = checker * cos(2*pi*u*threads) + (1-checker) * cos(2*pi*v*threads)
 //
@@ -147,7 +147,7 @@ float3 ClothV2_WeaveNormal(float2 uv, float threads, float depth)
     const float2 f = frac(p);
 
     // Checkerboard: 0 means the warp thread is on top.
-    const float checker = fmod(cell.x + cell.y, 2.0);
+    const float checker = fmod(cell.x + cell.y, 2.0f);
     const float warpOnTop = step(0.5f, checker);
 
     // Thread profile: a raised cosine across the thread.
@@ -155,7 +155,6 @@ float3 ClothV2_WeaveNormal(float2 uv, float threads, float depth)
     const float warpProfile = cos(phase.x);
     const float weftProfile = cos(phase.y);
 
-    const float height = warpOnTop * warpProfile + (1.0f - warpOnTop) * weftProfile;
     // Analytic derivative of the profile.
     const float2 slope = warpOnTop * float2(-6.2831853f * sin(phase.x), 0.0f) +
                          (1.0f - warpOnTop) * float2(0.0f, -6.2831853f * sin(phase.y));
@@ -179,6 +178,14 @@ float ClothV2_CharlieD(float NdotH, float roughness)
 float ClothV2_SheenVisibility(float NdotL, float NdotV)
 {
     return 1.0f / (4.0f * (NdotL + NdotV - NdotL * NdotV));
+}
+
+// sRGB swatch to linear reflectance (the descriptor stores display values).
+float3 ClothV2_SrgbToLinear(float3 colour)
+{
+    const float3 low = colour / 12.92f;
+    const float3 high = pow((colour + 0.055f) / 1.055f, float3(2.4f));
+    return lerp(low, high, step(0.04045f, colour));
 }
 
 float ClothV2_Shadow(float3 worldPosition, float3 normal)
@@ -231,11 +238,16 @@ float4 PSMain(VSOut input) : SV_TARGET
                                      normal * dot(input.tangent, normal));
     const float3 bitangent = cross(normal, tangent);
 
+    // The weave fades with distance, otherwise the thread pattern aliases
+    // into a shimmering mess on a garment seen from far away.
+    const float cameraDistance = length(CameraPos.xyz - input.worldPosition);
+    const float detailFade = 1.0f - smoothstep(1.5f, 6.0f, cameraDistance);
+
     // ------------------------------------------------------------------------
     // Albedo
     // ------------------------------------------------------------------------
     float3 albedo = Albedo.Sample(LinearSampler, input.uv).rgb;
-    albedo *= Tint.rgb * input.color.rgb;
+    albedo *= ClothV2_SrgbToLinear(saturate(input.color.rgb)) * saturate(Tint.rgb);
 
     // Dye variation: a dyed fabric is never perfectly uniform.
     const float dye = Fbm2Low(input.uv * 8.0f + 3.0f);
@@ -246,7 +258,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     // ------------------------------------------------------------------------
     const float weaveScale = max(Extra.w, 0.01f);
     // The detail mask modulates how visible the weave is (0 = hidden).
-    const float detail = saturate(DetailMask.Sample(LinearSampler, input.uv).r);
+    const float detail = saturate(DetailMask.Sample(LinearSampler, input.uv).r) * detailFade;
     // The weave normal texture is optional; the editor binds white, so its
     // influence is derived from its own contrast rather than assumed.
     const float3 weaveTex = WeaveNormal.Sample(LinearSampler, input.uv * weaveScale * 8.0f).xyz;
@@ -259,14 +271,16 @@ float4 PSMain(VSOut input) : SV_TARGET
     // Fibre fuzz: the loose fibres that stick out of the weave.  They tilt
     // the micro normal and add a soft, bright halo at grazing angles.
     const float fuzzAmount = saturate(Extra3.y);
-    const float3 fuzzField = Fbm2D4(input.uv * weaveScale * 320.0f);
+    const float fuzzFreq = weaveScale * 320.0f;
+    const float3 fuzzField = Fbm2D4(input.uv * fuzzFreq);
+    const float2 fuzzSlope = fuzzField.yz * fuzzFreq;
     const float fuzz = (fuzzField.x - 0.5f) * fuzzAmount;
 
     const float3 detailNormal =
         tangent * weaveNormal.x + bitangent * weaveNormal.y + normal * weaveNormal.z;
     normal = normalize(normal + (detailNormal - normal) * detail * 0.85f);
     normal = normalize(normal
-        - (tangent * fuzzField.y + bitangent * fuzzField.z) * (0.35f * fuzzAmount * detail));
+        - (tangent * fuzzSlope.x + bitangent * fuzzSlope.y) * (0.00004f * fuzzAmount * detail));
 
     // Wrinkles: large folds that break the surface up.
     const float wrinkleField = Fbm2Low(input.uv * 24.0f + 9.0f);

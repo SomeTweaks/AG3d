@@ -16,7 +16,7 @@
 //   Object (b1) : World, Tint, Extra, Extra2, Extra3
 //   Bones  (b2) : BoneMatrices[64]  (only when REHUMAN_SKINNED is defined)
 //
-// Object field meaning (v2 semantics)
+// Object field meaning (matches what EditorApp uploads for the eye slots)
 //   Extra.x  pupil scale       Extra.y  limbal ring strength
 //   Extra.z  sclera redness    Extra.w  wetness
 //   Extra2.x caustics          Extra2.y gloss
@@ -28,12 +28,20 @@
 //   t0 Albedo, t1 ShadowMap, t2 IrisTexture, t3 ScleraTexture
 //   s0 LinearSampler, s1 ShadowSampler (comparison)
 //
+// Geometry note
+//   The ReHuman eye is two submeshes that share one pipeline: a sclera
+//   ellipsoid and a flat iris disc in front of it, both centred on the eye
+//   axis and both facing +Z in mesh space.  The shader reconstructs the eye
+//   polar frame from the mesh space normal (the sclera normal points
+//   radially out of the eyeball, so its XY length is the distance from the
+//   eye axis) and uses the disc UV (a polar map) for the disc itself.
+//
 // Feature highlights
 //   * fully procedural iris: radial fibres, crypts, collarette, limbal ring
 //   * pupil radius driven by the constant buffer
 //   * wet cornea with a Fresnel driven clear coat and an IOR derived F0
 //   * sclera with subsurface redness and procedural veins
-//   * light piped through the iris (caustic) onto the sclera
+//   * light piped through the iris (caustic) onto the pupil edge
 // ---------------------------------------------------------------------------
 #pragma pack_matrix(row_major)
 
@@ -71,10 +79,10 @@ cbuffer Bones : register(b2)
 };
 #endif
 
-Texture2D Albedo       : register(t0);
-Texture2D ShadowMap    : register(t1);
-Texture2D IrisTexture  : register(t2);
-Texture2D ScleraTexture: register(t3);
+Texture2D Albedo        : register(t0);
+Texture2D ShadowMap     : register(t1);
+Texture2D IrisTexture   : register(t2);
+Texture2D ScleraTexture : register(t3);
 SamplerState LinearSampler : register(s0);
 SamplerComparisonState ShadowSampler : register(s1);
 
@@ -96,9 +104,10 @@ struct VSOut
     float3 worldPosition : TEXCOORD0;
     float3 normal        : TEXCOORD1;
     float3 tangent       : TEXCOORD2;
-    float3 bitangent     : TEXCOORD3;
-    float2 uv            : TEXCOORD4;
-    float4 color         : TEXCOORD5;
+    float2 uv            : TEXCOORD3;
+    float4 color         : TEXCOORD4;
+    float3 meshNormal    : TEXCOORD5;
+    float3 meshPosition  : TEXCOORD6;
 };
 
 VSOut VSMain(VSIn input)
@@ -120,9 +129,13 @@ VSOut VSMain(VSIn input)
     output.worldPosition = worldPosition.xyz;
     output.normal = normalize(mul(float4(normal, 0.0f), World).xyz);
     output.tangent = normalize(mul(float4(1.0f, 0.0f, 0.0f, 0.0f), World).xyz);
-    output.bitangent = normalize(mul(float4(0.0f, 0.0f, 1.0f, 0.0f), World).xyz);
     output.uv = input.uv;
     output.color = input.col;
+    // The bind pose normal and position describe the eyeball shape and are
+    // not affected by the bone transforms, which is what the eye frame
+    // reconstruction below needs.
+    output.meshNormal = normalize(input.nrm);
+    output.meshPosition = input.pos;
     return output;
 }
 
@@ -133,17 +146,14 @@ VSOut VSMain(VSIn input)
 // Procedural iris.  The pattern is built in polar coordinates around the
 // pupil:  fibres are radial, the crypts are darker patches near the pupil
 // and the collarette is the wavy ring that separates them.
-float3 EyeV2_IrisPattern(float2 polar, float fibreContrast, out float cryptMask)
+float3 EyeV2_IrisPattern(float angle, float radius, float contrast, out float cryptMask)
 {
-    const float angle = polar.x;
-    const float radius = polar.y;
-
     // Radial fibres: high frequency in the angular direction, low frequency
     // in the radial direction, so the fibres fan out from the pupil.
     const float fibreA = ValueNoise(float2(angle * 46.0f, radius * 9.0f));
     const float fibreB = ValueNoise(float2(angle * 118.0f, radius * 22.0f + 3.0f));
     float fibres = fibreA * 0.65f + fibreB * 0.35f;
-    fibres = saturate((fibres - 0.5f) * (1.0f + 3.0f * fibreContrast) + 0.5f);
+    fibres = saturate((fibres - 0.5f) * (1.0f + 3.0f * contrast) + 0.5f);
 
     // Crypts (the dark pits near the pupil) and the collarette.
     const float crypts = smoothstep(0.58f, 0.86f,
@@ -165,61 +175,80 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float3 viewDirection = normalize(CameraPos.xyz - input.worldPosition);
     const float3 normal = normalize(input.normal);
 
-    // ---- iris space ------------------------------------------------------
-    // The iris mesh is a disc whose UVs run from the centre (0.5, 0.5) to the
-    // rim, so the centred UV is a direct polar coordinate of the iris.
-    const float2 centred = input.uv * 2.0f - 1.0f;
-    const float radius = length(centred);
-    const float angle = atan2(centred.y, centred.x);
+    // ------------------------------------------------------------------------
+    // Eye frame reconstruction
+    // ------------------------------------------------------------------------
+    // The sclera is a sphere centred on the eye axis, so its mesh space
+    // normal is the direction from the eye centre: the XY length is the
+    // distance from the axis and the azimuth is the angle around it.
+    const float3 meshNormal = normalize(input.meshNormal);
+    const float lateral = length(meshNormal.xy);
+    const float scleraAzimuth = atan2(meshNormal.y, meshNormal.x);
 
-    // The iris disc covers 55% of the eyeball radius, so the normalised
-    // radius inside the disc runs from 0 at the pupil to 1 at the rim.
-    const float irisRadius = 0.55f;
-    const float normalizedRadius = saturate(radius / irisRadius);
+    // The iris disc is flat: all of its vertices share one mesh space Z, so
+    // the derivative of the interpolated mesh Z vanishes.  The sclera is a
+    // sphere, so its Z varies.  That separates the two submeshes, which
+    // share one pipeline.
+    const float meshZVar = abs(ddx(input.meshPosition.z)) + abs(ddy(input.meshPosition.z));
+    const float meshXYVar = abs(ddx(input.meshPosition.xy)) + abs(ddy(input.meshPosition.xy));
+    const float flatness = 1.0f - smoothstep(0.0f, 0.02f * max(meshXYVar, 1.0e-7f), meshZVar);
+    const float isIrisDisc = flatness * step(0.9999f, meshNormal.z);
 
-    // ---- parallax --------------------------------------------------------
-    // The iris sits under a curved cornea, so the pattern shifts with the
-    // viewing direction.  The shift is proportional to the iris depth.
-    const float3 tangent = normalize(input.tangent);
-    const float3 bitangent = normalize(input.bitangent);
-    const float2 parallax = float2(dot(viewDirection, tangent),
-                                   dot(viewDirection, bitangent)) *
-                            (Extra2.z * 40.0f);
-    const float2 irisUV = centred - parallax;
-    const float irisRadiusPx = length(irisUV);
-    const float irisAngle = atan2(irisUV.y, irisUV.x);
-    const float2 polar = float2(irisAngle, saturate(irisRadiusPx / irisRadius));
+    // The disc UV is a polar map; the disc is built with its local X and Y
+    // axes flipped relative to the UV, so the azimuth is mirrored.
+    const float2 uv2 = input.uv * 2.0f - 1.0f;
+    const float discRadius = length(uv2);
+    const float discAzimuth = atan2(-uv2.y, -uv2.x);
 
-    // ---- iris colour -----------------------------------------------------
-    float3 irisBase = IrisTexture.Sample(LinearSampler, input.uv).rgb;
-    // The editor binds a 1x1 white texture here, so the iris colour comes
-    // from the object tint.
-    irisBase = lerp(irisBase, irisBase * Tint.rgb, 0.0f);
-    const float3 tintIris = Tint.rgb;
+    // The iris disc has a radius of 0.55 eye radii, so the distance from the
+    // eye axis normalised by the iris radius is 0 at the pupil and 1 at the
+    // limbus for both submeshes.
+    const float kIrisRadius = 0.55f;
+    const float radius = lerp(lateral / kIrisRadius, discRadius, isIrisDisc);
+    const float azimuth = lerp(scleraAzimuth, discAzimuth, isIrisDisc);
+
+    // ------------------------------------------------------------------------
+    // Iris colour and pattern
+    // ------------------------------------------------------------------------
+    // The iris disc carries the descriptor iris colour in its vertex colour,
+    // the sclera carries the sclera colour.  The forward cap of the sclera
+    // (the part that pokes through the disc) has no iris colour of its own,
+    // so it uses a neutral deep iris tone.
+    const float3 irisVertexColour = IrisTexture.Sample(LinearSampler, input.uv).rgb;
+    const float3 scleraVertexColour = ScleraTexture.Sample(LinearSampler, input.uv).rgb;
+    const float3 objectTint = saturate(Tint.rgb);
+
+    const float3 discIris = saturate(input.color.rgb) * objectTint * irisVertexColour;
+    const float3 capIris = float3(0.055f, 0.034f, 0.022f);
+    const float3 irisBase = lerp(capIris, discIris, isIrisDisc);
 
     float cryptMask = 0.0f;
-    const float3 irisDetail = EyeV2_IrisPattern(polar, saturate(Extra3.y), cryptMask);
+    const float3 irisDetail = EyeV2_IrisPattern(azimuth, radius,
+                                                saturate(Extra3.y), cryptMask);
 
-    // The iris is darker towards the pupil (the pupil itself is black) and
-    // towards the limbus, where the fibres bunch up.
-    const float radialShade = lerp(0.55f, 1.0f, smoothstep(0.0f, 0.55f, polar.y));
+    // The iris is darker towards the pupil and towards the limbus, where the
+    // fibres bunch up.
+    const float radialShade = lerp(0.55f, 1.0f, smoothstep(0.0f, 0.55f, radius));
     const float limbalWidth = lerp(0.06f, 0.22f, saturate(Extra3.z));
-    const float limbal = smoothstep(1.0f - limbalWidth, 1.0f, polar.y) *
+    const float limbal = smoothstep(1.0f - limbalWidth, 1.0f, radius) *
                          saturate(Extra.y);
 
-    float3 iris = tintIris * irisDetail.x * radialShade;
+    float3 iris = irisBase * irisDetail.x * radialShade;
     iris = lerp(iris, iris * 0.35f, limbal);
 
     // Pupil: a hard black disc whose radius comes from the constant buffer.
-    const float pupilRadius = 0.16f * saturate(Extra.x);
+    // The pupil radius is expressed as a fraction of the iris radius.
+    const float pupilRadius = 0.30f * saturate(Extra.x);
     const float pupil = 1.0f - smoothstep(pupilRadius * 0.85f,
-                                          pupilRadius * 1.15f, polar.y);
+                                          pupilRadius * 1.15f, radius);
     iris = lerp(iris, float3(0.002f, 0.002f, 0.003f), pupil);
 
-    // ---- sclera ----------------------------------------------------------
-    float3 sclera = ScleraTexture.Sample(LinearSampler, input.uv).rgb;
+    // ------------------------------------------------------------------------
+    // Sclera
+    // ------------------------------------------------------------------------
+    float3 sclera = scleraVertexColour;
     sclera = lerp(sclera, float3(0.92f, 0.90f, 0.87f), 0.55f);
-    sclera *= Tint.rgb * 0.5f + 0.5f;
+    sclera *= objectTint * 0.5f + 0.5f;
 
     // Procedural veins: a thin ridged network that gets denser towards the
     // corners of the eye.
@@ -228,18 +257,20 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float veinField = 1.0f - abs(ValueNoise(veinUV) * 2.0f - 1.0f);
     const float veinMask = smoothstep(0.86f, 0.995f, veinField) * veinDensity;
     // Redness concentrates at the corners and around the iris.
-    const float corner = smoothstep(0.55f, 1.0f, abs(centred.x));
+    const float corner = smoothstep(0.55f, 1.0f, abs(uv2.x));
     sclera = lerp(sclera, float3(0.72f, 0.26f, 0.22f),
-                  saturate(veinMask * 0.55f + corner * saturate(Extra.z) * 0.45f));
+                  saturate(veinMask * 0.45f + corner * saturate(Extra.z) * 0.45f));
 
-    // ---- combine ---------------------------------------------------------
-    // The iris disc and the sclera share the same mesh, so the radial mask
-    // decides which one is visible.
-    const float irisMask = 1.0f - smoothstep(irisRadius * 0.94f,
-                                             irisRadius * 1.06f, radius);
-    float3 color = lerp(sclera, iris, irisMask);
+    // ------------------------------------------------------------------------
+    // Combine
+    // ------------------------------------------------------------------------
+    // The iris covers the whole disc and the forward cap of the sclera.
+    const float irisRegion = smoothstep(1.02f, 0.98f, radius);
+    float3 color = lerp(sclera, iris, irisRegion);
 
-    // ---- lighting --------------------------------------------------------
+    // ------------------------------------------------------------------------
+    // Lighting
+    // ------------------------------------------------------------------------
     const float3 lightDirection = normalize(-SunDir.xyz);
     const float3 halfVector = normalize(lightDirection + viewDirection);
     const float NdotL = saturate(dot(normal, lightDirection));
@@ -271,24 +302,30 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float coatD = 1200.0f;
     const float coat = pow(NdotH, coatD) * wetness * 0.25f;
 
-    // ---- ambient and diffuse --------------------------------------------
+    // ------------------------------------------------------------------------
+    // Ambient and diffuse
+    // ------------------------------------------------------------------------
     const float3 ambient = HemisphereAmbient(normal, Ambient.rgb);
     // The sclera is a wet, translucent tissue: the diffuse term is wrapped
     // and tinted by the blood in the sclera.
     const float wrap = saturate((dot(normal, lightDirection) + 0.35f) / 1.35f);
     const float3 diffuseTint = lerp(float3(1.0f, 0.96f, 0.94f),
                                     float3(1.0f, 0.62f, 0.58f),
-                                    saturate(Extra.z) * (1.0f - irisMask));
+                                    saturate(Extra.z) * (1.0f - irisRegion));
     const float3 diffuse = color * diffuseTint * wrap * SunColor.rgb * NdotL;
 
-    // ---- caustic ---------------------------------------------------------
-    // Light that passed through the iris and landed on the sclera close to
-    // the iris edge.  The effect is a warm ring just outside the iris.
-    const float causticRing = smoothstep(irisRadius * 0.98f, irisRadius * 1.5f, radius) *
-                              (1.0f - smoothstep(irisRadius * 1.5f, irisRadius * 2.4f, radius));
-    const float3 caustic = tintIris * causticRing * saturate(Extra2.x) * 0.35f;
+    // ------------------------------------------------------------------------
+    // Caustic
+    // ------------------------------------------------------------------------
+    // Light that entered the pupil is scattered by the iris and leaks around
+    // the pupil edge: a warm ring just outside the pupil.
+    const float causticRing = smoothstep(pupilRadius * 1.0f, pupilRadius * 1.6f, radius) *
+                              (1.0f - smoothstep(pupilRadius * 1.6f, pupilRadius * 2.6f, radius));
+    const float3 caustic = irisBase * causticRing * saturate(Extra2.x) * 0.35f;
 
-    // ---- final -----------------------------------------------------------
+    // ------------------------------------------------------------------------
+    // Final
+    // ------------------------------------------------------------------------
     float3 outColor = diffuse
                     + color * ambient * 0.55f
                     + SunColor.rgb * (specular + coat) * NdotL
