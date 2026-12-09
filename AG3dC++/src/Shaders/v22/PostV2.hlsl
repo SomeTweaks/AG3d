@@ -189,6 +189,19 @@ float2 ClampToViewportUV(float2 uv)
     const float2 vpMax = (postC.xy + max(postC.zw, float2(1.0f, 1.0f))) / sceneSize;
     return clamp(uv, vpMin, vpMax);
 }
+
+// View-space metres covered by one pixel of the current render target at the
+// given depth (exact for any projection; correct at half resolution too).
+float ViewMetersPerPixel(float2 uv, float depth, float3 viewPos)
+{
+    const float2 vpSize = max(postC.zw, float2(1.0f, 1.0f));
+    const float2 ndc = FullUVToNDC(uv);
+    const float4 clipX = float4(ndc + float2(2.0f / vpSize.x, 0.0f), depth, 1.0f);
+    const float4 viewX = mul(clipX, InvViewProj);
+    const float3 posX = viewX.xyz / max(viewX.w, 1e-5f);
+    return max(length(posX - viewPos), 1e-4f);
+}
+
 float3 ReconstructViewNormal(float2 uv, float2 texel, float depth)
 {
     const float depthL = SampleSceneDepth(ClampToViewportUV(uv + float2(-texel.x, 0.0f)));

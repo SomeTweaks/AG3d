@@ -3,20 +3,19 @@
 // ---------------------------------------------------------------------------
 #pragma pack_matrix(row_major)
 
-#include "../AG3DCommon.hlsli"
+// -----------------------------------------------------------
+// Include BuildingPBR.hlsl for base material functions.
+// -----------------------------------------------------------
+#include "../BuildingPBR.hlsl"
 
-// -----------------------------------------------------------
-// Struct (must be before any function that uses it)
-// -----------------------------------------------------------
+// Struct definition
 struct InteriorSample
 {
     float3 colour;
     float  emissive;
 };
 
-// -----------------------------------------------------------
 // Frame constant buffer (layout only; values provided by host app)
-// -----------------------------------------------------------
 cbuffer Frame : register(b0)
 {
     float4x4 ViewProj;
@@ -33,9 +32,7 @@ cbuffer Frame : register(b0)
     float4 ShadowParams;  // x=texel size, y=depth bias, z=strength, w=enabled
 };
 
-// -----------------------------------------------------------
 // Object constant buffer (layout only; values provided by host app)
-// -----------------------------------------------------------
 cbuffer Object : register(b1)
 {
     float4x4 World;
@@ -45,18 +42,14 @@ cbuffer Object : register(b1)
     float4 Extra3;        // x=bay width (m), y=upper floor height (m), z/w free
 };
 
-// -----------------------------------------------------------
 // Texture and sampler declarations (matching BuildingPBR.hlsl)
-// -----------------------------------------------------------
 Texture2D Albedo    : register(t0);
 Texture2D ShadowMap : register(t1);
 Texture3D<float4> CloudNoiseTexture : register(t3);
 SamplerState LinearSampler          : register(s0);
 SamplerComparisonState ShadowSampler : register(s1);
 
-// -----------------------------------------------------------
 // Vertex input / output (identical to BuildingPBR.hlsl)
-// -----------------------------------------------------------
 struct VSIn
 {
     float3 pos : POSITION;
@@ -74,9 +67,7 @@ struct VSOut
     float4 col  : TEXCOORD3;
 };
 
-// -----------------------------------------------------------
 // Vertex Shader
-// -----------------------------------------------------------
 VSOut VSMain(VSIn input)
 {
     VSOut output;
@@ -89,9 +80,7 @@ VSOut VSMain(VSIn input)
     return output;
 }
 
-// =============================================================
 // Concrete micro-grain normal bump (analytic gradient, distance faded)
-// -----------------------------------------------------------
 float3 ConcreteMicroGrainNormal(float2 uv, float3 N, float cameraDistance)
 {
     const float grainFade = saturate(1.25f - cameraDistance / 280.0f);
@@ -101,9 +90,7 @@ float3 ConcreteMicroGrainNormal(float2 uv, float3 N, float cameraDistance)
     return N;
 }
 
-// =============================================================
 // Weathered concrete (with distance-faded micro-grain)
-// -----------------------------------------------------------
 float3 WeatheredConcrete(float2 uv, float3 N, float3 baseTint, inout float roughness,
                        float cameraDistance)
 {
@@ -150,9 +137,7 @@ float3 WeatheredConcrete(float2 uv, float3 N, float3 baseTint, inout float rough
     return colour;
 }
 
-// =============================================================
 // Brushed metal (from BuildingPBR.hlsl)
-// -----------------------------------------------------------
 float3 BrushedMetal(float2 uv, float3 baseTint, inout float roughness)
 {
     const float streak = ValueNoise(float2(uv.x * 120.0f, uv.y * 3.0f));
@@ -165,9 +150,7 @@ float3 BrushedMetal(float2 uv, float3 baseTint, inout float roughness)
     return colour;
 }
 
-// =============================================================
 // Interior tiles (from BuildingPBR.hlsl)
-// -----------------------------------------------------------
 float3 InteriorTiles(float2 uv, float3 baseTint, inout float roughness)
 {
     const float2 tile = frac(uv / 0.60f);
@@ -180,9 +163,7 @@ float3 InteriorTiles(float2 uv, float3 baseTint, inout float roughness)
     return colour;
 }
 
-// =============================================================
 // Sample Building Shadow (matching BuildingPBR.hlsl logic)
-// -----------------------------------------------------------
 float SampleBuildingShadow(float3 worldPosition, float3 normal)
 {
     if (ShadowParams.w < 0.5f)
@@ -226,9 +207,7 @@ float SampleBuildingShadow(float3 worldPosition, float3 normal)
     return lerp(1.0f, visibility * 0.125f, ShadowParams.z);
 }
 
-// =============================================================
 // Building cloud shadow
-// -----------------------------------------------------------
 float BuildingCloudShadow(float3 worldPos)
 {
     const float3 lightDir = normalize(SunDir.xyz);
@@ -261,9 +240,7 @@ float BuildingCloudShadow(float3 worldPos)
     return lerp(1.0f, 1.0f - shape * 0.5f * (1.0f - detail * 0.5f), distanceFade);
 }
 
-// =============================================================
 // Railing glass - V22 version with brighter night glint
-// -----------------------------------------------------------
 float3 RailingGlass(float2 uv, float3 N, float3 V, float3 tint, float detail)
 {
     const float localX = max(uv.x - 4096.0f, 0.0f);
@@ -294,26 +271,20 @@ float3 RailingGlass(float2 uv, float3 N, float3 V, float3 tint, float detail)
     return lerp(sky * 0.55f + base * 0.50f, col, detail);
 }
 
-// =============================================================
 // Wetness darkening/gloss from SkyParams.w
-// -----------------------------------------------------------
 float Wetness01(float cloudCoverage)
 {
     return saturate(smoothstep(0.40f, 0.95f, cloudCoverage));
 }
 
-// =============================================================
 // Night signage brightness boost
-// -----------------------------------------------------------
 float3 NightSignageEmissive(float3 baseEmissive, float nightFactor)
 {
     const float nightBoost = 1.0f + 0.5f * nightFactor;
     return baseEmissive * nightBoost;
 }
 
-// =============================================================
 // Apply building fog (returns float3; alpha added by PSMain)
-// -----------------------------------------------------------
 float3 ApplyBuildingFog(float3 color, float3 worldPos, float3 normal)
 {
     const float fog = HeightFog(worldPos, CameraPos.xyz, FogParams.y,
@@ -327,9 +298,7 @@ float3 ApplyBuildingFog(float3 color, float3 worldPos, float3 normal)
     return lerp(color, horizon, saturate(fog));
 }
 
-// =============================================================
 // Main Pixel Shader
-// -----------------------------------------------------------
 float4 PSMain(VSOut input) : SV_TARGET
 {
     const int slot = int(clamp(round(input.col.a), 0.0, 6.0));
