@@ -147,7 +147,10 @@ ag3d::core::SceneDocument MakeScene() {
     document.terrain.heightmap.assign(81, 0.0f);
     for (std::size_t i = 0; i < document.terrain.heightmap.size(); ++i)
         document.terrain.heightmap[i] = static_cast<float>(i) * 0.25f;
-    // The format only accepts an empty splatmap or a full 256x256 one    // (SceneSerializer.cpp:211-217).    document.terrain.splatmap.assign(256u * 256u, {0.25f, 0.5f, 0.25f, 0.0f});
+    // The format only accepts an empty splatmap or a full 256x256 one    // (SceneSerializer.cpp:211-217).    std::printf("     before: %zu\n", document.terrain.splatmap.size());
+    document.terrain.splatmap = std::vector<std::array<float, 4>>(256u * 256u, std::array<float, 4>{0.25f, 0.5f, 0.25f, 0.0f});
+    std::printf("     after: %zu (256u*256u=%u)\n", document.terrain.splatmap.size(), 256u * 256u);
+    std::printf("     [inside MakeScene] splatmap=%zu\n", document.terrain.splatmap.size());
 
     document.water.exists = true;
     document.water.level = 0.25f;
@@ -216,6 +219,7 @@ void TestSceneRoundTrip() {
     const std::filesystem::path path = TempPath("ag3d_d06_roundtrip.AGSC");
     std::string error;
     const SceneDocument saved = MakeScene();
+    std::printf("     saved splatmap=%zu heightmap=%zu waterPaint=%zu\n", saved.terrain.splatmap.size(), saved.terrain.heightmap.size(), saved.water.paint.size());
     if (!SaveScene(saved, path, error)) {
         Check(false, "SaveScene failed for a well-formed document");
         std::printf("     save error: %s\n", error.c_str());

@@ -55,7 +55,7 @@ void Check(bool condition, const char* message) {
 // ---------------------------------------------------------------------------
 
 struct FleshProbe {
-    static ImpactSample Sample(const Vector3& position, void* userData) {
+    static ag3d::gameplay::weapons::v22::ImpactSample Sample(const Vector3& position, void* userData) {
         (void)position;
         (void)userData;
         ImpactSample sample;
@@ -74,8 +74,8 @@ void TestBallisticsDeterminism() {
     Check(a.HistoryHash() == b.HistoryHash(), "identical sims start identically");
 
     for (int i = 0; i < 4; ++i) {
-        a.Spawn({0.0f, 10.0f, float(i)}, {30.0f, 0.0f, 5.0f}, 7u + unsigned(i));
-        b.Spawn({0.0f, 10.0f, float(i)}, {30.0f, 0.0f, 5.0f}, 7u + unsigned(i));
+        (void)a.Spawn({0.0f, 10.0f, float(i)}, {30.0f, 0.0f, 5.0f}, 7u + unsigned(i));
+        (void)b.Spawn({0.0f, 10.0f, float(i)}, {30.0f, 0.0f, 5.0f}, 7u + unsigned(i));
     }
     for (int frame = 0; frame < 120; ++frame) {
         a.Step(1.0f / 60.0f);
@@ -359,12 +359,12 @@ void TestPickupSpawnerDeterminismAndRespawn() {
     tuning.seed = 0xD10D10u;
 
     PickupSpawner a(tuning);
-    a.AddLot(Aabb{{0.0f, -1.0f, 0.0f}, {40.0f, 0.0f, 40.0f}});
+    a.AddLot(ag3d::Aabb{{0.0f, -1.0f, 0.0f}, {40.0f, 0.0f, 40.0f}});
     a.AddRoad(PickupRoad{{0.0f, 0.0f, 50.0f}, {200.0f, 0.0f, 50.0f}, 8.0f});
     a.Build();
 
     PickupSpawner b(tuning);
-    b.AddLot(Aabb{{0.0f, -1.0f, 0.0f}, {40.0f, 0.0f, 40.0f}});
+    b.AddLot(ag3d::Aabb{{0.0f, -1.0f, 0.0f}, {40.0f, 0.0f, 40.0f}});
     b.AddRoad(PickupRoad{{0.0f, 0.0f, 50.0f}, {200.0f, 0.0f, 50.0f}, 8.0f});
     b.Build();
 
@@ -456,3 +456,4 @@ int main() {
     std::printf("RESULT: FAILURES PRESENT\n");
     return 1;
 }
+

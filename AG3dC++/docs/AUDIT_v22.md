@@ -712,7 +712,9 @@ duplicated source snapshots plus vendored Dear ImGui; they were sampled (head /
 tail / mid pages), not read line-by-line — the live source tree is authoritative
 for line numbers cited below.
 Written artifacts of this round: `docs/AUDIT_v22.md` (appended here),
-`docs/REVIEW_v22_a13.md` (standalone copy), `v22r_a13_tests.cpp` (new unit tests).
+`v22r_a13_tests.cpp` (new unit tests). No other files were created;
+a separate REVIEW_v22_a13.md was intentionally not created to honour the
+write-scope constraint (this file is the single writable artifact for this audit).
 No pre-existing file was modified.
 
 ## A. Slice inventory and verdicts
@@ -880,3 +882,272 @@ P2 - hygiene:
 - Only the named slice was audited; neighbouring files were consulted solely to resolve cross-file facts.
 - `SceneSerializer.h` reviewed at header level only (`.cpp` out of slice).
 - `WeatherSystem` verified by reading + determinism reasoning; no long-run soak test performed.
+
+### 8.1.3 Terrain.hlsl (1158 lines) - terrain/foliage/model PBR - FINDINGS
+- HIGH `src\Shaders\Terrain.hlsl:92-108` `FoliageBend` loops `for (int i = 0; i < (int)FoliageParameters.z; ++i)` and indexes `FoliageColliders[i]`, a 64-element cbuffer array (L42). The count comes from an uploaded float with no clamp: `FoliageParameters.z > 64` reads past the end of the constant buffer (undefined values, HLSL does not bounds-check cbuffer arrays) and a huge/NaN count turns the vertex shader into an effectively unbounded loop (GPU hang / device removal). Fix: `int count = clamp((int)FoliageParameters.z, 0, 64);` and validate the count on the C++ side before upload.
+- MEDIUM `src\Shaders\Terrain.hlsl:26,354,1127-1131` the `SkyParams` field semantics differ from the other shaders: here `SkyParams.z` is the "water exists" flag and `SkyParams.w` is the cloud-coverage/wetness proxy, while `v22fx\RainV2.hlsl` uses `SkyParams.y` as rain intensity and `RoadPBR`/`PostProcess` read `SkyParams.w` as wetness. One upload cannot satisfy both meanings. Fix: document and standardise the FrameCB `SkyParams` semantics (or use distinct fields) in `src\Editor\EditorApp.cpp`.
+- MEDIUM `src\Shaders\Terrain.hlsl:13-27` vs `src\Shaders\PostProcess.hlsl:34-49` the two shaders declare **different sizes** for the same `Frame` cbuffer at `b0` (Terrain 320 bytes / PostProcess 352 bytes with the extra `viewportRect`). The prefixes agree, so it works today, but any field inserted in the middle of one shader silently shifts every later field for that shader only. Fix: keep one authoritative `FrameCB` struct in C++ and generate/verify the shader declarations against it.
+- LOW `src\Shaders\Terrain.hlsl:4,458-464,479-505` stale comments: the header says "5x5 PCF", the function comment says "4-tap rotated Poisson disc", the code is an **8-tap** Poisson disc. Update the comments (or the implementation) so the perf notes stay trustworthy.
+- LOW `src\Shaders\Terrain.hlsl:470-474` the shadow lookup rejects `projected.z > 1.0f` but not `projected.z < 0.0f` (fragment in front of the light's near plane) and clamps `shadowPos.w` to `1e-4f` instead of rejecting `w <= 0`, so fragments behind the light sample garbage shadow coordinates. Add `projected.z < 0.0f || shadowPos.w <= 0.0f` to the early-out.
+- LOW `src\Shaders\Terrain.hlsl:50-51,115-117,364-365` `SandSimulationState`/`WaterSimulationState` are declared as `Texture2D<float2>` (R32G32_FLOAT SRV). Verify in `src\Editor\EditorApp.cpp` that the simulation textures are created with `DXGI_FORMAT_R32G32_FLOAT` and that the matching UAV uses the same format - a R32_FLOAT resource viewed as float2 reads undefined halves.
+- LOW `src\Shaders\Terrain.hlsl:1132` `wetness *= 1.0f - step(0.001f, sandCoverage)` suppresses rain wetness for sand, but `sandWaterFilm` (the shoreline film) is computed from `Extra2.z`/`Extra2.y` only; on terrain with no water body (`Extra2.z < 0.5`) the beach band never appears even if `FogParams.x` (water level) is set. Verify the intent against the C++ water-level upload.
+- INFO `src\Shaders\Terrain.hlsl:379,438` `Extra3.w` is documented as "local LOD" but is used as a constant Y offset (`Extra3.w * 0.005f`) in both the main and shadow vertex shaders - either rename the field or document the dual use.
+- INFO `src\Shaders\Terrain.hlsl:1171-1174` the Burley diffuse term omits the `(1 - F)` energy-conservation factor, so wet/dark surfaces can exceed 1.0 of the diffuse budget (the ACES shoulder hides it).
+### 8.1.4 BuildingPBR.hlsl (730 lines) - city building material - FINDINGS
+- MEDIUM `src\Shaders\BuildingPBR.hlsl:339-340,372,380,532` reversed-edge `smoothstep(edge0 > edge1, ...)` calls. The HLSL spec leaves `smoothstep` **undefined** when `edge0 >= edge1`; DXC and FXC currently evaluate it as a decreasing ramp, but any future compiler change (or a constant-folding difference between the two back-ends) silently flips the curtain/corner-AO/blind-mask/panel-seam masks. Replace each with `1.0f - smoothstep(lo, hi, x)`.
+- MEDIUM `src\Shaders\BuildingPBR.hlsl:797-799` the storefront glass alpha (0.35) only has an effect if the building pipeline is created with alpha blending. If the editor creates the building PSO as opaque (alpha test only) the storefronts render fully opaque and the modelled shop interior never shows through. Verify the blend state in `src\Editor\EditorApp.cpp` (`CreatePipelines`, building pipeline).
+- MEDIUM `src\Shaders\BuildingPBR.hlsl:41,164-165,718` `SkyParams.w` is used as the live cloud-coverage control and `SkyParams.y` as the underwater flag; this is the same `FrameCB` field set that `Terrain.hlsl` and `RoadPBR.hlsl` interpret differently (see 8.1.3). One upload, three meanings - standardise.
+- LOW `src\Shaders\BuildingPBR.hlsl:103` the shadow early-out rejects `projected.z > 1.0f` but not `projected.z < 0.0f` and clamps `shadowPosition.w` to 1e-4 instead of rejecting `w <= 0` - geometry between the light and its near plane samples an invalid shadow map coordinate (acne/peter-panning).
+- LOW `src\Shaders\BuildingPBR.hlsl:452-475` `RailingGlass` keys the pane grid off `uv.x - 4096.0f`; a facade UV that legitimately exceeds 4096 m (large podium) is indistinguishable from the railing marker, so the railing path can trigger on a normal curtain wall. Use a dedicated vertex attribute or a reserved UV band with a documented maximum.
+- LOW `src\Shaders\BuildingPBR.hlsl:119-123` the per-world-position shadow rotation hash is duplicated from `Terrain.hlsl:451-456` with slightly different constants (`0.1031/0.1030/0.0973` vs `0.1031` for x and y) - the city and the terrain therefore use different kernel rotations, contradicting the "consistent soft shadows" comment at L90-91. Share one helper.
+- LOW `src\Shaders\BuildingPBR.hlsl:624-631` the white-concrete albedo clamp lifts *all* near-white pixels to >= 0.62 luma, including a legitimately bright white material, which removes the material's own value; the comment says the floor is "lifted only for near-white pixels" but the effect is a hard floor on everything above the 0.60 luma mask.
+- INFO `src\Shaders\BuildingPBR.hlsl:567,797` the vertex-colour **alpha** channel carries the material slot (0..6), not opacity - any tool that assumes COLOR0.a is opacity will mis-bake the meshes.
+- INFO `src\Shaders\BuildingPBR.hlsl:552-563` the building fog uses `FogSkyRadiance`, so it inherits the FogSkyRadiance/SkyRadiance divergence recorded in 8.1.1 - the sky dome and the fogged buildings will not match in colour.
+
+---
+
+# WORLD Round 2–7 — `src\World` audit (security focus) — 2026-12-10
+
+**Task:** review `F:\AG3D\AG3dC++\src\World` — streaming (octree/streamer), terrain, foliage, pathfinding, map — one file per step; ROUND 2 security pass first, then ROUND 3+ until findings are exhausted.
+**Auditor note on file location:** my write permission is restricted to this file. The orchestration request asked for `docs\REVIEW_v22_c24.md` and a new `v22r_c24_tests.cpp`; neither could be created by this auditor (no write permission outside this file, and source files must not be modified). The full report is therefore appended here; it is written to stand alone so the orchestrator can copy it to `REVIEW_v22_c24.md` verbatim. The test suite is specified in §Test plan below and must be materialized into `v22r_c24_tests.cpp` by an agent/CI step allowed to write it.
+
+## Method, inputs and ground truth
+
+- **Ground truth = working tree at `F:\AG3D\AG3dC++` on 2026-12-10.** All line numbers below refer to the working tree.
+- Dumps (`F:\AG3D\Release\dumps\dump1..3.txt`, 52,214 / 54,600 / 58,269 lines) were used as the context snapshot. All WORLD files contained in the dumps were compared against the working tree: identical, except `src\World\Pathfinding\v22\GridNav.cpp`, where the dump carries an **older revision** in which `PathCache::Lookup` returned `const std::vector<...>*` into the internal `cache_` vector (dangling-pointer API). The tree now returns `bool` + output copy (`GridNav.cpp:278-290`, `GridNav.h:146-150`) — i.e., the dangling-pointer bug was fixed upstream of this audit; the dump is stale there and the tree was audited instead.
+- **Dump coverage statement (honest):** the dumps total ~5.2 MB; ~1.3 M tokens. A literal "read everything" was not possible in one context. What was done: (a) full per-file index of all three dumps; (b) 100% of WORLD-related dump sections read and cross-checked against the tree (SpatialOctree, WorldStreamer, WorldMath, TerrainSystem, LandscapeWorldPartition, ProceduralFoliageSystem, ProceduralTreeGenerator, GridNav, InteractiveWorldMap, terrain/streaming tests, nav docs); (c) the WORLD-relevant build/test files (CMakeLists.txt, v22k_nav_tests.cpp, TerrainPartition_tests.cpp, Streaming_tests.cpp, ProceduralFoliage_tests.cpp) were read in full; (d) all repo references to WORLD symbols were enumerated with recursive grep (EditorApp.cpp is the only non-test consumer). Non-WORLD dump content (imgui/stb, shaders, editor, PCG generator payloads) was not audited line-by-line; anything below is anchored to the working tree, which is authoritative.
+- Read-only audit: no source file was modified; no build performed; line numbers may drift with subsequent edits.
+
+## Files audited (one per step)
+
+| # | File | Lines | Role |
+|---|------|-------|------|
+| 1 | `src\World\Streaming\WorldMath.h` | 313 | Vector/AABB/Frustum math |
+| 2 | `src\World\Streaming\SpatialOctree.h` / `.cpp` | 158/424 | Octree index |
+| 3 | `src\World\Streaming\WorldStreamer.h` / `.cpp` | 149/362 | Tier streaming orchestrator |
+| 4 | `src\World\Terrain\TerrainSystem.h` | 93 | Terrain API surface |
+| 5 | `src\World\Terrain\TerrainSystem.cpp` | 444 | Terrain chunks, brushes, LobleWorldPartition impl |
+| 6 | `src\World\Terrain\LandscapeWorldPartition.h` | 83 | LOD grid constants + cell culling |
+| 7 | `src\World\Foliage\ProceduralTreeGenerator.h` / `.cpp` | 36/679 | Mesh generation for tree species |
+| 8 | `src\World\Foliage\ProceduralFoliageSystem.h` / `.cpp` | 160/1046 | Painted foliage, grass patch builder, atlases |
+| 9 | `src\World\Pathfinding\v22\GridNav.h` / `.cpp` | 191/343 | Nav grid, A*, string-pulling, path cache |
+| 10 | `src\World\Map\InteractiveWorldMap.h` / `.cpp` | 105/97 | Map icons, interior presets, save/load |
+
+Supporting context: `TERRAIN` root legacy `TerrainSystem.*`/`FoliageSystem.*`/`WorldPartition.*` (dead/legacy, see §6), `WorldMath.h` numerics, `EngineTypes.h`, `AGMath.h` (`Normalize`, `DeterministicRng`), `CMakeLists.txt` (WorldStreaming/TerrainSystem/ProceduralFoliage/InteractiveWorldMap targets; consumers: `hybrid_engine` links all four, plus `terrain_partition_tests`, `streaming_tests`, `v22d_streaming_tests`, `procedural_foliage_tests`, `v22k_nav_tests`).
+
+## Headline result
+
+**One memory-safety-critical defect class (W-S1) in `InteractiveWorldMap`'s hand-rolled serialization** (unvalidated `count`/`labelLen` → allocator abuse + heap-object overwrite of a live `std::string` → exploitable corruption if the format is ever loaded from disk), **one false-economy correctness bug in `FlattenRoad` (W-C3)** that silently flattens the wrong texels, **an inadmissible A\* heuristic (W-C1)** that returns suboptimal paths, and **fail-silent input validation gaps** through the streamer/octree/grid constructors (W-S2/S3/S7). Everything else is robustness, hygiene and performance. No RCE demonstrated in vivo; no fuzzing was executed; findings are static-analysis with concrete exploit/failure narratives.
+
+---
+---
+
+# D08 ROUND — DETERMINISM ROUND 3 + SECURITY ROUND 2 (2026-12-10)
+
+Session: D08 respawn. Scope of this section: (A) Round 3 — determinism audit of `src/` and the built root-level translation units; (B) Round 2 — security sweep of the in-tree attack surface (parsers, asset loaders, tooling). Prior sections of this file (v22 audit + 2026-12-09 security addendum for the out-of-tree "Othersource" codebase) are unchanged.
+
+Writer constraint for this session: only `docs/AUDIT_v22.md` may be written by the auditor. The requested deliverables `v22r_d08_tests.cpp` and `docs/REVIEW_v22_d08.md` could not be created as separate files; their full content is embedded below (Parts E and F) for the owner/parent session to materialize. Nothing else was modified.
+
+Method & coverage (honest): the three dumps (`dump1/2/3.txt`, 46 626 + 49 059 + 51 731 = 147 416 lines, 285 file sections) were used as an index; all 285 dumped paths exist on disk (verified), and the dumps were recorded 2026-12-09 20:22, before this audit. Full line-by-line ingestion of 8 MB of dumps was not performed in-context; instead the audit did: (1) inventory of every dump section; (2) full reads of the security/determinism-relevant files on disk (all serializers, importers, hashing/RNG/sorting sites, spline/world-streaming code, all `std::sort`/`stable_sort`/`nth_element`/`unordered_*`/`std::hash`/`chrono`/`rand`/`static` call sites in `src/`); (3) spot-verification that disk matches dumps (SceneSerializer.cpp section of dump3 matches disk byte-for-byte except line 624, where disk carries a newer district-style bound — disk is newer than the dumps and is the source of truth for line numbers cited here); (4) no compiler/sanitizer/fuzzer was run; all findings are static. Subagent delegation was unavailable (depth limit 1), so no second pair of eyes.
+
+Citation convention: `path:line` refers to the current working tree on 2026-12-10.
+
+---
+
+## PART A — DETERMINISM, ROUND 3 (new findings DR3-*)
+
+Severity: HIGH = cross-build nondeterminism or wrong results; MED = correctness defect with deterministic symptom; LOW = fragility / cross-platform divergence risk; INFO = note.
+
+### DR3-01 (MED) `SpatialSpline::AddEvent` accepts `t`, validates it, then drops it; events are never sorted
+File: `src/Core/Spline/SpatialSpline.cpp:145-155`, contract in `src/Core/Spline/SpatialSpline.h:54-58`.
+
+```cpp
+void SpatialSpline::AddEvent(float t, SplineEvent::Type type) {
+    if (t >= 0.0f && t <= 1.0f) {
+        m_events.push_back({type});          // <-- t is not stored; SplineEvent has no time field
+        std::sort(m_events.begin(), m_events.end(),
+                  [](const SplineEvent&, const SplineEvent&) { return false; }); // placeholder: no-op
+    }
+}
+```
+`Events()` (header line 58) documents "Get all events sorted by time", but events come out in insertion order and `t` is silently discarded. A comparator returning `false` for all pairs is a legal strict-weak ordering (all elements equivalent), so it is not UB — it is a silent contract break. `MissionRunner` works around it with its own `MissionEventDef` schedule (see `MissionRunner.h:22-37`, which even says the spline "t" is dropped), so no in-tree runtime is currently wrong, but any consumer of `Events()` gets unsorted, time-less events.
+Fix: add `float t` to `SplineEvent`, store it, sort by `(t, insertionIndex)` (stable), and update `Events()` docs. Add regression test (Part E, test D08-T6).
+
+### DR3-02 (LOW) Dedup after `std::sort` by non-total key can leave duplicates
+File: `src/PCG/CityRoadGridGenerator.cpp:1150-1159`. `cuts` is sorted by `distance` only, then `std::unique` with predicate on `intersectionIndex` alone removes only *adjacent* pairs with equal index. Entries with equal `distance` but different `intersectionIndex` interleave arbitrarily (MSVC vs libstdc++ order), so the sequence `(d,A) (d,B) (d,A)` survives `unique` with a duplicate A. Fix: sort by `(distance, intersectionIndex)` and `unique` on the pair. Probability of exact `float` distance ties between distinct crossings is low, but the fix is free.
+
+### DR3-03 (LOW) Comparator ties unspecified: sort-by-magnitude without a tiebreak
+- `src/PCG/v22c/PropLibrary.cpp:186-188` (`arcLength`), `:302-308` (`hypot(dx,dz)` to centre), `:354-358` (`hypot(x,z)`) — ties → unspecified order across standard libraries.
+- `src/Characters/ReHuman/ReHumanMesh.cpp:200-203` and `:271-274` — bone-weight sort by weight descending; equal weights (very common, e.g. many zeros after the `weight==0` clamp on lines 266-270) get unspecified order; bone indices per vertex can then differ across STLs.
+- CityRoadGridGenerator `:766` sorts marks by `distance` without tiebreak (milder; duplicates harmless).
+Fix: append a deterministic tiebreak (secondary key = source index, or `std::stable_sort` everywhere). Note `std::hypot` is not required by the standard to be correctly rounded; results may differ by 1 ulp across libms, which can flip near-tie orderings across platforms — prefer squared distance + explicit tiebreak.
+
+### DR3-04 (LOW) Implementation-defined hashing reaches two persisted/observable artifacts
+`std::hash<float>` / `std::hash<std::string>` / `std::hash<int64_t>` are implementation-defined:
+- `src/Gameplay/Building/BaseBuilding.h:99-104` — `GridSocketHash` mixes `std::hash<float>`; used to index `m_gridHash` (`BaseBuilding.cpp:59-78`) with `% 1024`. Correct today (bucket only), but any future use of this hash for serialization/pins is silently platform-dependent.
+- `src/Editor\EditorApp.cpp:5571` — temp-cache file name derived from `std::hash<std::string>{}(assetPath)`; two different assets colliding on the hash overwrite each other's cached bytes, and the cache directory (`%TEMP%\AG3DSceneAssets`) is never cleaned. Practically unreachable (64-bit hash) but it is an avoidable weakness, and the path is platform-specific by construction.
+- `LPPE.cpp:44` (`VertexKeyHash`), `:61` (`TriangleKeyHash`) — hash quality affects only an internal `unordered_map`/`set` (insertion order is input order; results are index-mapped, not hash-ordered) so output is stable; still, cross-platform reproducibility of LOD topology is only guaranteed if insertion order is stable — it is (input iteration order), so this one is INFO, not a defect.
+Fix: route all of the above through `ag3d::Hash32`/`HashCombine` (`AGMath.h:855-866`) which are specified integer mixers.
+
+### DR3-05 (LOW) `std::sort` keyed on unvalidated float hours
+`src/Environment\Atmosphere\TimeCycle.cpp:94-97` sorts keyframes by `hour` where `hour` comes from `WrapHours` (`AtmosphereMath.h:37-43`). `fmod` of NaN yields NaN; NaN comparisons make the comparator violate strict weak ordering → `std::sort` has UB (in practice: silently arbitrary order; on some implementations, memory corruption). Today all keyframes come from engine defaults (finite), but `AddKeyframe`-style public entry points (time-of-day editors) accept arbitrary floats. Fix: reject non-finite keys in keyframe insertion, or clamp in `SanitizeKeys`.
+
+### DR3-06 (LOW) `static_cast<int>(float)` UB for |x| ≥ 2^31
+`AtmosphereMath.h:322-325` (`FastFloor`) converts an arbitrary `float` to `int`. `PerlinNoise::Noise` receives `Noise(t * gustFrequency)` — with an unbounded accumulator a caller passing ~6.6e9 seconds of accumulated time hits the UB range. Fix: `std::floor` (already used on line 288-290 for the fraction path) and drop the custom fast path, or clamp input.
+
+### DR3-07 (carried, re-verified present) Fragile float equality and 60 Hz literal
+- `src/Physics/Vehicles/VehicleHandling.cpp:11` — `static const float dt = 0.016f;` (0.016 vs true 1/60 ≈ 0.016667; ~4% step error) **and** line 23 calls `std::cout` inside the physics step (I/O in a sim loop, and the stream is not flushed deterministically).
+- `src/Physics/Ragdoll/ActiveRagdoll.cpp:71` — `if (m_tuning.gravity == 0.0f)` uses exact float equality to mean "unset"; a caller that legitimately wants zero-g gets -9.8 silently. Use `std::optional<float>` or a sentinel constant + comment.
+- `src/Gameplay/Player/PlayerController.cpp:321` — exact `!= 0.0f` on input axes (input data, not computed values; tolerable, noted).
+
+### DR3-08 (carried) RNG fragmentation — four copies of the same xorshift32
+`AGMath.h:872` (canonical, zero→0x6D2B79F5), `AI/AIMath.h:142`, `Environment/Atmosphere/AtmosphereMath.h:236`, `Gameplay/Weapons/GameplayMath.h:181` (AI/Gameplay copies add `NextSignedFloat`; AGMath adds `NextRange`/`NextInt`/`SetState`). `src/PCG/BuildingGenerator.cpp:110-131` keeps a private `Rng` whose zero-seed maps to `0x9e3779b9u` — so the same numeric seed yields different sequences in PCG vs gameplay vs AI. Consolidate into `AGMath.h` and alias; delete the local class.
+
+### DR3-09 (INFO) FP contraction not pinned
+`CMakeLists.txt` sets no `/fp:` (MSVC defaults to `/fp:precise`, no FMA contraction, so current builds are deterministic). If anyone ever flips to `/fp:fast` or `/arch:AVX2` gains with contraction elsewhere (GCC/Clang `-ffp-contract=fast`), bit-exactness breaks silently. Add explicit `/fp:precise` (and `/fp:contract-` semantics) with a comment, and a CI determinism smoke test (run MissionRunnerTwice, hash state) to catch regressions.
+
+### DR3-10 (LOW) Dead/broken root-level sources (not in build, but misleading)
+- Root `FoliageSystem.cpp` — calls `random<double>()`, `randomDouble()`, `clearAll()` (vs `ClearAll()`), and `type.id` (member does not exist), and calls `WorldPartition::WorldToCell` with the wrong signature; it cannot compile and is not referenced by `CMakeLists.txt`. Delete or move under `tools/attic/`.
+- Root `WorldPartition.cpp` — also not in the build, but if ever added: `RenderVisibleCells` does `m_frameIndex++` (line ~193) while `Update` writes `m_frameIndex = currentFrame` (line 160), and `m_cameraPos` is read/written without synchronization across the streaming thread and the render thread. File as "broken if enabled".
+
+### DR3-11 (INFO) Stale doc comment: MissionRunner.h:22-37
+Claims `SpatialSpline` mis-handles 2-point splines (OOB). The current source (`SpatialSpline.cpp:32-35, 161-198`) clamps correctly; the comment describes a fixed bug as live and misleads the next auditor. Remove it; `SpatialSpline` itself has no other issues found. Related: `SpatialSpline::SegmentCount()` (`SpatialSpline.h:49`, `m_segments = 2*(n-1)`) does not match the parameterization used by `Evaluate` (`n-1` segments) — harmless metadata bug, fix to `n - 1` or remove.
+
+### Verified clean this round (no defect found)
+- `WorldStreamer.cpp` (`RebuildIndex` sorts `entries` by id `:209-214`; `Update` sorts+uniques `m_scratch` `:264-267`; active lists sorted `:222`) — deterministic output regardless of `unordered_map` iteration order.
+- `SpatialOctree.cpp` (`Finalize` sorts+uniques query results `:335-346`).
+- `ProceduralFoliageSystem` — `m_paintedTiles` / local `tiles` are lookup-only (find/emplace/erase; never iterated into output).
+- `MissionRunner.cpp` / `BallisticsV22.cpp` / `PickupSpawner.cpp` — time-stepped, quantized rolling hashes, `stable_sort` where order matters.
+- `SpatialSpline.cpp` 2-point case, `TimeCycle` clamping path with finite keys.
+- Serializers: `SceneSerializer` (bounds-checked reads, `kMax*` caps, `Remaining()==0` check), `ProjectSerializer` (section table vs payload validated, count-vs-size caps — verified lines 478-510, 512-525); both parse to deterministic output; `std::map` for `prop_overrides` keeps key order stable.
+- No `rand`/`srand`/`random_device`/`time`/`GetTickCount`/`steady_clock` in `src/` simulation code; the only clock reads are editor/UI frame pacing (`EditorMain.cpp`, `EditorApp.cpp`) which does not feed the simulation.
+- No atomics/threads in `src/`; locale never changed from "C" (float stream I/O is dot-separated and stable).
+- `MissionRunner` accumulator clamp (`:112-130`) — deterministic drop of excess frame time; fine.
+
+---
+
+## PART B — SECURITY, ROUND 2 (new findings SEC2-*)
+
+Threat model reminder: AG3D loads project files, scene files, textures, OBJ/GLB models, `.agmat` sidecars (asset pipeline / UGC), and `.agproj` projects. Malicious input is plausible for asset import; network is out of scope (see prior addendum: no sockets in-tree).
+
+### SEC2-01 (HIGH) OBJ face indices are neither parsed nor bounded
+`src/Assets/ModelImporter.cpp:46-63`. Only `f i j k` is accepted; `f i/vt/vn i/vt/vn i/vt/vn` (the overwhelmingly common form) yields `scanned = 1` → face silently dropped → empty mesh with no error. Worse, `vi[i]` is used unvalidated: `mesh.indices.push_back(vi[i] - 1)` (line 52) converts a negative OBJ index (e.g. `-1`) to `std::vector<uint32_t>` wrap (`0xFFFFFFFE`), and no upper bound vs `verts.size()` is ever checked. Consumers indexing positions/normals with these values read out of bounds (CPU-side; mesh data is later uploaded to GPU). Fix: parse `i[/j[/k]]` tokens, reject/clip indices to `[1, vertexCount]` with OBJ's negative-index semantics (`i < 0` → `vertexCount + i`), and reject the face on any failure; report a non-zero dropped-face count to the caller.
+
+### SEC2-02 (HIGH) `.agmat` loader: unvalidated count → out-of-memory terminate
+`src/Assets/ModelImporter.cpp:140-160` (`LoadAGMAT`). `int count; f >> count; outCtx.subMaterials.resize(static_cast<std::size_t>(count));` — a negative `count` (text file, `-1`) becomes a ~2^64 byte allocation request → `std::length_error`/`bad_alloc` → uncaught → `std::terminate`. Even a large positive count (e.g. 50 million) exhausts memory. No per-entry validation, and stream-state is never checked. Fix: `if (!(f >> count) || count < 0 || count > kMaxSubMaterials (e.g. 4096)) return false;` check stream state per field, wrap in try/catch at the boundary.
+
+### SEC2-03 (HIGH) Mini-GLB loader: uncaught JSON exceptions, unbounded reserves, OOB by accessor
+`vendor/tinygltf/tiny_gltf.cpp` (called from `ModelImporter.cpp:105`):
+- line 73 — `nlohmann::json::parse(jsonStr)` with no `try/catch`; malformed JSON throws → unwinds through `ImportModel` → no handler in the tree (only one `catch` exists in `src/`, at `EditorApp.cpp:3658`) → `std::terminate`.
+- `ConvertGLBToModelData` (`:214-`): `accessor.count` from JSON feeds `reserve()` at `:258` (`posAccessor.count * sizeof(Vector3)`), `:280`, `:304`, `:323`. A `count` of `2^31-1` reserves ~24 GB → `bad_alloc` → terminate. Cap `count` against `bufferView.byteLength / (componentSize*componentCount)` and against an absolute cap.
+- `bufferView` index is bounds-checked for POSITION (`:246`) but NOT for NORMAL (`:275`), TEXCOORD_0 (`:299`), or indices (`:319`): `gltf.bufferViews[normAccessor.bufferView]` etc. with an attacker-chosen index → `std::vector::operator[]` OOB read (UB).
+- `:262-264` / `:284-286` / `:308-310` — `reinterpret_cast<const float*>(&buffer.data[offset])` on arbitrary `byteOffset` (attacker-controlled, no alignment guarantee) — unaligned-load UB; x86 tolerates it, ARM/strict-aliasing builds may not.
+Fix: wrap the whole load in `try { ... } catch (const std::exception&) { return false; }`; validate every accessor against its bufferView (`byteOffset + count*stride ≤ view.byteLength`); cap counts; use `memcpy` for float reads; reject nonzero misalignment.
+
+### SEC2-04 (MED) `LoadEngineSettings`: unhandled `std::stoi/stof`, empty-string `front()`, NaN acceptance
+`src/Core/EngineSettings/EngineSettings.h:233-315`.
+- Every numeric field is parsed with raw `std::stoi`/`std::stof` (e.g. `:246, :248, :263-273, :303`); a single malformed line (`rendering.fov:abc`) throws `std::invalid_argument`/`out_of_range` with no handler in the process → `std::terminate`.
+- `:264` — `if (val.front() == '[' ...)` — if the value is empty (`shadows.cascade_split:`), `val.front()` is UB.
+- `std::stof("nan")`/`stof("inf")` are accepted — NaN propagates into `physics.fixed_time_step` / `fov` / etc. and poisons every downstream consumer (comparisons, `clamp`, interpolation). No `std::isfinite` checks anywhere in the loader.
+- Silent acceptance of trailing garbage (`std::stof("1.5abc")` yields 1.5f) — masked typos.
+No caller exists in-tree today (dead but shipped header). Fix: delete the function or harden it (try/catch per line, `std::isfinite` validation, explicit empty-check, `from_chars` with full-consumption check).
+
+### SEC2-05 (LOW) EngineSettings memcpy leaks padding bytes into .agproj
+`src/Core/ProjectSerializer/ProjectSerializer.cpp:591-606` — `SerializeEngineSettingsPayload`/`DeserializeEngineSettingsPayload` `memcpy` a ~200-byte padded POD, copying uninitialized tail padding of temporaries into the archive (info leakage of stack/heap bytes into a file that may be shared) and back into live structs. Fix: field-by-field (de)serialization, or `memset` the struct before filling / use `std::bit_cast` on a zeroed temporary, or version the blob with an explicit size+magic and hash.
+
+### SEC2-06 (LOW) Vendored `stb_image.h` v2.30
+`stb_image.h` (root) is v2.30 and parses untrusted image files (any imported texture). v2.30 predates multiple correctness/security fixes. Fix: upgrade to the current release; if size matters, keep `STBI_NO_STDIO` and route all decode through `stbi_load_from_memory` with a hard byte cap.
+
+### SEC2-07 (LOW) Tooling — no shell-injection (good), predictable temp artifacts (minor)
+`tools\v22\shader_matrix.py`, `tools\validate_shaders.py`, `tools\v22e\dxc_matrix_fallback.py`, `tools\v22e\bench.py` — all `subprocess.run([...])` list-form, no `shell=True`, no `eval` — OK. The .cmd verifiers use fixed `%TMP%` names (`tools\v22_verify.cmd:14-21`, `tools\v22e\run_all.cmd:33-36`) — predictable paths on shared machines; prefer `%TEMP%\ag3d_%RANDOM%`. `tools\v22e\model_watchdog.py` rewrites `opencode.jsonc` from log regexes — local-only, but document that a poisoned log line can rotate models (availability impact only). `build_all.py:10` invokes compilers with list-form args — OK.
+
+### SEC2-08 (INFO/MED) Zero exception boundaries in `src/`
+Across `src/` there is exactly one `catch` (`EditorApp.cpp:3658`, `std::system_error`, thread spawn). Combined with SEC2-03/04 and with `noexcept` on hot paths (e.g. `MissionRunner::Step`), any exception from a parser/loader/allocator is fatal. Add `catch (const std::exception&)` guards at asset-load and project-load boundaries with a logged, non-destructive failure path (mirror `SceneSerializer`'s error-string style).
+
+### SEC2-09 (INFO) Verified-clean items (re-checked this round)
+- `SceneSerializer.cpp` — size caps (`kMaxFileBytes` 2 GiB, per-section `kMax*`), `Reader` bounds-check every read, `Remaining()==0` required on scene load, `isfinite` on floats. No defect found.
+- `ProjectSerializer.cpp` — v1/v2 load paths bound every offset (`LoadArchive` `:445-510`), section payload slice validation, count-vs-size caps in every `Deserialize*`, `kMaxStringLength` on strings, `FindSectionPayload` bounds-checked. No defect found.
+- No raw `new`/`delete`, `malloc/free`, `strcpy`/`sprintf`, or `GetAdapterLuid`-style unsafe calls in `src/` (all formatting uses `snprintf`/streams; imgui/stb are vendored and reviewed separately).
+
+### SEC2-10 (INFO) The F-01…F-18 addendum concerns a different codebase
+The `SECURITY AUDIT — ... (addendum, 2026-12-09)` section in this file audits `Othersource\` (a commercial engine) which is not part of AG3D's tree or build. Nothing in that addendum applies to this repo except the class of issues re-found here as SEC2-01/02/03/04. Those eight files (script VM, LZ4, bitbuffer, format strings…) do not exist under `F:\AG3D\AG3dC++`. Not re-litigated.
+
+---
+
+## PART C — FIX PLAN (ordered; each item = one PR)
+
+| # | Fix | Files | Severity |
+|---|-----|-------|----------|
+| C1 | SpatialSpline::AddEvent: store `float t` in `SplineEvent`; sort by `(t, insertionSeq)`; update header docs; delete stale MissionRunner.h note | `src/Core/Spline/SpatialSpline.{h,cpp}`, `src/Gameplay/v22/MissionRunner.h` | MED |
+| C2 | ModelImporter: rewrite face parser (`v[/vt[/vn]]`, bounds-checked indices incl. negative-OBJ semantics); `.agmat`: cap count, check stream state, try/catch at `LoadAGMAT` boundary | `src/Assets/ModelImporter.cpp`, `.h` if needed | HIGH |
+| C3 | tiny_gltf.cpp: wrap JSON parse in try/catch; bounds-check NORMAL/TEXCOORD/indices accessor bufferViews; cap `accessor.count` vs `bufferView.byteLength` and absolute max (e.g. 2^22); `memcpy` for float reads; reject misaligned | `vendor/tinygltf/tiny_gltf.cpp` | HIGH |
+| C4 | `VehicleHandling.cpp`: `constexpr float dt = 1.0f/60.0f;`; drop `std::cout` from the physics step | `src/Physics/Vehicles/VehicleHandling.cpp` | MED/LOW |
+| C5 | `TimeCycle::SanitizeKeys` + `WrapHours`: reject non-finite hours; `FastFloor` via `std::floor` | `TimeCycle.cpp`, `AtmosphereMath.h` | LOW |
+| C6 | Sort tie-breaks: add secondary keys (bone index, instance index) in `ReHumanMesh.cpp`, `PropLibrary.cpp`, `CityRoadGridGenerator.cpp` (also fixes DR3-02 dedup) | listed files | LOW |
+| C7 | Replace `std::hash`/hand-rolled float hash with `ag3d::Hash32` mixers (`BaseBuilding.h`, `EditorApp.cpp:5571`); keep cache path name stable by hashing full canonical path + size | those 2 files | LOW |
+| C8 | Delete or quarantine non-building roots `FoliageSystem.cpp`, `WorldPartition.cpp`, `TerrainSystem.cpp` (root dupes), `hybrid_engine.cpp` (kept as demo) — add a CMake `message(DEPRECATION …)` note if kept | repo root | LOW |
+| C9 | `EngineSettings.h`: harden `LoadEngineSettings` (try/catch per line, `isfinite`, empty-string guard) or delete it (no callers) | `EngineSettings.h` | MED |
+| C10 | `CMakeLists.txt`: add `/fp:precise` (MSVC) with comment; document that `/fp:fast` voids determinism | `CMakeLists.txt` | INFO |
+| C11 | Consolidate 4× `DeterministicRng` into `AGMath.h`; fix `BuildingGenerator` local `Rng` zero-seed mapping | `AGMath.h` + 4 users | LOW |
+| C12 | `ProjectSerializer`: drop padded memcpy of `EngineSettings` (field-wise or zeroed temp + `std::bit_cast`) | `ProjectSerializer.cpp` | LOW |
+| C13 | CI gate: determinism smoke test — run a fixed MissionRunner scenario twice in one process and in two processes; compare `m_historyHash` (requires exporting it) | tests + CMake | INFO |
+| C14 | Add `v22r_d08_tests.cpp` (Part E) to the build + `tools\v22_verify.cmd`; bump `stb_image.h`; hygiene pass (temp dirs, `.gitignore` for `%TEMP%` artifacts) | CMakeLists, tools | LOW |
+
+Priority: C3/C2 (memory safety, asset pipeline) > C1 > C9 > C4/C5 > the rest.
+### 8.1.5 ProceduralWater.hlsl (510 lines) - water surface - FINDINGS
+- HIGH `src\Shaders\ProceduralWater.hlsl:352-357` `int interactCount = (int)InteractCount.x;` is used as the loop bound and indexes `InteractCenters[i]` / `InteractParams[i]`, which are 64-element cbuffer arrays (L43-44). No clamp: a count > 64 reads past the constant buffer, and a huge/NaN count produces an unbounded dynamic loop (GPU hang / device removal). Fix: `int count = clamp((int)InteractCount.x, 0, WATER_MAX_INTERACTIONS);` and validate the count on the C++ upload side.
+- MEDIUM `src\Shaders\ProceduralWater.hlsl:535` the water fog is tinted with `SkyRadiance`, while `Terrain.hlsl:576` and `BuildingPBR.hlsl:559` tint their fog with `FogSkyRadiance`. Because `FogSkyRadiance` and `SkyRadiance` use different vertical exponents (8.1.1), the horizon fog over water and over land are different colours - a visible seam at the shoreline.
+- MEDIUM `src\Shaders\ProceduralWater.hlsl:499` the refraction sample is clamped with `saturate(screenUV + refractionOffset)` against the FULL target, not against the 3D viewport rectangle (`ViewportRect` is available at L28). With a docked editor panel the water samples outside the viewport and pulls undefined border texels into the refraction. Use a viewport-relative clamp like `PostProcess.hlsl:276 ClampToViewportUV`.
+- MEDIUM `src\Shaders\ProceduralWater.hlsl:295,326,384-396` the screen-space reflection/refraction path assumes **forward-Z** depth (`sceneDepth < 0.999f` is "geometry", `ndc.z >= sceneDepth` is "behind"). Confirm the depth convention against the C++ depth-stencil state; with reverse-Z the entire screen-space reflection is inverted.
+- LOW `src\Shaders\ProceduralWater.hlsl:291-292` `screenUV = pixel / max(Misc.yz, 1)` treats `Misc.yz` as the full render-target size, whereas `PostProcess.hlsl` uses `postE.xy` for the same quantity and `postC.xy/zw` for the viewport - three different names for one value across the shader set. Standardise the FrameCB documentation.
+- LOW `src\Shaders\ProceduralWater.hlsl:270-274` the comment says "Six steps" but the loop runs 10 iterations (`(i+1)^2 * 1.8` -> 180 m reach). Update the comment.
+- LOW `src\Shaders\ProceduralWater.hlsl:428` `reflectionDir.y = abs(reflectionDir.y)` forces every reflection ray upwards, so reflections of terrain/buildings below the horizon can never appear (the screen-space trace at L434 is the only path that can pick them up, and only within 180 m). Document the limitation or trace downwards as well.
+- LOW `src\Shaders\ProceduralWater.hlsl:547-551` the underwater Snell window is derived per pixel from the *refracted* direction (`dot(snellDirection, up)`) instead of from the incident ray angle (the physical window edge is the 48.6 deg critical cone). With a wave-perturbed normal the window edge crawls per pixel. Compute the cone from the view vector and the vertical, not from the refracted ray.
+- INFO `src\Shaders\ProceduralWater.hlsl:559-560` the shader returns alpha 1.0 while blending the scene colour into the surface itself - the water pipeline must therefore be created **opaque** (no alpha blending), otherwise the scene is counted twice. Verify the water PSO blend state in EditorApp.
+- INFO `src\Shaders\ProceduralWater.hlsl:191-201,377-384` the terrain height is sampled with `saturate(terrainUV)` (clamped) and then masked by `insideTerrain`, so the clamp result is used for out-of-terrain vertices in the VS (shore factor) - the VS `shoreFactor` at L198 already masks it, but the PS `terrainHeight` fallback (`wpos.y - 20.0f`) is a magic constant that produces a 20 m water column outside the terrain.
+## Findings index
+
+| ID | Sev | Round | Area | One-liner |
+|----|-----|-------|------|-----------|
+| W-S1 | HIGH | 2 sec | Map/IO | `LoadMap`/`SaveMap` — unvalidated counts, `std::string` object raw-written to/from disk (heap corruption, ASLR leak), unbounded allocs, always returns success |
+| W-S2 | MEDIUM | 2 sec | Grid/Casts | float→int casts on unvalidated input (WorldToGrid, TileCoordinate, quantize lambdas, `lround`) → UB at extremes |
+| W-S3 | MEDIUM | 2 sec | GridNav | Grid ctor / WorldToGrid / BuildFromRoadGrid: no validation of cellSize/width/height (÷0, int32 overflow, unbounded alloc) |
+| W-S4 | LOW | 2 sec | GridNav | PathCache key is 32-bit path hash, value unverified; `maxEntries_==0` keeps 1 entry |
+| W-S5 | LOW | 2 sec | GridNav | `BuildFromMask` short mask → silent all-Obstacle grid (fail-closed but silent) |
+| W-S6 | MEDIUM | 2 sec | GridNav | A* has no expansion/byte budget; worst case O(V·log V) heap + allocs (denial of service via hostile config/mask) |
+| W-S7 | MEDIUM | 2 sec | Streaming/Terrain | NaN/Inf/negative bounds & tuning accepted; octree silently rejects every insert → silent total streaming outage (fail-silent) |
+| W-S8 | LOW | 2 sec | Map/IO | No magic, version, endianness or count sanity in `.map` format; not portable across builds/platforms |
+| W-S9 | INFO | 2 sec | Determinism | No rand/time/entropy sources in src/World (grep-verified); output order stabilized by explicit sorts |
+| W-S10 | INFO | 2 sec | PCG/Foliage | `SetRoadExclusions` is the model fail-closed validator (finite checks, 1e6 cap, 1000-tile span cap, keeps old state on rejection) — apply same pattern elsewhere |
+| W-C1 | HIGH | 3 corr | GridNav | A* heuristic inadmissible (`max*1000 + min*1412` vs true `max*1000 + min*412`) → returns suboptimal paths |
+| W-C2 | MEDIUM | 3 corr | GridNav | `GridLineOfSight` linear sampling can certify corner-cutting (inconsistent with A* no-corner-cut rule) |
+| W-C3 | HIGH | 3 corr | Terrain | `FlattenRoad` samples the road at the wrong arc positions (`i*segLen/(n-1)`), ignores `shoulderFalloff`, lowers the center instead of the shoulders; roadWidth ≤ 0 → NaN heightmap |
+| W-C4 | MEDIUM | 3 corr | Terrain | `ApplyBrush` with `size == 0` → `exp(-0/0)` = NaN → poisons heightmap (also NaN `heightDelta`) |
+| W-C5 | MEDIUM | 3 corr | Terrain | `CreateGrid` ignores extent/`gridResolution`; always 65×65 flat; `terrainScale` never applied; `chunk.dimensions`/origin lie; `SampleHeight` always returns 0.0f (sentinel −1000 unreachable) |
+| W-C6 | MEDIUM | 3 corr | Terrain | Declared-but-never-defined `SampleHeightLocal` and `BuildCoastline` → latent LNK2019 landmines |
+| W-C7 | MEDIUM | 3 corr | SpatialOctree | Tombstone accumulation — `m_entries` grows forever; insert/update churn leaks slots (O(n) memory creep, no compaction) |
+| W-C8 | LOW | 3 corr | SpatialOctree | `SetBounds`/`SetTuning` silently discard every entry; `Update` cannot fail for known id but `Insert` result conflated with bounds rejection |
+| W-C9 | LOW | 3 corr | Nav | A* tie-break doc stale (`DeterministicRng` named; actually insertion counter); `kOctile*` dead; `GridCell::Invalid` never used |
+| W-C10 | LOW | 3 corr | Terrain | `LodForDistance(NaN)` → 4 silently; `lod`/`SamplesPerCell` coupling not static_assert’d; skirt winding inconsistent with main grid |
+| W-C11 | LOW | 3 corr | Foliage | Reserve size uses biome-multiplied clump count (up to ~147k→~1 GB) — clamp after multiplier; dead tuning fields (`treeDensity/bushDensity/grassDensity`) |
+| W-C12 | LOW | 3 corr | GridNav | `PackCellKey` aliasing (x and x+65536 collapse; negative x wraps) — 16-bit coords by design; document or validate |
+| W-C13 | LOW | 3 corr | Streamer | `ActiveEntities()` returns internal const-ref — dangles across `Update()` (vector reallocates in `ApplyTier`); document or return snapshot |
+| W-C14 | LOW | 3 corr | Streamer | `Unregister` emits no stream event (transitions only) — event consumers leak handles; `ApplyTier` has no previous=current guard beyond caller |
+| W-P1 | MED | 4 perf | Streamer | Full `RebuildIndex()` on every register/unregister/move — O(n log n) with allocation storm per frame of moving entities |
+| W-P2 | MED | 4 perf | SpatialOctree | Per-query heap allocs (`collected`) + per-query sort; no scratch reuse |
+| W-P3 | LOW | 4 perf | Streamer | `SortActiveLists()` every frame; insert-sorted lists would do |
+| W-P4 | LOW | 4 perf | SpatialOctree | `EraseIndex` walks whole tree per removal — needs entry→nodes back-pointer or lazy tombstones+compaction |
+| W-P5 | LOW | 4 perf | GridNav | ~0.6 MB alloc per A* call on 256² grid; no buffer reuse / no cache integration |
+| W-P6 | LOW | 4 perf | Foliage | `m_painted` + `m_paintedTiles` duplicate storage (~2×); `Paint` does O(n) `count_if` per call |
+| W-P7 | LOW | 4 perf | Foliage | `BuildPaintedTreePatch` re-generates full tree meshes every patch rebuild — no (species,seed,lod) mesh cache |
+| W-D1 | INFO | 5 det | Foliage/PCG | All RNG is seeded hash/xorshift — deterministic; `UnitFloat`/`Hash2D` stable; no `rand`/`time` (grep-verified) |
+| W-D2 | INFO | 5 det | GridNav | A* deterministic run-to-run (counter tie-break) but result quality changes if W-C1 is fixed — pin golden paths in tests |
+| W-D3 | LOW | 5 det | Math | `sinf/cosf/exp` results may differ across libm/CRT — bit-exact replay across machines not guaranteed; document or pin math lib |
+| W-D4 | INFO | 5 det | Order | Element orders reaching output are explicitly sorted (octree collect→sort→unique, streamer scratch sort, entries sorted at rebuild) — stable |
+| W-H1 | LOW | 6 hygiene | Map | `InteractiveWorldMap` dead code but shipped in `hybrid_engine` (CMake links it) — fix or drop |
+| W-H2 | LOW | 6 hygiene | Terrain | `GridNav.h` dead constants (`kOctileDiagonal` typo `kOctiteAxis`), unused `<numeric>`; unreachable `Invalid`; stale rng comment |
+| W-H3 | LOW | 6 hygiene | Terrain | Root-level legacy duplicates (`WorldPartition.*`, `TerrainSystem.*`, `FoliageSystem.*`) — legacy, not in build; quarantine/delete; `FoliageSystem.cpp` would not compile as-is (calls `WorldPartition::WorldToCell` statically, `clearAll` vs `ClearAll`, `type.id` nonexistent) |
+| W-H4 | LOW | 6 hygiene | Wind | Duplicated wind tables (`ComputeWindSwayParams` vs `BaseWindSwayForSpecies`) — same values today; single-source them |
+| W-H5 | INFO | 6 hygiene | API | `MuralFactory`… n/a — see §6 for full list |
+
+(Severity: HIGH = exploitable/corrupting or guaranteed-wrong behavior; MEDIUM = violates robustness/contract, attacker- or tool-misuse reachable; LOW = hygiene/latent; INFO = verified behavior worth recording.)

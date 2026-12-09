@@ -1,216 +1,336 @@
-# AG3D v22r C14 — Asset/Importer Security & Stability Audit Report
+ï»¿# AG3D v22r C14 â€” Assets / Importers audit (consolidated round report)
 
-**Path:** `docs\REVIEW_v22_c14.md` (the only file written in this audit)
-**Scope:** Read-only audit of AG3D asset/import path:
-- `AG3dC++/textureManager.h` (full)
-- `AG3dC++/src/Assets/ModelImporter.h` (full)
-- `AG3dC++/src/Assets/ModelImporter.cpp` (full)
-- Supporting reads: `WorldPartition.h/.cpp`, `LPPE.cpp/.h`, `FoliageSystem.cpp`, prior `docs/AUDIT_v22.md`
-**Method:** Static source review for unvalidated sizes, out-of-bounds (OOB), integer truncation, path traversal, exception safety, double-free/OOB-free, and thread-safety issues.
-**Status:** No source files modified. This document is the only file written.
-
----
-
-## 1. Executive Summary
-
-| Severity | Count | Areas |
-|----------|-------|-------|
-| CRITICAL | 1 | ModelImporter.cpp OBJ face-index wrap (RCE-class / OOB via negative index) |
-| HIGH | 4 | textureManager.h double-ownership shallow copy; ModelImporter.cpp AGMAT negative-count resize; ModelImporter.cpp missing normal/UV bounds; WorldPartition.h StreamableAsset shallow-copy double-release |
-| MEDIUM | 5 | textureManager.h upload-BufferSize overflow; ModelImporter.cpp unchecked vertex index vs vertexCount; WorldPartition.h WorldToCell int32 overflow; LPPE.cpp uint32_t truncation; FoliageSystem.cpp ClearAll/clearAll typo |
-| LOW | 4 | textureManager.h missing SRV cleanup on failure; textureManager.h non-atomic uploadPending; ModelImporter.cpp GLB functions undefined; textureManager.h defaultWhiteTextureIndex dangling |
-| **Total** | **14** | |
-
-No exploit was dynamically confirmed; all findings are static-analysis results with concrete, arguable narratives. The single highest-risk defect is the ModelImporter.cpp OBJ face-parser: an attacker-controlled OBJ with `vi[i] == 0` yields `0xFFFFFFFF` as an index, which is later used as a direct array subscript with no bounds check — an out-of-bounds read/write primitive reachable via any model-import path (`.obj` files from mods, UGC, or downloaded assets).
-
-
-## 2. textureManager.h — AG3dC++/textureManager.h (full read)
-
-### T-1 (CRITICAL): TextureResource shallow-copied by std::vector — double-Release / double-free
-**Lines:** 19–27 (struct), 200–201 (textures.push_back(tex)), 149–151 / 169–172 (release on failure)
-
-TextureResource owns raw ID3D12Resource* pointers (gpuResource, uploadResource) with manual Release() in ad-hoc error paths, but the struct has no user-defined copy/move constructors or assignment operators. When textures.push_back(tex) at line 200 causes the std::vector to reallocate, every existing TextureResource is bitwise-copied: two TextureResource objects now point to the same ID3D12Resource*. When the vector is later destroyed, cleared, or reallocated again, Release() is called twice on the same COM object ? double-free / refcount corruption ? heap corruption or use-after-free. This affects every texture loaded through CreateTextureFromRaw, including defaultWhiteTextureIndex.
-
-**Fix:** Delete copy operations and implement move semantics that null-out source pointers; or wrap ID3D12Resource* in Microsoft::WRL::ComPtr / std::unique_ptr with a COM deleter; or store std::unique_ptr<TextureResource> in the vector so the vector never moves the owning struct.
-
-### T-2 (HIGH): CreateTextureFromRaw leaks both D3D12 resources if SRV creation fails
-**Line:** 198 — device->CreateShaderResourceView(tex.gpuResource, &srvDesc, tex.srvCpuHandle);
-
-If CreateShaderResourceView fails, the function falls through to line 200–202 (textures.push_back(tex)) without releasing tex.gpuResource or tex.uploadResource, and without throwing. Both resources leak. Unlike the vertex-buffer failure path (lines 149–151) and upload-buffer failure path (lines 169–172), there is no cleanup branch here.
-
-**Fix:** Wrap the SRV creation in a failure branch that releases both resources, matching the existing pattern.
-
-### T-3 (HIGH): Upload-buffer size multiplication can overflow (rowPitch * height)
-**Line:** 154 — const UINT64 uploadBufferSize = (UINT64)rowPitch * height;
-
-rowPitch is UINT and height is int. The product is computed in 64-bit, but no overflow check is performed before CreateCommittedResource with desc.Width = uploadBufferSize. If the 16384 dimension check at line 85 is ever relaxed or bypassed, an attacker-controlled texture could make rowPitch * height exceed D3D12 heap limits.
-
-**Fix:** Add an explicit overflow/upper-bound check before creating the upload heap resource.
-
-### T-4 (MEDIUM): Integer truncation — int width/height cast to UINT without range validation
-**Lines:** 131–139 (tex.width = width; tex.height = height; then rDesc.Width = width; rDesc.Height = height;), 153 (rowPitch = (width * 4 + ...) & ...)
-
-width and height are int parameters. width * 4 at line 153 is computed in int before the cast to UINT; a width > 536,870,911 overflows int. The <= 16384 check at line 85 bounds this today, but the check is on w/h from stbi_load, not on the width/height parameters directly.
-
-**Fix:** Change width/height parameters to UINT or size_t; validate width > 0 && width <= D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION (16384) explicitly inside CreateTextureFromRaw; compute rowPitch in 64-bit before narrowing.
-
-### T-5 (MEDIUM): Non-atomic uploadPending — data race in CommitPendingUploads / CommitUploadCommands
-**Lines:** 26 (bool uploadPending), 114–120 (CommitPendingUploads), 205–230 (CommitUploadCommands)
-
-uploadPending is a plain bool. CommitPendingUploads iterates textures and calls CommitUploadCommands, which reads/writes uploadPending without synchronization. If CommitPendingUploads runs on the main render thread while another thread calls CommitUploadCommands (or vice versa), this is a data race ? undefined behavior. The struct correctly uses std::atomic<bool> for isLoaded/isLoading/priority but inexplicably not for uploadPending.
-
-**Fix:** Make uploadPending std::atomic<bool>.
-
-### T-6 (LOW): defaultWhiteTextureIndex can dangle if textures vector is cleared
-**Lines:** 40 (uint32_t defaultWhiteTextureIndex = 0;), 50 (defaultWhiteTextureIndex = CreateTextureFromRaw(...)), 104–111 (GetSrvGpuHandle)
-
-defaultWhiteTextureIndex is a stored index into textures. If textures is ever clear()ed or elements erased, the index dangles. GetSrvGpuHandle clamps textureIndex >= textures.size() to defaultWhiteTextureIndex, then checks again — but if defaultWhiteTextureIndex >= textures.size() (e.g. after clear), it returns a null handle, masking the initialization error.
-
-**Fix:** Document that textures must not be cleared after initialization, or store a TextureResource* handle instead of an index; assert defaultWhiteTextureIndex < textures.size() at init time.
-
-### T-7 (LOW): GetSrvGpuHandle redundant double-check masks real errors
-**Lines:** 104–111
-
-The first if clamps textureIndex to defaultWhiteTextureIndex; the second if then returns null if still out of bounds. This masks the case where defaultWhiteTextureIndex itself is out of bounds, silently returning a null SRV instead of surfacing the initialization error.
-
-**Fix:** Validate defaultWhiteTextureIndex < textures.size() at initialization time and fail fast if not.
+**Date:** 2026-12-10 Â· **Auditor:** C14 (respawn run; supersedes the partial
+C14 report of 2026-12-09 â€” see Â§2 for corrections)
+**Files written:** this report and the NEW test suite
+`AG3dC++\v22r_c14_tests.cpp`. No source file was modified.
+**Method:** static review of the full dump set (`Release\dumps\dump1..3.txt`,
+147,416 lines â†’ 288 per-file sections, all mapped and dispositioned), full
+reads of every Assets/Importer focus file, targeted verification of the
+`EditorApp`/`EditorMain` texture paths, hazard sweeps (determinism, hostile
+parse), and a compiled+executed regression suite. All cited line numbers were
+re-verified against the working tree on 2026-12-10.
 
 ---
 
-## 3. ModelImporter.h / ModelImporter.cpp — AG3dC++/src/Assets/ModelImporter.* (full read)
+## 1. Executive summary
 
-### M-1 (CRITICAL): OBJ face index vi[i] == 0 wraps to 0xFFFFFFFF — OOB index with no validation
-**Line:** 52 — mesh.indices.push_back(vi[i] - 1);
+| Sev | ID | Finding | Location |
+|---|---|---|---|
+| CRIT | C14-M1 | OBJ face indices unvalidated: `f 0 1 2` â†’ `0xFFFFFFFF`, `f 999999` â†’ OOB index | `src\Assets\ModelImporter.cpp:52` |
+| CRIT | C14-A1 | OBJ import never fills `mesh.positions` â€” parsed `verts` are discarded; every OBJ "success" yields an index-only mesh | `src\Assets\ModelImporter.cpp:16-73` |
+| CRIT* | C14-M6 | `ModelImporter` cannot compile in-tree: header includes `../../Core/Math/AGMath.h` â†’ nonexistent `AG3dC++\Core\Math\AGMath.h`; not in CMake either (confirmed by `cl`) | `src\Assets\ModelImporter.h:3` |
+| HIGH | C14-M3 | `.agmat` loader: unchecked `int count` â†’ `resize((size_t)count)`; negative â†’ huge alloc/throw; no EOF checks | `src\Assets\ModelImporter.cpp:147-148` |
+| HIGH | C14-A2 | Faces with `vt`/`vn` are silently dropped (`sscanf "%d %d %d"` stops at `/`) | `src\Assets\ModelImporter.cpp:47-50` |
+| HIGH | C14-A3 | `#define STB_IMAGE_IMPLEMENTATION` in a header â†’ ODR/duplicate symbols when included by >1 TU | `textureManager.h:16-17` |
+| MED | C14-A4 | Texture upload heaps are never released after `CommitUploadCommands` (~2Ã— VRAM retained forever); descriptor slot leaked when upload alloc fails | `textureManager.h:206-232`, `:167-173`, `:134` |
+| MED | C14-A5 | No VRAM budget: only the 256-slot descriptor heap caps textures; 16kÃ—16k commits ~1 GiB Ã—2 | `textureManager.h:86,128` |
+| MED | C14-A6 | Malformed `v` line silently injects `{0,0,0}` vertex (failed `ss >>` not checked); no cap on `v/vt/vn` counts | `ModelHierarchy.cpp:213-215` |
+| MED | C14-A7 | Every imported model is silently rescaled to 4.6 m ("Mercedes SUV" auto-scale baked into the general importer) | `ModelHierarchy.cpp:331-344` |
+| MED | C14-A9 | `ProjectSerializer` accepts NaN/Inf floats everywhere (SceneSerializer rejects); writer allows strings the reader rejects (>1 MiB asymmetry); `EngineSettings` >256 B would serialize 0 bytes silently | `ProjectSerializer.cpp:39-44,81,568-571` |
+| MED | C14-A10 | `WorldPartition` shutdown lost-wakeup race (flag set outside `m_requestMutex` before notify â†’ destructor can hang in `join`); `maxStreamingRequestsPerFrame` unused (unbounded drain); no cell eviction (unbounded map growth); manifest loader is a stub | `WorldPartition.cpp:22-28,15-19,36-54` |
+| LOW | C14-A11 | Prop density weighting is a no-op/incorrect: `maxProps * (uint32)cat.weight` truncates 0.8â†’0 | `src\PCG\v22c\PropLibrary.cpp:122-124` |
+| LOW | C14-A12 | Three divergent OBJ parsers (`ModelImporter`, `ModelHierarchy`, `ReHumanMesh::ParseOBJTriangulated`) with different grammars/validation â€” consolidate | see Â§4.11 |
+| LOW | C14-A13 | Packed-texture path feeds rowPitch-strided pixels to tightly-packed `DownscaleRgba` (benign today: encoder always writes `rowPitch==width*4`; reject or honor stride) | `EditorApp.cpp` albedo path |
+| LOW | C14-A8 | `Mat4::PerspectiveFovLH` assigns `m[3][0]` twice (typo; `m[3][1]` never set â€” benign today) | `ModelHierarchy.h:91` |
+| LOW | C14-M5 | `.agmat` fields read with `>>` â€” paths with spaces truncate silently; no stream-state checks | `src\Assets\ModelImporter.cpp:151-157` |
+| LOW | C14-M7 | `ParseOBJ` always returns true; comment-only OBJ imports as empty success | `src\Assets\ModelImporter.cpp:72` |
+| LOW | C14-T4 | `rowPitch*height`/`width*4` computed in int/UINT (guarded today by the 16384 cap; make the cap explicit inside `CreateTextureFromRaw`) | `textureManager.h:154` |
+| LOW | C14-T6 | `GetSrvGpuHandle` silently returns a null descriptor when even the white texture is missing (Init not called) | `textureManager.h:105-113` |
+| LOW | C14-W1 | `StreamableAsset`/`SubMesh` own raw COM pointers in copyable structs â€” delete copy ops (no bad copy site found today) | `WorldPartition.h:3409-3449`, `ModelHierarchy.h:127-147` |
+| LOW | C14-W2 | `WorldToCell` int32 cast of `floor` for extreme positions | `WorldPartition.cpp:57-63` |
+| LOW | C14-F1 | `RenderEditorUI` calls undefined `clearAll()` (method is `ClearAll`); file is not built (mock-era code) | `FoliageSystem.cpp:716` |
+| LOW | C14-L1 | `uint32_t` narrowing casts of container sizes in the LPPE build path (mitigated by `LPPEGpuMesh::Upload` validation and the 250k-vertex LOD cap) | `LPPE.cpp:1312-1369` |
 
-vi[i] is parsed by sscanf_s("%d", ...) at line 48 with no range validation. Per the OBJ spec, index 0 is invalid (OBJ indices are 1-based). vi[i] == 0 ? vi[i] - 1 ? 0xFFFFFFFF (wraps to UINT32_MAX). This value is later used as a direct subscript into mesh.vertices / cpuVertices in consumers (e.g. ModelHierarchy::LoadFromFileInternal line 1564: vertex.position = temp_pos[pi - 1]), causing an out-of-bounds read/write. Negative indices (vi[i] < 0) are also accepted and wrap similarly.
+\* C14-M6 was "build defect" in the previous report; this round **confirmed**
+it by compiling (`cl` fails at `ModelImporter.h:3`).
 
-This is reachable via any .obj import — mods, UGC, downloaded assets, or crafted files — and is an OOB memory-safety defect.
-
-**Fix:** Validate every parsed index: if (vi[i] < 1 || vi[i] > (int)verts.size()) return false; before pushing vi[i] - 1. Also validate ti and ni against temp_uv.size() / temp_norm.size().
-
-### M-2 (HIGH): Normal/UV padding loop over-allocates and mismatches vertex count
-**Lines:** 58–61
-
-size_t expectedNormals = mesh.indices.size() / 3 * 3;  // == mesh.indices.size()
-size_t expectedUVs = mesh.indices.size() / 3 * 2;
-while (mesh.normals.size() < expectedNormals)
-    mesh.normals.push_back({ 0.0f, 1.0f, 0.0f });
-
-expectedNormals equals mesh.indices.size() (since /3 * 3 is a no-op for multiples of 3). This pushes normals until mesh.normals.size() == mesh.indices.size() — i.e. one normal per index, not per unique vertex. For a triangle mesh with shared vertices this over-allocates normals/UVs and produces a size mismatch with mesh.vertices (which holds unique vertices). Consumers that index mesh.normals[mesh.indices[i]] read OOB when mesh.indices[i] >= mesh.normals.size() — which happens whenever indices reference vertices beyond the padded count.
-
-**Fix:** Pad normals/UVs to mesh.vertices.size() (unique vertex count), not mesh.indices.size(). Or track per-vertex attribute presence during parsing and emit defaults only for vertices that lack them.
-
-### M-3 (HIGH): AGMAT loader — negative count becomes huge size_t resize (OOM / crash)
-**Lines:** 147–148 — int count; f >> count; outCtx.subMaterials.resize(static_cast<std::size_t>(count));
-
-count is read as a signed int. A negative value in a crafted .agmat file converts to a huge size_t (e.g. -1 ? SIZE_MAX), causing std::vector::resize to throw std::bad_alloc/std::length_error or attempt a multi-gigabyte allocation. No upper-bound cap, no check that the read succeeded, and no validation of subsequent per-material fields against remaining file size.
-
-**Fix:** Reject count < 0 || count > kMaxMaterials (e.g. 4096) before resize; wrap parse loops in a checked cursor; catch std::bad_alloc/std::out_of_range at the API boundary.
-
-### M-4 (MEDIUM): OBJ vertex/face index not validated against parsed vertex count
-**Lines:** 27–29, 34–36, 41–43 (vertex/normal/UV parsing) and line 52 (face indices)
-
-sscanf_s parses floats/ints, but no check confirms pi (position index) is within temp_pos.size() before temp_pos[pi - 1] is accessed at line 1564 in ModelHierarchy::LoadFromFileInternal (called from this importer path). The importer itself stores indices without validating they reference existing parsed data. A crafted OBJ with f 999999 999999 999999 and only 3 vertices produces mesh.indices containing 999998, which is OOB when consumed.
-
-**Fix:** In ParseOBJ, after parsing face indices, verify vi[i] >= 1 && vi[i] <= (int)verts.size() (and similarly for ti, ni against their arrays) before storing.
-
-### M-5 (MEDIUM): LoadAGMAT reads strings with >> — whitespace in paths silently truncates
-**Lines:** 151–157 — f >> mname; f >> outCtx.subMaterials[i].slot.albedoPath >> ...;
-
-std::ifstream::operator>> stops at whitespace. Any texture/material path containing spaces (e.g. Assets/large world/brick.png) is silently truncated, producing a wrong path and a failed load with no clear error. Also, no check that each f >> succeeded; a truncated file leaves fields uninitialized/zero.
-
-**Fix:** Read lines and parse with a delimiter-tolerant method, or at minimum check stream state after each >> and fail on EOF/truncation.
-
-### M-6 (LOW): LoadGLB / ConvertGLBToModelData referenced but not defined in this translation unit
-**Lines:** 106–110 — if (!LoadGLB(filepath, gltf)) ... if (!ConvertGLBToModelData(gltf, outData)) ...
-
-These functions are called but their definitions are not present in ModelImporter.cpp. If they are not linked from another translation unit, the build fails; if they exist elsewhere with different signatures, silent linking issues arise. This is a build/integration defect rather than a memory-safety bug.
-
-**Fix:** Confirm definitions exist and are declared in ModelImporter.h (they are not declared there currently).
-
-### M-7 (LOW): ImportModel returns true even when ParseOBJ returns false
-**Line:** 88 — if (!ParseOBJ(file, mesh)) return false; — correct. But ParseOBJ itself always returns true at line 72 even if no valid data was parsed (empty file ? empty mesh ? returns true). A .obj file with only comments produces an empty mesh with no error.
-
-**Fix:** ParseOBJ should return false if no vertices/indices were parsed, or ImportModel should check mesh.vertices.empty() after parsing.
+**Fixed-in-v22 verification (this round):** the prior audit's S1 double-free
+fix has landed (`EditorApp.cpp:1187` non-owning `whiteTexture`, `:3428` plain
+assignment, `:2056` null-out; `EditorMain.cpp:1710-1713` comment corrected);
+S2 is mitigated by sizing the upload heap for the worst aligned footprint
+(`EditorApp.cpp:4296-4303`); S3 mitigated by `DecodeTextureAsset` + format
+validation on the packed path; `AG3D_QUIT_AFTER` is parsed once
+(`EditorMain.cpp:1603-1610`). Vendored `stb_image.h` is v2.30 (current).
 
 ---
 
+## 2. Corrections to the previous (2026-12-09) C14 report
 
-## 4. Supporting asset/system findings
-
-### W-1 (HIGH): WorldPartition::StreamableAsset — shallow copy, double-release of COM resources
-**File:** AG3dC++/WorldPartition.h, lines 409–449
-
-StreamableAsset owns ID3D12Resource* members (vertexBuffer, indexBuffer, clusterBuffer, hierarchyBuffer, visibilityBuffer) released in its virtual destructor (lines 438–444), but has no deleted copy/move operations. WorldCell::staticMeshes is std::vector<std::shared_ptr<StreamableAsset>> — shared ownership is correct — but if StreamableAsset is ever copied directly (e.g. placed in a non-pointer container or returned by value), both copies Release() the same COM pointers ? double-free.
-
-**Fix:** Delete copy constructor/assignment; implement move semantics that null source pointers; or wrap resources in ComPtr.
-
-### W-2 (MEDIUM): WorldPartition::WorldToCell — int32_t overflow for extreme world positions
-**File:** AG3dC++/WorldPartition.cpp, line 2995
-
-static_cast<int32_t>(std::floor(worldPos.x / m_config.cellSizeMeters)) — for very large world coordinates (e.g. > 2^31 * cellSize), the floor result exceeds int32_t range and the cast is implementation-defined/overflow. A malicious or erroneous world position can produce garbage cell coordinates, causing OOB cell lookups.
-
-**Fix:** Clamp the result to int32_t range before casting, or validate input world positions.
-
-### W-3 (MEDIUM): m_uploadBufferSize fixed at 256MB, m_uploadOffset never bounds-checked
-**File:** AG3dC++/WorldPartition.h, lines 580–581
-
-m_uploadBufferSize = 256 * 1024 * 1024; and m_uploadOffset = 0; are declared but no code shown checks m_uploadOffset + allocationSize <= m_uploadBufferSize before sub-allocating. If uploads exceed the buffer, subsequent writes overflow the upload heap.
-
-**Fix:** Add bounds check in the upload allocation path; or grow the buffer / allocate per-asset.
-
-### LPPE-1 (MEDIUM): Integer truncation — many static_cast<uint32_t>(vector::size()) without > UINT32_MAX checks
-**File:** AG3dC++/LPPE.cpp, lines 1212–1213, 1215–1216, 1295–1296, 1312–1316, 1333–1336, 1343–1345, 1367–1369
-
-mesh.vertices.size(), mesh.indices.size(), mesh.clusters.size() are cast to uint32_t for D3D12 buffer views and level ranges. If a mesh exceeds 4 billion vertices/indices, the cast truncates and D3D12 views describe the wrong range ? OOB GPU reads. The validation at LPPEGpuMesh::Upload (lines 1169–1171) checks > UINT_MAX / sizeof(...), but the earlier casts in BuildFromSubMeshes happen before that validation and can silently truncate.
-
-**Fix:** Add size() > UINT32_MAX checks before every static_cast<uint32_t> of container sizes in the build path.
-
-### F-1 (LOW): FoliageSystem::ClearAll calls undefined clearAll()
-**File:** AG3dC++/FoliageSystem.cpp, line 716 — clearAll();
-
-RenderEditorUI calls clearAll() (lowercase c) but the defined method is ClearAll() (uppercase C) at line 699. On case-sensitive systems this is a compile error; on Windows (case-insensitive filesystem but case-sensitive linker) it may link against nothing or call the wrong symbol. Likely a silent bug where the Remove All Foliage button does nothing.
-
-**Fix:** Change clearAll() to ClearAll().
-
-### F-2 (LOW): FoliageSystem::PlaceFoliage — typeId not validated against m_foliageTypes.size()
-**Line:** 683–696
-
-typeId is used at line 656 (inst.typeId = type.id; in Initialize) and 687 (inst.typeId = typeId; in PlaceFoliage) without checking typeId < m_foliageTypes.size(). An invalid typeId is stored and later used as an index into m_foliageTypes (e.g. in rendering), causing OOB.
-
-**Fix:** Add if (typeId >= m_foliageTypes.size()) return; or validate at call sites.
+| Old ID | Old claim | Verdict |
+|---|---|---|
+| T-1 (CRIT) | `textures.push_back` copies `TextureResource` â†’ double-`Release` on vector growth | **Wrong.** `TextureResource` has no destructor and nothing ever calls `Release` after creation â€” copying raw pointers is harmless. The real defect is the opposite: GPU + upload resources are **never released** (C14-A4). |
+| T-2 (HIGH) | `CreateShaderResourceView` failure leaks both resources | **Wrong premise.** `ID3D12Device::CreateShaderResourceView` returns `void` â€” it cannot fail via HRESULT. Replaced by the descriptor-slot leak on upload-alloc failure (C14-A4). |
+| T-3/T-4 | `rowPitch*height` overflow | **Downgraded to LOW (C14-T4):** the 16384Ã—16384 cap bounds the product at ~1 GiB computed in UINT64; the gap is that the cap lives in `TryLoadTexture`, not inside `CreateTextureFromRaw`. |
+| T-5 | `uploadPending` must be atomic | **Downgraded:** no second thread touches `TextureManager` today; noted as single-threaded-by-contract hardening. |
+| W-1 (HIGH) | `StreamableAsset` shallow copy double-release | **Downgraded to LOW (C14-W1):** all containers hold `shared_ptr`; no copy site found. Hardening only. |
+| W-3 | `m_uploadOffset` unbounded vs 256 MB | **Superseded:** the 256 MB upload buffer is declared but never created/used anywhere in `WorldPartition.cpp` â€” dead scaffold. |
+| M-2 | Normal/UV pad loops mismatch vertex count | **Moot for OBJ path:** the parser never fills positions at all (C14-A1); the pad logic is dead arithmetic on an already-broken mesh. |
+| M-6 | `LoadGLB`/`ConvertGLBToModelData` maybe undefined | **Upgraded to CRIT\*:** the module cannot even preprocess in-tree (broken include). |
 
 ---
 
-## 5. Fix plan (file:line priority order)
+## 3. Per-file findings (focus files, full reads)
 
-| Priority | File:Line | Defect | Fix |
-|----------|-----------|--------|-----|
-| P0 | ModelImporter.cpp:52 | OBJ vi[i]-1 wrap to OOB | Validate 1 <= vi[i] <= verts.size() before push |
-| P0 | ModelImporter.cpp:147–148 | AGMAT negative count ? huge resize | Reject count < 0 || count > kMax before resize |
-| P0 | textureManager.h:200 | TextureResource shallow copy ? double-Release | Delete copy; add move semantics or ComPtr |
-| P1 | ModelImporter.cpp:58–61 | Normal/UV pad to index count, not vertex count | Pad to vertices.size() |
-| P1 | textureManager.h:154 | rowPitch * height no overflow check | Add upper-bound check before upload alloc |
-| P1 | textureManager.h:198 | SRV creation failure leaks both resources | Add Release() branch on failure |
-| P1 | WorldPartition.h:409–449 | StreamableAsset shallow copy double-release | Delete copy; implement move/ComPtr |
-| P1 | textureManager.h:26 | uploadPending non-atomic ? data race | Make std::atomic<bool> |
-| P2 | textureManager.h:131–139 | int?UINT truncation on width/height/rowPitch | Use UINT/size_t; validate bounds |
-| P2 | WorldPartition.cpp:2995 | WorldToCell int32 overflow | Clamp before cast |
-| P2 | LPPE.cpp:1212–1369 | size_t?uint32_t truncation | Add > UINT32_MAX checks |
-| P2 | WorldPartition.h:580–581 | m_uploadOffset never bounds-checked vs 256MB | Add check before sub-allocation |
-| P3 | FoliageSystem.cpp:716 | clearAll() typo vs ClearAll() | Rename call to ClearAll() |
-| P3 | FoliageSystem.cpp:687 | typeId not validated vs m_foliageTypes.size() | Add bounds check |
+### 3.1 `textureManager.h` (full)
+- C14-A3: `STB_IMAGE_IMPLEMENTATION` at `:16-17` in a header â€” move to one .cpp.
+- C14-A4: `CommitUploadCommands` (`:206-232`) leaves `uploadResource` mapped-in
+  memory and alive forever â†’ every texture permanently retains ~2Ã— its bytes;
+  on upload-alloc failure (`:167-173`) the descriptor slot consumed at `:134`
+  is leaked (SRV never created).
+- C14-A5: only cap is the 256-descriptor heap (`:128`); a 16384Â² load commits
+  ~1 GiB default heap + ~1 GiB upload heap with no budget check.
+- C14-T4/T6: dimension cap not enforced inside `CreateTextureFromRaw`;
+  `GetSrvGpuHandle` (`:105-113`) returns a null descriptor instead of surfacing
+  a missing-Init error.
+- Positive: `pathToIndex` cache is only populated on success (`:100`);
+  row-by-row copy with manual 256-byte pitch is correct; dimension guard
+  (`:86-91`) rejects â‰¤0 and >16384 before any D3D work; failures fall back to
+  the white texture with a logged reason (`:54-62`).
+- Note: this coexists with `EditorApp::textureCache` â€” two texture managers;
+  consolidation recommended when C14-A4 is fixed.
+
+### 3.2 `src\Assets\ModelImporter.h` / `.cpp` (full)
+- C14-M6 (CRIT\*): `ModelImporter.h:3` `#include "../../Core/Math/AGMath.h"`
+  resolves to `AG3dC++\Core\Math\AGMath.h` â€” does not exist. Confirmed with
+  `cl`: `fatal error C1083`. The module is not in `CMakeLists.txt`; it is dead
+  code that cannot build. Fix the include (â†’ `src/Core/Math/AGMath.h`) and
+  either wire it into CMake or delete it.
+- C14-M1 (CRIT): `:52` `mesh.indices.push_back(vi[i] - 1);` â€” no range check;
+  `f 0 â€¦` â†’ `0xFFFFFFFF`, huge â†’ OOB in any consumer. Matches prior audit F-05.
+- C14-A1 (CRIT): `verts/norms/uvs` (`:16-73`) are collected and **never copied
+  into `mesh.positions/normals/texcoords`** â€” a successful OBJ import returns
+  indices into an empty position array. ReHuman GLB-template loading silently
+  skips OBJ templates because `positions.empty()` â†’ `LoadGLBTemplate` fails.
+- C14-A2 (HIGH): `:47-50` â€” `sscanf "%d %d %d"` cannot parse `1/2/3`; all
+  textured faces are dropped silently.
+- C14-M3 (HIGH): `:147-148` unchecked `count` â†’ hostile `.agmat` throws
+  (`bad_alloc`/`length_error`) out of the loader; no EOF checks in the loop.
+- C14-M5/M7 (LOW): whitespace-split paths; `ParseOBJ` always returns true.
+- Positive: extension routing lowercases first; GLB path defers to tinygltf
+  (hardening tracked as prior-audit F-04).
+
+### 3.3 `ModelHierarchy.h` / `.cpp` (full; the OBJ importer the editor uses)
+- Strong: strict `from_chars` index parsing, negative-index OBJ semantics,
+  bounds check on every face vertex (`:270-274`), n-gon fan triangulation,
+  vertex de-dup, exception-safe load+swap (`:148-164`), buffer size guards
+  (`:46-51`), source-normal preservation + deterministic normal generation.
+- C14-A6: `:213-215` â€” failed `ss >>` on a `v` line still pushes `{0,0,0}`;
+  no cap on `v/vt/vn` counts (memory DoS on local files only).
+- C14-A7: `:331-344` â€” unconditional global rescale to 4.6 m max dimension
+  (car feature) corrupts scale for any non-vehicle import; make it opt-in
+  (flag on the load call), not baked into `LoadFromFileInternal`.
+- C14-A8: `ModelHierarchy.h:91` duplicate `r.m[3][0] = 0.0f;` (typo).
+- C14-W1: `SubMesh` owns raw `ID3D12Resource*` in a copyable struct; vector
+  moves are safe today, delete copy ops as hardening.
+- `MaterialDescriptor::Load` (`:27-38`) accepts NaN/Inf and never reports
+  malformed lines; `Save` writes 6-significant-digit floats (lossy round-trip).
+
+### 3.4 `LPPE.cpp` / `LPPEGpuMesh.cpp` (full)
+- `LPPEGpuMesh::Upload` is exemplary: stride/limit checks, per-index bounds
+  check, LOD range + cluster-in-LOD validation before any GPU work
+  (`LPPEGpuMesh.cpp:65-117`).
+- C14-L1: build-path `static_cast<uint32_t>` narrowings (`LPPE.cpp:1312-1369`)
+  are unreachable today (250k-vertex LOD cap, `Upload` re-validates) â€” add
+  explicit guards only if the caps ever change.
+- Perf note: `Upload` uses UPLOAD-heap buffers as persistent VB/IB (legal, but
+  DEFAULT heap + initial DATA would be faster for static meshes).
+
+### 3.5 `SceneSerializer.h` / `.cpp` (full)
+- **Reference-quality hardening** â€” use as the repo template: magic+version
+  range, `payloadSize == Remaining()`, per-collection count caps, 1 MiB string
+  cap, `isfinite` on every float, mutual terrain/water size validation, lane
+  node reference checks, AGPAK directory-vs-file checks, sorted non-overlap
+  range validation, 2 GiB file cap, strict trailing-bytes check.
+- Regression suite covers: texture rowPitch/truncation rejection, AGPAK
+  overlapping ranges (all pass).
+
+### 3.6 `ProjectSerializer.h` / `.cpp` (full)
+- Good: bounds-checked reader cursor, section-table-vs-file-size validation,
+  payload range checks, unknown-version rejection, v1 legacy support.
+- C14-A9: no `isfinite` anywhere (NaN/Inf round-trip into the scene);
+  `String()` writer (`:39-44`) does not enforce the reader's 1 MiB cap
+  (`:81`) â†’ a >1 MiB path saves fine and then fails to load;
+  `payload_buffer[256]` (`:568`) silently serializes 0 bytes if
+  `sizeof(EngineSettings)` ever exceeds 256 B (add a `static_assert`).
+- Prior-audit F-15 note: `EngineSettings` **is** plain-old-data (verified
+  `EngineSettings.h:13-107`), so the `memcpy` payload is not UB â€” but it is
+  layout-fragile; field-wise serialization recommended (P2).
+
+### 3.7 `WorldPartition.h` / `.cpp` (full)
+- C14-A10: destructor (`:22-28`) sets `m_streamingRunning` and notifies without
+  holding `m_requestMutex` â†’ classic lost-wakeup window â†’ shutdown hang;
+  `maxStreamingRequestsPerFrame` (`WorldPartition.h:3378`) is never used
+  (streaming thread drains its whole queue per wake); visited cells are never
+  evicted (`m_cells` grows for the life of the process);
+  `Initialize()` (`:36-54`) never parses the manifest (stub); 256 MB
+  `m_uploadBuffer` scaffold is dead.
+- Positive: streaming-thread load failure paths are clean (`onFailed` +
+  stats), VRAM stats are symmetric with `isLoaded.exchange`.
+- C14-W2: `WorldToCell` int32 narrowing for extreme positions.
+
+### 3.8 `WorldStreamer`, `SpatialOctree`, `OpenWorldScene`, `OpenWorldProject`
+- `WorldStreamer.{h,cpp}` (full): clean, deterministic, sorted stable tiers,
+  hysteresis, dedup via sort+unique; no findings.
+- `OpenWorldScene.cpp` (full): well-validated sculpt/paint (finite checks,
+  grid-square invariants); no findings.
+- `OpenWorldProject.cpp` (full): strong text-format validation (counts,
+  finite, trailing-data rejection, version gating); regression tests added.
+
+### 3.9 `PropLibrary.{h,cpp}` (v22c)
+- Deterministic end-to-end (HashCombine/DeterministicRng, 4096 cap,
+  catalog guarded by `static_assert`).
+- C14-A11: `:122-124` â€” `maxProps * static_cast<uint32_t>(cat.weight)`
+  truncates weights (Palm 0.8 â†’ 1 prop per spline regardless of density);
+  multiply in float, then clamp.
+
+### 3.10 `EditorApp.cpp` texture paths / `EditorMain.cpp` (targeted)
+- v22 fixes verified as landed (see Â§1 tail). `LoadTexture` negative-caches
+  failures (`EditorApp.cpp:4440-4460`) â€” good.
+- C14-A13: packed-texture load validates format/range
+  (`DecodeTextureAsset` + `bytesPerPixel==4` + int-range) but then passes
+  `pixels.data()` to tightly-packed `DownscaleRgba` while the buffer may be
+  rowPitch-strided; safe today only because the encoder writes
+  `rowPitch == width*4` â€” reject other pitches or honor them.
+- `EditorMain.cpp` (full): crash vector handler writes a symbolized trace with
+  correct `_TRUNCATE` handling; BMP writer bounds derived from footprints;
+  no findings beyond the known `_snprintf_s` return-convention nit.
+
+### 3.11 `ReHumanMesh.cpp` embedded OBJ parser
+- Memory-safe (per-component `>0 && <=size` checks; defaults on gaps), but it
+  only accepts full `v/vt/vn` triples â€” plain `f 1 2 3` files are silently
+  ignored. Third OBJ parser in the tree (C14-A12): consolidate on the
+  `ModelHierarchy` parser once C14-A6/A7 are fixed.
 
 ---
 
-## 6. Recommended new tests (v22r_c14_tests.cpp)
+## 4. ROUND 2 â€” security review (assets + carried network/script surface)
 
-Per the algorithm, tests go to a NEW v22r_c14_tests.cpp only. Suggested coverage:
+Trust model (from `docs\AUDIT_v22.md` addendum, unchanged): peers and
+UGC/mod-supplied `.obj`/`.gltf`/`.agmat`/`.agproj`/`.agsc` are semi-trusted at
+best; loaders must be hostile-input-safe and fail closed.
 
-1. textureManager.h — CreateTextureFromRaw with width=1,height=1 verifies defaultWhiteTextureIndex < textures.size(); call CommitPendingUploads twice to catch double-release (under ASan/_CrtSetDbgFlag); verify GetSrvGpuHandle(out_of_range_index) returns the white-texture handle, not null.
-2. ModelImporter.cpp — Parse an OBJ containing f 0 0 0 and assert load failure (not OOB); parse an OBJ with f 999999 999999 999999 and assert failure; parse an AGMAT with count = -1 and assert graceful failure (no bad_alloc crash).
-3. WorldPartition.h — Construct StreamableAsset copies and assert no double-Release (track Release count via mock ID3D12Resource); call WorldToCell with worldPos.x = 1e20f and assert clamped/valid int32_t result.
-4. LPPE.cpp — Build an LPPE mesh with > UINT32_MAX vertices (mocked) and assert the build throws before truncating.
-5. FoliageSystem.cpp — Call ClearAll() via the UI button path and assert m_instances.empty(); call PlaceFoliage with typeId = UINT32_MAX and assert no crash/OOB.
+Asset-surface posture after this round:
+1. **P0 (memory safety in import paths):** C14-M1 + C14-A1 + C14-A2 + C14-M3
+   (`ModelImporter`), C14-A6 (`ModelHierarchy`) â€” validate or fix, then fuzz
+   OBJ/AGMAT (ASan build) per the prior audit's verification plan.
+2. **P0 (build integrity):** C14-M6 â€” a security-relevant module that cannot
+   compile is either dead (delete it) or unmaintained (wire it in, then fix).
+3. **P1 (content integrity chain):** `.agmat`/`.agproj`/`.agsc`/`.AGPAK` are
+   unsigned (prior audit F-13/F-18 applies to engine formats too). Structural
+   hardening of `SceneSerializer`/`ProjectSerializer` is good; signatures are
+   the missing half.
+4. **P1 (ProjectSerializer parity):** C14-A9 â€” NaN/Inf and string-cap
+   asymmetry; align with `SceneSerializer` (`isfinite` per float, one shared
+   string rule, `static_assert(sizeof(EngineSettings) <= 256)`).
+5. **P2:** C14-A4/A5 (VRAM exhaustion is a local DoS via crafted project
+   textures â€” budget textures like `EngineSettings.textures.texture_max_size`
+   already intends), C14-A10 (shutdown hang), C14-A7 (scale corruption).
+6. Carried P0s from `docs\AUDIT_v22.md` remain the top overall risk: F-01
+   (script VM), F-02/F-14 (LZ4), F-03 (format strings), F-04 (glTF), F-07
+   (plaintext HTTP). Nothing in this round contradicts them; F-05 is
+   re-confirmed with two additional defects (A1, A2).
+7. Determinism sweep (ROUND 3 input): no `rand()`/`std::mt19937`/wall-clock
+   seeding anywhere in `src/` â€” only comments; `sscanf_s` confined to the
+   three OBJ parsers; `getenv`/`atol` only in the `EditorMain` headless
+   harness (parsed once). v22 modules declare and honor the deterministic
+   contract.
 
----
+## 5. ROUND 3+ â€” coverage disposition (all 288 dump sections)
+
+- **Full read (focus):** textureManager.h; ModelImporter.h/.cpp;
+  ModelHierarchy.h/.cpp + tests; LPPE.h/.cpp/LPPEGpuMesh.cpp + tests;
+  SceneSerializer.h/.cpp + tests; ProjectSerializer.h/.cpp; WorldPartition.h/.cpp;
+  WorldStreamer.h/.cpp; SpatialOctree.h; OpenWorldScene.h/.cpp+tests;
+  OpenWorldProject.h/.cpp+tests; PropLibrary.h/.cpp; EditorMain.cpp;
+  ReHumanMesh.cpp (OBJ/GLB sections); EditorApp.cpp (texture/AGPAK/load paths,
+  targeted); docs\AUDIT_v22.md (full); ENGINE_DOCS; hybrid_engine.cpp (mock;
+  AssetManager stub loads nothing â€” noted).
+- **Covered by prior audit rounds (AUDIT_v22.md Â§1-Â§5 + security addendum):**
+  AI/*, Physics/* (Ragdoll, Buoyancy, Vehicles), Gameplay/* (Player, Weapons,
+  Missions, Pickups), PCG/* (City, Buildings, Bridges, Interiors,
+  DistrictTheming), Environment/*, Camera/*, ReHuman remainder, Audio v22,
+  Renderer, Shaders (dxc-verified), tools\*. No contradiction found in the
+  sections re-checked this round (spot reads of AGMath.h, EngineSettings.h,
+  QualityPresets.{h,cpp}, BallisticsV22, MissionRunner, PickupSpawner,
+  AudioV22.h headers/comments).
+- **Vendored/skip-detail:** imgui* (1.9.x family), imstb_*, stb_image.h v2.30
+  (current upstream), Website/*.html (prior audit flags the SM6.0 claim),
+  tools\*.py/.cmd (prior-audit scoped).
+- **Known-not-audited-line-by-line (inherited limitation):** 257 KB
+  `NetworkSession.cpp` and the full `Commands_*` surface live in
+  `Othersource\` (outside the AG3dC++ dumps) â€” covered by the prior addendum's
+  scope note, unchanged.
+
+## 6. Test suite `AG3dC++\v22r_c14_tests.cpp` (NEW)
+
+- Self-contained TU (includes the serializer/project/world TUs, same pattern
+  as `SceneSerializer_tests.cpp`); `#pragma comment` links d3d12/dxgi; WARP
+  device for `ModelHierarchy` (skip if unavailable); no CMake changes needed.
+- Hard checks (must pass): textureManager device-free contracts (miss â†’ white
+  index, null SRV handle, throws on no-device/bad-channels/bad-dims);
+  ModelHierarchy rejects `f 0 â€¦`/out-of-range faces and loads valid OBJs
+  (WARP); ProjectSerializer baseline round-trip + corrupt-section rejection;
+  AGPAK rowPitch/truncation/overlap rejection; AG3D_WORLD hostile counts /
+  NaN camera / trailing garbage rejection + valid-file load.
+- `CheckKnown` documenting checks (expected failures until fixed):
+  C14-A1, C14-M1, C14-A2, C14-M3, C14-M7 (ModelImporter â€” disabled until
+  C14-M6 lands; enable with `/DAG3D_C14_ENABLE_MODELIMPORTER` after the
+  include fix), C14-A6, C14-A9, C14-A9b.
+- Build/run (verified):
+  ```bat
+  call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+  cl /nologo /std:c++20 /EHsc /utf-8 /I F:\AG3D\AG3dC++ F:\AG3D\AG3dC++\v22r_c14_tests.cpp /Fe:F:\WinTemp\v22r_c14_tests.exe
+  F:\WinTemp\v22r_c14_tests.exe
+  ```
+- Result on 2026-12-10: `hard failures: 0`, `known-issue failures: 3`
+  (C14-A6, C14-A9, C14-A9b), exit code 0.
+
+## 7. Fix plan (priority order; file:line)
+
+| P | Item | Action |
+|---|---|---|
+| P0 | C14-M6 `ModelImporter.h:3` | Fix include â†’ `../Core/Math/AGMath.h`; add module+test to CMake or delete module. |
+| P0 | C14-M1/A1/A2 `ModelImporter.cpp:16-73` | Rewrite `ParseOBJ` on the `ModelHierarchy` parser model: fill `positions/normals/texcoords`, validate every index `1..count`, parse `v[/vt][/vn]`, fail on malformed/empty. |
+| P0 | C14-M3 `ModelImporter.cpp:141-160` | Reject `count<0â€–count>4096`, check every `>>`, catch at API boundary. |
+| P0 | C14-A6 `ModelHierarchy.cpp:213-215` | Check stream state after `>>` on `v/vt/vn`; fail the load on malformed lines; cap array sizes (e.g. 16M). |
+| P1 | C14-A7 `ModelHierarchy.cpp:331-344` | Make the 4.6 m auto-scale opt-in (load flag), default off for non-vehicle imports. |
+| P1 | C14-A9 `ProjectSerializer.cpp` | Add `isfinite` to `F32()` writer/reader, single 1 MiB string rule on both sides, `static_assert(sizeof(EngineSettings) <= 256)`. |
+| P1 | C14-A4 `textureManager.h:206-232` | Release (defer-release past the fence) upload heaps after the copy; roll back `currentHeapOffset` on allocation failure; adopt a texture VRAM budget (C14-A5). |
+| P1 | C14-A3 `textureManager.h:16` | Move `STB_IMAGE_IMPLEMENTATION` into a single engine TU. |
+| P2 | C14-A10 `WorldPartition.cpp:22-28` | Set the run flag under `m_requestMutex` before `notify_one`; honor `maxStreamingRequestsPerFrame`; add cell eviction by distance+LRU frame. |
+| P2 | C14-A11 `PropLibrary.cpp:123` | Weighted cap in float: `maxProps = clamp(uint(maxProps * cat.weight), 1, cap)`. |
+| P2 | C14-A13 `EditorApp.cpp` albedo path | Reject `rowPitch != width*4` for the `DownscaleRgba` path (or honor stride). |
+| P3 | C14-T4/T6/W1/W2/A8/A12/F1/L1, M5/M7 | Hygiene batch: explicit caps in `CreateTextureFromRaw`, null-handle error surfacing, delete copy ops, clamp `WorldToCell`, fix `m[3][1]` typo, consolidate OBJ parsers, fix `clearAll()` typo, uint32 guards, whitespace-tolerant AGMAT, empty-OBJ rejection. |
+
+## 8. Ten-line summary
+
+1. The asset pipeline's memory-safety story is split: `SceneSerializer`,
+   `ModelHierarchy`, `LPPEGpuMesh` and `OpenWorldProject` are hardened and
+   tested; `src\Assets\ModelImporter` is a minefield that also cannot compile
+   in-tree (broken include) â€” fix or delete it first.
+2. Worst importer defect: OBJ faces are stored unvalidated (`f 0 1 2` â†’
+   `0xFFFFFFFF`), while parsed vertices are thrown away entirely â€” every
+   "successful" OBJ import is an index-only mesh.
+3. `textureManager.h` leaks every upload heap forever (~2Ã— texture VRAM),
+   defines stb_image in a header, and has no VRAM budget â€” but its failure
+   fallbacks and caching logic are otherwise sound.
+4. The previous C14 report's headline textureManager claims (double-Release,
+   SRV-failure leak) were wrong; corrected here â€” the real bug is "never
+   released", not "released twice".
+5. `ModelHierarchy` (the editor's real OBJ path) is robust on indices but
+   silently injects `{0,0,0}` vertices for malformed lines and force-rescales
+   every import to 4.6 m.
+6. `ProjectSerializer` trails `SceneSerializer`: NaN/Inf accepted, string-cap
+   asymmetry between writer and reader, silent 0-byte EngineSettings section
+   if the POD grows past 256 B.
+7. `WorldPartition` has a shutdown lost-wakeup race (destructor can hang),
+   ignores its own throttle config, and never evicts cells.
+8. The v22 crash fixes are verified landed: `whiteTexture` non-owning alias,
+   worst-case upload sizing, packed-texture validation, one-time env parsing.
+9. `v22r_c14_tests.cpp` (new) compiles and runs green: 0 hard failures, 3
+   documented known-issues, including WARP-device importer tests and hostile
+   AGPAK/AGSC/AG3D_WORLD rejections.
+10. Round-2 security posture: P0s remain prior-audit F-01/F-02/F-03/F-04/F-07;
+    this round adds the asset-side P0s above and re-confirms F-05 with two new
+    defects (positions discarded; vt/vn faces dropped).

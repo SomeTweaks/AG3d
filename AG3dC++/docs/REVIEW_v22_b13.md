@@ -70,7 +70,7 @@ exports) -> RH-07...RH-13 (serialization/LOD/groom contracts) -> the LOW/NIT bat
 | ID | Sev | Area | File:line | One-line |
 |----|-----|------|-----------|----------|
 | RH-01 | HIGH | Mesh/template | ReHumanMesh.cpp:1807-1832 | `GenerateFromBaseTemplate` appends ALL converted vertices/indices (base body again) into `garment`; measured 203 563 verts vs expected 120 023 |
-| RH-02 | HIGH | Import path | ReHumanMesh.cpp:1476-1495 | `HideCoveredAnatomy` dereferences mesh indices with no bounds check (heap over-read via crafted OBJ/GLB) |
+| RH-02 | HIGH | Import path | ReHumanMesh.cpp:1476-1495 | `HideCoveredAnatomy` dereferences/writes mesh indices with no bounds check (heap read+write OOB via crafted OBJ/GLB) |
 | RH-03 | HIGH | Assets (adjacent) | src/Assets/ModelImporter.cpp:15-72 | Engine OBJ parser never assigns `verts/norms/uvs` to the MeshResult - OBJ import yields 0 vertices, dangling indices |
 | RH-04 | MEDIUM | LOD/budget | ReHumanLod.cpp:19-21, 36-68 | `GetLodTier` index OOB for out-of-range `LodLevel`; budget evaluator ignores `maxCharacters` / `characterBudgetMilliseconds` / `maxBonesPerCharacter` |
 | RH-05 | MEDIUM | LOD | ReHumanLod.cpp:23-34 vs 9-15 | `SelectLod` thresholds hard-coded and inconsistent with table (0.55/0.22/0.07/0.02 vs 0.65/0.35/0.12/0.04) |
@@ -93,9 +93,9 @@ exports) -> RH-07...RH-13 (serialization/LOD/groom contracts) -> the LOW/NIT bat
 | RH-22 | LOW | Bounds | ReHumanGroom.cpp:565-600 | `AppendToMesh` ORs part bounds into mesh that may be `Aabb{}` (all-zero) -> bounds gain a spurious (0,0,0) corner |
 | RH-23 | NIT | Perf/safety | ReHumanMesh.cpp:599-610 | Empty-mesh `Finish()` leaves bounds = (max,-max) inverted Aabb (degenerate); Validate still catches via `vertices.empty()` |
 | RH-24 | NIT | Build hygiene | ReHumanMesh.cpp:5 | `#include "../../src/Assets/ModelImporter.h"` resolves only via the vendor include dirs (`../../` from repo root and tinygltf dir); breaks if layout changes |
-| RH-25 | NIT | Export | ReHumanSerializer.cpp:399-479 | `ExportObj` never calls `Validate`; a corrupt caller-supplied mesh exports garbage; partial files left on failure; `vt` written raw and ignored flip direction on import |
+| RH-25 | NIT | Export | ReHumanSerializer.cpp:66-73,399-479 | `StripExtension` strips a leading-dot dotfile to an empty basename (writes `.obj`/`.mtl` in CWD); `ExportObj` never calls `Validate`; partial files left on failure; `vt` written raw while importers flip V |
 | RH-26 | NIT | LOD | ReHumanLod.cpp:10-15,23-34 | `SelectLod` Proxy maxDistance (400) unreachable; duplicate constants (merged with RH-05) |
-| RH-27 | NIT | Hygiene | ReHumanMesh.cpp (1655, 746, 806, 941, 1017) | /W4 findings: unused locals/params (`handBone`, `slot`, `m`, `skeleton`) |
+| RH-27 | NIT | Hygiene | ReHumanMesh.cpp (746, 806, 941, 1017, 1658) | /W4 findings: unused locals/params (`handBone`, `slot`, `m`, `skeleton`) |
 | RH-28 | NIT | Docs | docs/REHUMAN.md | Preset list incomplete (`business_female` missing); LOD section omits coverage thresholds; claims "60 fps budget" without documenting that `characterBudgetMilliseconds`/`maxCharacters` are ignored (they are) |
 | RH-29 | NIT | Contract | ReHumanSkeleton.h:109 | `BoneCount()` returns 60 even before `Build()` - misleading for unbuilt skeletons |
 | RH-30 | NIT | Animator | ReHumanAnimator.cpp:241 | Null-skeleton `Step` silently returns default pose instead of failing loud |
@@ -155,12 +155,17 @@ test asserting exact counts (see `TestBaseTemplateAccounting` in `v22r_b13_tests
 currently failing as EXPECTED until fixed).
 
 ### RH-02 - `HideCoveredAnatomy` dereferences mesh indices without bounds checks (HIGH)
-`ReHumanMesh.cpp:1471-1493` (`for (std::uint32_t index : {ia, ib, ic})` ->
-`mesh.vertices[index]` after only `centreY` computation on `mesh.vertices[ia]`).
-Vertices are read before any range validation. A malformed GLB/OBJ (indices >=
-vertex count - legal for `tinygltf` to hand through; `LoadGLBTemplate` does not
-validate) triggers a heap buffer over-read (crash or garbage mesh). The OBJ
-parser has the same class of problem in reverse (see RH-03 and below).
+`ReHumanMesh.cpp:1476-1500` - indices `ia/ib/ic` are read from the index buffer,
+then `mesh.vertices[ia]` / `mesh.vertices[ib]` / `mesh.vertices[ic]` are dereferenced
+at `:1480-1482` (and via `remap[index]` at `:1488`) with no range check anywhere.
+This is both a heap **read** (vertices, remap lookup) and a heap **write**
+(`remap[index] = ...` at `:1492`) out of bounds. A malformed OBJ/GLB whose faces
+reference vertex indices >= vertex count - legal for `tinygltf` to hand through, and
+`LoadGLBTemplate` performs no index validation - yields heap corruption, not just a
+crash. `NormalizeOBJMesh` (`:1292`) and `Finish()` (`:1111`) both range-check their
+indices; `HideCoveredAnatomy` is the only unchecked path. Fix: drop any triangle
+whose indices are out of range before dereferencing (same pattern as the two
+already-safe sites); ideally reject the template at load time (see RH-46/RH-45).
 
 Fix: reject any triangle whose indices are out of range before dereferencing
 (same pattern already used in `NormalizeOBJMesh` at lines 1489-1497 and in
@@ -361,12 +366,16 @@ because the tinygltf/nlohmann vendor dirs sit at `.../vendor/*/../..` and the re
 root is also on the include path (verified with `/showIncludes`). Move to
 `"Assets/ModelImporter.h"` with `src` as include root, like every other module.
 
-### RH-25 - `ExportObj` never validates (NIT)
+### RH-25 - `ExportObj` never validates; `StripExtension` breaks on dotfiles (NIT)
 `ReHumanSerializer.cpp:399-406`: writes OBJ/MTL for any caller-supplied mesh without
 `mesh.Validate()`; NaNs are serialised verbatim; partial outputs remain on failure
 (no rollback). Also `ExportObj` writes `vt` un-flipped while the engine's importer
 flips V on load - exported UVs arrive mirrored on re-import (asymmetry worth
-documenting). Fix: Validate + consistent flip policy.
+documenting). Separately, `StripExtension` (`ReHumanSerializer.cpp:65-72`) turns a
+leading-dot filename (e.g. `.rehuman`) into `""` and the export then writes
+`.obj`/`.mtl` into the CWD; guard `dot == 0`.
+Fix: Validate + consistent flip policy + dotfile guard (or use
+`std::filesystem::path::stem()`).
 
 ### RH-26 - `SelectLod` Proxy maxDistance dead zone (NIT)
 Tier table says Proxy extends to 400 m; `SelectLod` returns Proxy beyond 140 m and the

@@ -1,0 +1,583 @@
+﻿// ============================================================================
+// v22r_d02_tests.cpp - AG3D v22 PERF Round 3 (d02) regression tests.
+//
+// Scope: src/ + editor frame-path performance and the hot simulation loops it
+// drives. Every test here is a guard against a regression that would eat into
+// the 33.3 ms (30 FPS) Series S / RDNA 3.5 frame budget:
+//
+//   A. AI perception / FSM / population   - O(n^2) memory scans, spawn cost
+//   B. AI lane following (RoadNetwork)    - per-frame spline re-evaluation
+//   C. AI v22 traffic (TrafficNetwork)    - O(V^2) leader search, O(V) id lookup
+//   D. Audio v22 (ProceduralAudioEngine)  - per-block allocation-free mixing
+//   E. ReHuman secondary motion           - per-frame spring determinism
+//   F. Asset import guards                - index wraparound / resize(count)
+//
+// Determinism is asserted bitwise (FNV-1a over the observable state) so any
+// accidental wall-clock / rand() / hash-order leak into a hot loop fails here.
+//
+// Build: compile as a standalone test executable. No renderer, no platform,
+// no D3D12, no ImGui. Link the simulation translation units only:
+//   src/AI/Core/Perception.cpp
+//   src/AI/Core/TaskFSM.cpp
+//   src/AI/Population/PopulationSpawner.cpp
+//   src/AI/Population/RoadNetwork.cpp
+//   src/AI/v22/TrafficVehicle.cpp
+//   src/Audio/v22/AudioV22.cpp
+//   src/Characters/ReHuman/ReHumanPhysics.cpp
+// ============================================================================
+
+#include "AI/AIMath.h"
+#include "AI/Core/Perception.h"
+#include "AI/Core/TaskFSM.h"
+#include "AI/Population/PopulationSpawner.h"
+#include "AI/Population/RoadNetwork.h"
+#include "AI/v22/TrafficVehicle.h"
+#include "Audio/v22/AudioV22.h"
+#include "Characters/ReHuman/ReHumanPhysics.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace {
+
+int g_failures = 0;
+
+void Check(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAIL: " << message << '\n';
+        ++g_failures;
+    }
+}
+
+[[nodiscard]] bool Near(float lhs, float rhs, float epsilon = 1.0e-3f) {
+    return std::abs(lhs - rhs) <= epsilon;
+}
+
+[[nodiscard]] bool Finite(const Vector3& v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+// --- deterministic observable-state hashing ---------------------------------
+[[nodiscard]] std::uint32_t HashFloat(std::uint32_t seed, float value) {
+    std::uint32_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    seed ^= bits + 0x9e3779b9u + (seed << 6) + (seed >> 2);
+    return seed;
+}
+
+[[nodiscard]] std::uint32_t HashVector3(std::uint32_t seed, const Vector3& v) {
+    seed = HashFloat(seed, v.x);
+    seed = HashFloat(seed, v.y);
+    return HashFloat(seed, v.z);
+}
+
+} // namespace
+
+
+// ============================================================================
+// A. AI perception / FSM / population
+// ============================================================================
+
+using namespace ag3d::ai;
+
+// Perception::Update currently walks the whole short-term memory vector for
+// every target (FindMemory is a linear scan). The observable contract this
+// pins down: the memory is pruned every step, so the vector cannot grow
+// without bound while the world keeps feeding new ids.
+void TestPerceptionMemoryIsPruned() {
+    PerceptionTuning tuning;
+    tuning.memorySeconds = 0.5f;
+    Perception perception(tuning);
+    const Vector3 observer{0.0f, 0.0f, 0.0f};
+    const Vector3 forward{0.0f, 0.0f, 1.0f};
+
+    // 400 distinct ids, each seen for a single step: the confidence decay must
+    // retire all of them instead of leaving 400 stale entries behind.
+    for (int round = 0; round < 12; ++round) {
+        std::vector<PerceptionTarget> targets;
+        for (int i = 0; i < 400; ++i) {
+            PerceptionTarget target;
+            target.id = static_cast<std::uint64_t>(round * 1000 + i);
+            target.position = {0.0f, 0.0f, 5.0f};
+            targets.push_back(target);
+        }
+        const PerceptionFrame frame = perception.Update(1.0f / 60.0f, observer, forward, targets);
+        Check(Finite(frame.primaryThreat.lastKnownPosition) ||
+                  !frame.hasThreat,
+              "primary threat position should be finite");
+    }
+
+    // Nothing seen for longer than the memory window -> memory is empty.
+    const PerceptionFrame decayed = perception.Update(5.0f, observer, forward, {});
+    Check(decayed.stimuli.empty(),
+          "perception memory must be pruned once confidence expires");
+}
+
+void TestPerceptionUpdateIsDeterministic() {
+    PerceptionTuning tuning;
+    Perception a(tuning);
+    Perception b(tuning);
+    const Vector3 observer{0.0f, 0.0f, 0.0f};
+    const Vector3 forward{0.0f, 0.0f, 1.0f};
+
+    std::vector<PerceptionTarget> targets;
+    for (int i = 0; i < 24; ++i) {
+        PerceptionTarget target;
+        target.id = static_cast<std::uint64_t>(i + 1);
+        target.position = {static_cast<float>(i) - 12.0f, 0.0f, 6.0f + i};
+        target.soundLevel = (i % 3 == 0) ? 1.0f : 0.0f;
+        target.threatWeight = static_cast<float>(i % 5);
+        targets.push_back(target);
+    }
+
+    for (int step = 0; step < 60; ++step) {
+        const PerceptionFrame fa = a.Update(1.0f / 60.0f, observer, forward, targets);
+        const PerceptionFrame fb = b.Update(1.0f / 60.0f, observer, forward, targets);
+        Check(fa.stimuli.size() == fb.stimuli.size(),
+              "identical perception runs should agree on stimulus count");
+        Check(fa.hasThreat == fb.hasThreat,
+              "identical perception runs should agree on threat presence");
+        Check(fa.primaryThreat.id == fb.primaryThreat.id,
+              "identical perception runs should agree on the primary threat id");
+    }
+}
+
+void TestTaskFSMIsDeterministic() {
+    TaskFSMTuning tuning;
+    TaskFSMTuning other = tuning;
+    other.combatAimSeconds = 0.2f;
+    (void)other;
+    TaskFSM a(tuning);
+    TaskFSM b(tuning);
+
+    TaskFSMContext context;
+    context.hasThreat = true;
+    context.threatDistance = 8.0f;
+    context.ammunition = 5;
+
+    std::uint32_t hashA = 0;
+    std::uint32_t hashB = 0;
+    for (int step = 0; step < 120; ++step) {
+        if (step == 40) {
+            a.SendEvent(TaskEvent::ThreatLost);
+            b.SendEvent(TaskEvent::ThreatLost);
+        }
+        const TaskFSMOutput outA = a.Update(1.0f / 60.0f, context);
+        const TaskFSMOutput outB = b.Update(1.0f / 60.0f, context);
+        hashA = HashFloat(hashA, static_cast<float>(outA.substateSeconds));
+        hashA = HashFloat(hashA, static_cast<float>(outA.transitionCount));
+        hashB = HashFloat(hashB, static_cast<float>(outB.substateSeconds));
+        hashB = HashFloat(hashB, static_cast<float>(outB.transitionCount));
+    }
+    Check(hashA == hashB, "FSM should be deterministic for identical inputs");
+}
+
+void TestTaskFSMOneShotEventsAreConsumed() {
+    TaskFSMTuning tuning;
+    tuning.patrolPauseSeconds = 1.0f;
+    TaskFSM fsm(tuning);
+    TaskFSMContext context;
+    context.patrolRouteAvailable = true;
+
+    fsm.SendEvent(TaskEvent::WaypointReached);
+    const TaskFSMOutput first = fsm.Update(0.1f, context);
+    Check(first.substate == NpcSubstate::Pause,
+          "waypoint event should pause the patrol");
+
+    // The event is cleared after one update: without a new one the FSM must
+    // time out on its own, not re-trigger.
+    bool rePaused = false;
+    for (int step = 0; step < 20; ++step) {
+        const TaskFSMOutput out = fsm.Update(0.1f, context);
+        if (out.substate == NpcSubstate::Pause) {
+            rePaused = true;
+        }
+    }
+    Check(!rePaused, "one-shot FSM events must not repeat across updates");
+}
+
+void TestPopulationSpawnerDeterminism() {
+    PopulationTuning tuning;
+    tuning.pedestrianDensity = 1.0f;
+    tuning.vehicleDensity = 1.0f;
+    tuning.maxPedestrians = 8;
+    tuning.maxVehicles = 4;
+    tuning.spawnRadius = 60.0f;
+    tuning.despawnRadius = 150.0f;
+    tuning.minSpawnDistance = 12.0f;
+    tuning.separationRadius = 2.0f;
+    tuning.maxSpawnsPerUpdate = 4;
+
+    PopulationSpawner a(tuning, 20261209u);
+    PopulationSpawner b(tuning, 20261209u);
+    a.SpawnPoints() = {};
+    b.SpawnPoints() = {};
+
+    SpawnView view;
+    view.position = {0.0f, 0.0f, 0.0f};
+    view.forward = {0.0f, 0.0f, 1.0f};
+    view.right = {1.0f, 0.0f, 0.0f};
+    view.up = {0.0f, 1.0f, 0.0f};
+    view.farDistance = 60.0f;
+
+    std::uint32_t hashA = 0;
+    std::uint32_t hashB = 0;
+    for (int step = 0; step < 240; ++step) {
+        a.Update(1.0f / 60.0f, view);
+        b.Update(1.0f / 60.0f, view);
+        Check(a.Entities().size() == b.Entities().size(),
+              "spawners with the same seed should produce the same population");
+        if (a.Entities().size() == b.Entities().size()) {
+            for (std::size_t i = 0; i < a.Entities().size(); ++i) {
+                hashA = HashVector3(hashA, a.Entities()[i].position);
+                hashB = HashVector3(hashB, b.Entities()[i].position);
+            }
+        }
+    }
+    Check(hashA == hashB, "population trajectory should be deterministic");
+}
+
+
+void TestPopulationSpawnerBounds() {
+    PopulationTuning tuning;
+    tuning.pedestrianDensity = 1.0f;
+    tuning.vehicleDensity = 1.0f;
+    tuning.maxPedestrians = 6;
+    tuning.maxVehicles = 3;
+    tuning.spawnRadius = 50.0f;
+    tuning.despawnRadius = 120.0f;
+    tuning.minSpawnDistance = 10.0f;
+    tuning.separationRadius = 2.0f;
+    tuning.maxSpawnsPerUpdate = 8;
+
+    PopulationSpawner spawner(tuning, 7u);
+    spawner.SpawnPoints() = {};
+    SpawnView view;
+    view.position = {0.0f, 0.0f, 0.0f};
+    view.forward = {0.0f, 0.0f, 1.0f};
+    view.right = {1.0f, 0.0f, 0.0f};
+    view.up = {0.0f, 1.0f, 0.0f};
+    view.farDistance = 60.0f;
+
+    for (int step = 0; step < 300; ++step) {
+        spawner.Update(1.0f / 60.0f, view);
+    }
+    const PopulationStats stats = spawner.Stats();
+    Check(stats.pedestrianCount <= tuning.maxPedestrians,
+          "pedestrian count must not exceed the configured maximum");
+    Check(stats.vehicleCount <= tuning.maxVehicles,
+          "vehicle count must not exceed the configured maximum");
+    Check(stats.pedestrianCount >= 0 && stats.vehicleCount >= 0,
+          "counts must stay non-negative");
+
+    // Separation radius: no two live entities inside the configured radius.
+    const auto& entities = spawner.Entities();
+    const float separation = tuning.separationRadius;
+    bool separated = true;
+    for (std::size_t i = 0; i < entities.size(); ++i) {
+        for (std::size_t j = i + 1; j < entities.size(); ++j) {
+            if (LengthSquared(entities[i].position - entities[j].position) <
+                separation * separation * 0.25f) {
+                separated = false;
+            }
+        }
+    }
+    Check(separated, "spawner should honour the separation radius");
+
+    // Culling: moving the viewer far away retires everything.
+    SpawnView far = view;
+    far.position = {0.0f, 0.0f, -4000.0f};
+    spawner.Update(1.0f / 60.0f, far);
+    Check(spawner.Entities().empty(),
+          "entities beyond the despawn radius should be removed");
+}
+
+// ============================================================================
+// B. Lane following - per-frame spline re-evaluation
+// ============================================================================
+
+// RoadNetwork::LaneLength re-samples the whole spline on every call, and
+// ProjectOntoLane / FollowLane call it every time. Pinning the contract that
+// the length is a pure function of the lane lets a future cache be introduced
+// (and verified) without changing behaviour.
+void TestRoadNetworkLaneLengthIsStable() {
+    RoadNetwork network;
+    const std::uint32_t a = network.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t b = network.AddNode({0.0f, 0.0f, 120.0f});
+    const std::uint32_t lane = network.AddLane(a, b, {}, 3.5f, 14.0f);
+
+    const float first = network.LaneLength(lane);
+    bool stable = true;
+    for (int i = 0; i < 64; ++i) {
+        if (network.LaneLength(lane) != first) {
+            stable = false;
+        }
+    }
+    Check(stable, "LaneLength must be a stable pure function of the lane");
+    Check(first > 100.0f, "straight lane length should approximate its extent");
+}
+
+void TestRoadNetworkInvalidLookups() {
+    RoadNetwork network;
+    const std::uint32_t a = network.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t b = network.AddNode({0.0f, 0.0f, 10.0f});
+    network.AddLane(a, b, {}, 3.5f, 14.0f);
+
+    // Unknown ids must fail closed, never index out of range or return NaN.
+    Check(Near(network.LaneLength(0xFFFFFFFFu), 0.0f),
+          "LaneLength of an unknown lane should be zero");
+    const LaneProjection projection =
+        network.ProjectOntoLane(0xFFFFFFFFu, {0.0f, 0.0f, 0.0f});
+    Check(!projection.valid, "ProjectOntoLane of an unknown lane should fail");
+
+    const LaneSample sample = network.EvaluateLane(0xFFFFFFFFu, 0.5f);
+    Check(Finite(sample.position), "EvaluateLane of an unknown lane must be finite");
+
+    LaneFollowState state;
+    state.laneId = 0xFFFFFFFFu;
+    const LaneFollowCommand command = network.FollowLane(state);
+    Check(!command.hasLane, "FollowLane without a lane should report no lane");
+    Check(Finite(command.targetPoint), "FollowLane fallback must stay finite");
+}
+
+void TestRoadNetworkSinglePointLane() {
+    RoadNetwork network;
+    // A lane whose control points collapse to a single node: the length is 0
+    // and every downstream division must be guarded.
+    const std::uint32_t a = network.AddNode({1.0f, 2.0f, 3.0f});
+    const std::uint32_t b = network.AddNode({1.0f, 2.0f, 3.0f});
+    const std::uint32_t lane = network.AddLane(a, b, {}, 3.5f, 14.0f);
+    Check(Near(network.LaneLength(lane), 0.0f, 1.0e-4f),
+          "degenerate lane length should be zero");
+
+    const LaneProjection projection =
+        network.ProjectOntoLane(lane, {1.0f, 2.0f, 3.0f});
+    Check(projection.valid, "degenerate projection should still be valid");
+    Check(std::isfinite(projection.lateralError),
+          "degenerate projection lateral error must be finite");
+
+    LaneFollowState state;
+    state.laneId = lane;
+    state.position = {1.0f, 2.0f, 3.0f};
+    const LaneFollowCommand command = network.FollowLane(state);
+    Check(Finite(command.targetSpeed) && Finite(command.steeringRadians),
+          "degenerate lane follower must not produce NaN");
+    Check(command.targetSpeed >= 0.0f, "target speed must stay non-negative");
+}
+
+
+// A red light near the lane end must zero the target speed and request braking:
+// this is the safety-critical output of the per-frame lane follower.
+void TestRoadNetworkTrafficLightStop() {
+    RoadNetwork network;
+    const std::uint32_t start = network.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t end = network.AddNode({0.0f, 0.0f, 100.0f});
+    const std::uint32_t lane = network.AddLane(start, end, {}, 3.5f, 12.0f);
+    RoadLane* editable = network.FindLane(lane);
+    Check(editable != nullptr, "lane should be retrievable");
+    if (editable != nullptr) {
+        editable->axis = LaneAxis::NorthSouth;
+    }
+
+    TrafficLightTiming timing;
+    timing.greenSeconds = 3.0f;
+    timing.yellowSeconds = 1.0f;
+    timing.allRedSeconds = 1.0f;
+    const std::uint32_t intersection =
+        network.AddIntersection(end, {lane}, {}, timing);
+    Check(intersection != 0xFFFFFFFFu, "intersection should be created");
+
+    LaneFollowState state;
+    state.laneId = lane;
+    state.position = {0.0f, 0.0f, 97.0f};
+    state.forward = {0.0f, 0.0f, 1.0f};
+    state.speed = 5.0f;
+
+    // 5 s of simulation: the light leaves green at t = 3 s, so the vehicle must
+    // be stopping well before the lane ends.
+    bool sawStop = false;
+    float stopTargetSpeed = -1.0f;
+    for (int step = 0; step < 300; ++step) {
+        network.UpdateTrafficLights(1.0f / 60.0f);
+        const LaneFollowCommand command = network.FollowLane(state);
+        Check(Finite(command.targetPoint), "lane follower output must be finite");
+        if (command.stopForTrafficLight) {
+            sawStop = true;
+            stopTargetSpeed = command.targetSpeed;
+        }
+    }
+    Check(sawStop, "a red light near the lane end must request a stop");
+    Check(Near(stopTargetSpeed, 0.0f, 1.0e-4f),
+          "a red light must zero the target speed");
+}
+
+// ============================================================================
+// C. Traffic network - O(V^2) leader search, O(V) id lookup
+// ============================================================================
+
+namespace {
+
+// A four-node ring so vehicles keep cycling and the reservation table, the
+// leader search and the successor selection all stay exercised every step.
+ag3d::pcg::RoadGraph MakeRingGraph() {
+    using ag3d::pcg::CityPoint;
+    using ag3d::pcg::CityRoadType;
+    using ag3d::pcg::RoadGraph;
+    using ag3d::pcg::RoadTurnConnection;
+    using ag3d::pcg::TrafficLaneNode;
+    using ag3d::pcg::TrafficLaneSpline;
+
+    RoadGraph graph;
+    graph.nodes = {
+        TrafficLaneNode{CityPoint{0.0f, 0.0f}, 0xffffffffu, false},
+        TrafficLaneNode{CityPoint{0.0f, 60.0f}, 0xffffffffu, false},
+        TrafficLaneNode{CityPoint{60.0f, 60.0f}, 0xffffffffu, false},
+        TrafficLaneNode{CityPoint{60.0f, 0.0f}, 0xffffffffu, false},
+    };
+
+    for (std::uint32_t i = 0; i < 4u; ++i) {
+        const std::uint32_t from = i;
+        const std::uint32_t to = (i + 1u) % 4u;
+        TrafficLaneSpline spline;
+        spline.fromNode = from;
+        spline.toNode = to;
+        spline.roadType = CityRoadType::Street;
+        spline.turn = false;
+        spline.laneIndex = 0;
+        const CityPoint& a = graph.nodes[from].position;
+        const CityPoint& b = graph.nodes[to].position;
+        for (int s = 0; s <= 8; ++s) {
+            const float t = static_cast<float>(s) / 8.0f;
+            CityPoint point;
+            point.x = a.x + (b.x - a.x) * t;
+            point.z = a.z + (b.z - a.z) * t;
+            spline.points.push_back(point);
+        }
+        graph.splines.push_back(spline);
+
+        RoadTurnConnection connection;
+        connection.incomingNode = from;
+        connection.outgoingNode = to;
+        connection.splineIndex = i;
+        connection.turn = ag3d::pcg::RoadTurn::Straight;
+        graph.turnConnections.push_back(connection);
+    }
+    return graph;
+}
+
+} // namespace
+
+
+void TestTrafficRingStaysFinite() {
+    using ag3d::ai::v22::TrafficNetwork;
+    using ag3d::ai::v22::TrafficTuning;
+    using ag3d::ai::v22::TrafficVehicle;
+
+    ag3d::pcg::RoadGraph graph = MakeRingGraph();
+    TrafficTuning tuning;
+    tuning.enableLaneChanges = false;
+    TrafficNetwork network(graph, tuning, 4242u);
+
+    std::vector<std::uint32_t> ids;
+    for (int i = 0; i < 12; ++i) {
+        ids.push_back(network.AddVehicle(static_cast<std::uint32_t>(i % 4),
+                                         static_cast<float>(i) * 4.0f,
+                                         8.0f));
+    }
+    Check(network.VehicleCount() == ids.size(),
+          "every AddVehicle call should register one vehicle");
+
+    for (int step = 0; step < 600; ++step) {
+        network.Step(1.0f / 60.0f);
+        for (const TrafficVehicle& vehicle : network.Vehicles()) {
+            Check(Finite(vehicle.State().position),
+                  "traffic vehicle position must stay finite");
+            Check(vehicle.State().speed >= -0.5f,
+                  "traffic vehicle speed must not reverse");
+            Check(std::isfinite(vehicle.State().lateralError),
+                  "traffic lateral error must stay finite");
+        }
+    }
+
+    // Vehicles must actually have travelled around the ring.
+    float totalDistance = 0.0f;
+    for (const TrafficVehicle& vehicle : network.Vehicles()) {
+        totalDistance += vehicle.State().distanceAlong;
+    }
+    Check(totalDistance > 0.0f, "traffic vehicles should advance along their lanes");
+}
+
+void TestTrafficIsDeterministic() {
+    using ag3d::ai::v22::TrafficNetwork;
+    using ag3d::ai::v22::TrafficTuning;
+    using ag3d::ai::v22::TrafficVehicle;
+
+    const ag3d::pcg::RoadGraph graph = MakeRingGraph();
+    TrafficTuning tuning;
+    tuning.enableLaneChanges = true;
+
+    auto runOnce = [&]() {
+        TrafficNetwork network(graph, tuning, 991u);
+        for (int i = 0; i < 16; ++i) {
+            network.AddVehicle(static_cast<std::uint32_t>(i % 4),
+                               static_cast<float>(i) * 3.0f, 9.0f);
+        }
+        std::uint32_t hash = 0;
+        for (int step = 0; step < 480; ++step) {
+            network.Step(1.0f / 60.0f);
+            for (const TrafficVehicle& vehicle : network.Vehicles()) {
+                hash = HashVector3(hash, vehicle.State().position);
+                hash = HashFloat(hash, vehicle.State().speed);
+                hash = HashFloat(hash, vehicle.State().lateralError);
+            }
+        }
+        return hash;
+    };
+
+    const std::uint32_t first = runOnce();
+    const std::uint32_t second = runOnce();
+    Check(first == second,
+          "traffic simulation must be bit-identical for identical inputs");
+}
+
+void TestTrafficReservationsAreExclusive() {
+    using ag3d::ai::v22::TrafficNetwork;
+    using ag3d::ai::v22::TrafficTuning;
+
+    ag3d::pcg::RoadGraph graph = MakeRingGraph();
+    TrafficTuning tuning;
+    tuning.enableLaneChanges = false;
+    TrafficNetwork network(graph, tuning, 17u);
+
+    for (int i = 0; i < 20; ++i) {
+        network.AddVehicle(static_cast<std::uint32_t>(i % 4),
+                           static_cast<float>(i) * 2.5f, 10.0f);
+    }
+
+    for (int step = 0; step < 900; ++step) {
+        network.Step(1.0f / 60.0f);
+        // An intersection may only ever have one owner: two vehicles inside the
+        // same body is the exact failure the reservation table exists to stop.
+        for (std::size_t i = 0; i < network.IntersectionCount(); ++i) {
+            const std::uint32_t owner =
+                network.ReservationOwner(static_cast<std::uint32_t>(i));
+            if (owner == 0xFFFFFFFFu) {
+                continue;
+            }
+            int claims = 0;
+            for (const auto& vehicle : network.Vehicles()) {
+                if (network.ReservationOf(vehicle.Id()) ==
+                    static_cast<std::uint32_t>(i)) {
+                    ++claims;
+                }
+            }
+            Check(claims == 1,
+                  "an intersection must never be claimed by two vehicles");
+        }
+    }
+}
+

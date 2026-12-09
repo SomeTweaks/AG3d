@@ -27,6 +27,7 @@
 #if defined(AG3D_C14_ENABLE_MODELIMPORTER)
 #include "src/Assets/ModelImporter.cpp"
 #endif // AG3D_C14_ENABLE_MODELIMPORTER
+#include "ModelHierarchy.cpp"
 #include "textureManager.h"
 
 #pragma comment(lib, "d3d12.lib")

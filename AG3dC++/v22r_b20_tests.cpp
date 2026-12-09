@@ -242,6 +242,12 @@ void TestAGMathIntersections() {
 
     const RayHit inside = IntersectRayAabb(Ray{{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}, box);
     Check(inside.hit, "a ray originating inside the Aabb still reports a hit");
+    // hitAxis stays -1 when the origin is already inside, so the normal falls
+    // back to the negated ray direction instead of the exit face. The engine
+    // contract expects a face normal (here +z when leaving through z=+1).
+    Check(Near(inside.normal.x, 0.0f) && Near(inside.normal.y, 0.0f) && inside.normal.z > 0.0f,
+          "BUG-A7: IntersectRayAabb returns -Normalize(ray.direction) as the normal when the "
+          "origin is inside the box, instead of the exit face");
 
     const RayHit sphereHit = IntersectRaySphere(Ray{{0.0f, 0.0f, -5.0f}, {0.0f, 0.0f, 1.0f}}, {}, 1.0f);
     Check(sphereHit.hit && Near(sphereHit.distance, 4.0f), "ray/sphere hit distance");

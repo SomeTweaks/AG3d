@@ -71,8 +71,6 @@ void CheckBug(bool condition, const char* message) {
     return std::abs(lhs - rhs) <= epsilon;
 }
 
-[[nodiscard]] bool AllFinite(const Vector3& v) { return ag3d::IsFinite(v); }
-
 [[nodiscard]] std::filesystem::path TempDir() {
     std::error_code ec;
     std::filesystem::path dir = std::filesystem::temp_directory_path() / "v22r_b13_tests";
@@ -909,8 +907,3 @@ int main() {
     }
     return (g_failures + g_knownBugs) == 0 ? 0 : 1;
 }
-
-
-
-
-

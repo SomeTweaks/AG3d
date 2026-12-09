@@ -595,7 +595,7 @@ void TestSceneSerializerMeshTexture() {
     Check(decoded.vertexStride == 48 && decoded.vertices.size() == 48 * 3,
         "Mesh round trip keeps stride and vertex bytes");
 
-    payload[10] = 0; // vertex stride -> 0
+    payload[12] = 0; // vertexStride low byte (offset 12) -> stride 0
     MeshAssetBuffers corrupted;
     Check(!DecodeMeshAsset(payload, corrupted, error), "DecodeMeshAsset rejects stride 0");
 
