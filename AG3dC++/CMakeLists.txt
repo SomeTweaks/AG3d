@@ -275,6 +275,34 @@ add_library(NavV22 STATIC
 )
 target_include_directories(NavV22 PUBLIC src)
 
+add_library(SettingsV22 STATIC
+    src/Core/EngineSettings/v22/QualityPresets.cpp
+)
+target_include_directories(SettingsV22 PUBLIC src)
+
+add_library(WeaponsV22 STATIC
+    src/Gameplay/Weapons/v22/BallisticsV22.cpp
+    src/Gameplay/Weapons/v22/WeaponTuningV22.cpp
+)
+target_include_directories(WeaponsV22 PUBLIC src)
+
+add_library(BuoyancyV22 STATIC
+    src/Physics/Water/v22/BuoyancyV22.cpp
+)
+target_include_directories(BuoyancyV22 PUBLIC src)
+
+add_library(PropsV22 STATIC
+    src/PCG/v22c/PropLibrary.cpp
+)
+target_include_directories(PropsV22 PUBLIC src)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/AI/v22/TrafficVehicle.cpp")
+    add_library(TrafficV22 STATIC
+        src/AI/v22/TrafficVehicle.cpp
+    )
+    target_include_directories(TrafficV22 PUBLIC src)
+endif()
+
 if(BUILD_TESTING)
     add_executable(city_road_grid_tests CityRoadGridGenerator_tests.cpp)
     target_link_libraries(city_road_grid_tests PRIVATE CityRoadGridGenerator)
@@ -363,6 +391,33 @@ if(BUILD_TESTING)
     target_include_directories(v22k_nav_tests PRIVATE src)
     target_link_libraries(v22k_nav_tests PRIVATE NavV22 CityRoadGridGenerator)
     add_test(NAME v22k_nav_tests COMMAND v22k_nav_tests)
+
+    add_executable(v22g_presets_tests v22g_presets_tests.cpp)
+    target_include_directories(v22g_presets_tests PRIVATE src)
+    target_link_libraries(v22g_presets_tests PRIVATE SettingsV22)
+    add_test(NAME v22g_presets_tests COMMAND v22g_presets_tests)
+
+    add_executable(v22h_weapons_tests v22h_weapons_tests.cpp)
+    target_include_directories(v22h_weapons_tests PRIVATE src)
+    target_link_libraries(v22h_weapons_tests PRIVATE WeaponsV22)
+    add_test(NAME v22h_weapons_tests COMMAND v22h_weapons_tests)
+
+    add_executable(v22i_buoyancy_tests v22i_buoyancy_tests.cpp)
+    target_include_directories(v22i_buoyancy_tests PRIVATE src)
+    target_link_libraries(v22i_buoyancy_tests PRIVATE BuoyancyV22)
+    add_test(NAME v22i_buoyancy_tests COMMAND v22i_buoyancy_tests)
+
+    add_executable(v22m_props_tests v22m_props_tests.cpp)
+    target_include_directories(v22m_props_tests PRIVATE src)
+    target_link_libraries(v22m_props_tests PRIVATE PropsV22 CityRoadGridGenerator)
+    add_test(NAME v22m_props_tests COMMAND v22m_props_tests)
+
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/v22j_traffic_tests.cpp" AND TARGET TrafficV22)
+        add_executable(v22j_traffic_tests v22j_traffic_tests.cpp)
+        target_include_directories(v22j_traffic_tests PRIVATE src)
+        target_link_libraries(v22j_traffic_tests PRIVATE TrafficV22 CityRoadGridGenerator)
+        add_test(NAME v22j_traffic_tests COMMAND v22j_traffic_tests)
+    endif()
 endif()
 
 if(WIN32)
@@ -452,7 +507,7 @@ if(WIN32)
     # its shaders at start-up, and the shader directory lookup prefers a
     # "Shaders" folder next to the executable over the source tree.
     add_custom_command(TARGET ag3d_editor POST_BUILD
-        COMMAND powershell -noprofile -command "New-Item -ItemType Directory -Path '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Force | Out-Null; Copy-Item -Path '${CMAKE_CURRENT_SOURCE_DIR}/src/Shaders/*.hlsl' -Destination '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Force -ErrorAction SilentlyContinue; Copy-Item -Path '${CMAKE_CURRENT_SOURCE_DIR}/src/Shaders/*.hlsli' -Destination '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Force -ErrorAction SilentlyContinue"
+        COMMAND powershell -noprofile -command "New-Item -ItemType Directory -Path '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Force | Out-Null; Copy-Item -Path '${CMAKE_CURRENT_SOURCE_DIR}/src/Shaders/*' -Destination '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Recurse -Force -ErrorAction SilentlyContinue"
     )
 
     # The editor compiles its shaders at start-up from the "Shaders" folder next
@@ -462,8 +517,8 @@ if(WIN32)
     # "weren't showing up". This always-run target refreshes the folder on every
     # build (including `--target ag3d_editor`) and is a dependency of the editor.
     add_custom_target(ag3d_copy_shaders ALL
-        COMMAND powershell -noprofile -command "New-Item -ItemType Directory -Path '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Force | Out-Null; Copy-Item -Path '${CMAKE_CURRENT_SOURCE_DIR}/src/Shaders/*.hlsl' -Destination '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Force -ErrorAction SilentlyContinue; Copy-Item -Path '${CMAKE_CURRENT_SOURCE_DIR}/src/Shaders/*.hlsli' -Destination '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Force -ErrorAction SilentlyContinue"
-        COMMENT "Refreshing runtime shaders next to ag3d_editor"
+        COMMAND powershell -noprofile -command "New-Item -ItemType Directory -Path '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Force | Out-Null; Copy-Item -Path '${CMAKE_CURRENT_SOURCE_DIR}/src/Shaders/*' -Destination '$<TARGET_FILE_DIR:ag3d_editor>/Shaders' -Recurse -Force -ErrorAction SilentlyContinue"
+        COMMENT "Refreshing runtime shaders (recursive, incl. v22 subfolders) next to ag3d_editor"
         VERBATIM
     )
     add_dependencies(ag3d_editor ag3d_copy_shaders)

@@ -94,8 +94,10 @@ struct TrafficTuning {
     float lateralPositionGain = 6.0f;   // [1/s^2] cross track feedback
     float lateralHeadingGain = 18.0f;   // [1/s] heading error feedback
     float maxYawRate = 1.2f;            // [rad/s]
+    float maxSteering = 0.5f;           // [rad]
+    float wheelBase = 2.8f;             // [m]
     float minFeedbackSpeed = 3.0f;      // [m/s]
-    float lateralDisturbance = 0.35f;   // max road camber bias [m/s^2]
+    float lateralDisturbance = 0.012f;  // road camber bias [rad per m/s]
 
     // --- intersections -----------------------------------------------------
     float intersectionApproachDistance = 26.0f;
@@ -129,6 +131,7 @@ enum class TrafficTurnKind : std::uint8_t {
 
 struct TrafficVehicleState {
     Vector3 position{};
+    Vector3 forward{0.0f, 0.0f, 1.0f};
     float yaw = 0.0f;
     float speed = 0.0f;
     float desiredSpeed = 0.0f;
@@ -144,6 +147,14 @@ struct TrafficVehicleState {
     bool hasReservation = false;
     std::uint32_t intersection = kInvalidLane;   // reserved intersection
     TrafficVehicleMode mode = TrafficVehicleMode::Cruise;
+};
+
+// An intersection of the traffic network, derived from the pcg lane nodes.
+struct TrafficIntersection {
+    std::uint32_t index = kInvalidLane;
+    Vector3 center{};
+    float radius = 0.0f;
+    std::vector<std::uint32_t> nodeIndices;
 };
 
 // A lane of the traffic network: the pcg spline plus the derived arc length

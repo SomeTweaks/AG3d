@@ -539,6 +539,7 @@ void WeaponSim::Tick(const WeaponSimInput& input) noexcept {
 
                 if (authorized && m_cooldownTicks <= 0) {
                     Fire();
+                    --m_roundsInMagazine; // consume the round that was fired
                     m_cooldownTicks += FireIntervalTicks();
                     ++m_result.shotsFired;
 

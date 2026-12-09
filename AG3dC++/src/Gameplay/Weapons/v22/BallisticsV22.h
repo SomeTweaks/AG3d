@@ -178,6 +178,10 @@ struct BallisticProjectile {
     Vector3 velocity{};
     // Muzzle velocity, kept so damage scales with remaining energy.
     Vector3 initialVelocity{};
+    // Simulation tick the projectile was spawned on; age is derived from
+    // (currentTick - spawnTick) * fixedDt so it never accumulates float error
+    // and lifetime expiry stays exact in ticks.
+    std::uint64_t spawnTick = 0u;
     float ageSeconds = 0.0f;
     float traveledDistance = 0.0f;
     float penetrationRemaining = 0.0f;

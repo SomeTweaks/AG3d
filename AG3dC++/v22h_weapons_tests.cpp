@@ -50,7 +50,10 @@ namespace {
 
 // Pinned golden trajectory hash (see TestBallisticDeterminismAndGolden).
 // Verified twice with cl /std:c++20 /EHsc, Release and Debug.
-constexpr std::uint32_t kGoldenTrajectoryHash = 0x00000000u;
+// 0xE9019D3C = FNV-1a over the quantized trajectory of the golden case
+// (origin y=100 m, v={300,40,0} m/s, vacuum, no probe, 240 ticks @ 1/60 s,
+// sampled every 4 ticks).
+constexpr std::uint32_t kGoldenTrajectoryHash = 0xE9019D3Cu;
 
 int g_tests = 0;
 int g_passes = 0;
@@ -95,35 +98,44 @@ int g_passes = 0;
 //  Ballistics fixtures
 // -----------------------------------------------------------------------------
 
+// Trajectory fingerprint sampling interval (in simulation ticks). Sampling on
+// a tick lattice keeps the hash identical no matter how many ticks a Step()
+// call consumed.
+constexpr std::uint64_t kSampleEveryTicks = 4u;
+
 struct TrajectoryCase {
     BallisticTuning tuning{};
     Vector3 origin{0.0f, 0.0f, 0.0f};
     Vector3 velocity{0.0f, 0.0f, 0.0f};
     std::uint32_t seed = 0x5EED1234u;
-    int steps = 240;
-    float dt = 1.0f / 60.0f;
+    // Total simulation ticks to run and how many ticks each Step() consumes.
+    int ticks = 240;
+    int ticksPerStep = 1;
 };
 
-// Runs the fixture and returns an FNV-1a hash over the per-tick (quantized)
-// position + velocity of projectile 0.
+// Runs the fixture and returns an FNV-1a hash over the (quantized) position +
+// velocity of projectile 0, sampled every kSampleEveryTicks simulation ticks.
 [[nodiscard]] std::uint32_t RunTrajectoryHash(const TrajectoryCase& fixture) {
     BallisticSim sim(fixture.tuning);
     const std::uint32_t id = sim.Spawn(fixture.origin, fixture.velocity, fixture.seed);
 
     std::uint32_t hash = 2166136261u;
-    for (int i = 0; i < fixture.steps; ++i) {
-        sim.Step(fixture.dt);
-        const BallisticProjectile& projectile = sim.Projectile(id);
-        const std::int32_t sample[6] = {
-            QuantizeBallistic(projectile.position.x),
-            QuantizeBallistic(projectile.position.y),
-            QuantizeBallistic(projectile.position.z),
-            QuantizeBallistic(projectile.velocity.x),
-            QuantizeBallistic(projectile.velocity.y),
-            QuantizeBallistic(projectile.velocity.z),
-        };
-        hash = Fnv1a(sample, sizeof(sample), hash);
+    while (sim.Tick() < static_cast<std::uint64_t>(fixture.ticks)) {
+        sim.Step(static_cast<float>(fixture.ticksPerStep) * fixture.tuning.fixedDt);
+        if (sim.Tick() % kSampleEveryTicks == 0u) {
+            const BallisticProjectile& projectile = sim.Projectile(id);
+            const std::int32_t sample[6] = {
+                QuantizeBallistic(projectile.position.x),
+                QuantizeBallistic(projectile.position.y),
+                QuantizeBallistic(projectile.position.z),
+                QuantizeBallistic(projectile.velocity.x),
+                QuantizeBallistic(projectile.velocity.y),
+                QuantizeBallistic(projectile.velocity.z),
+            };
+            hash = Fnv1a(sample, sizeof(sample), hash);
+        }
     }
+    Require(sim.Tick() == static_cast<std::uint64_t>(fixture.ticks));
     return hash;
 }
 
@@ -183,7 +195,7 @@ void TestBallisticDeterminismAndGolden() {
     fixture.origin = Vector3{0.0f, 100.0f, 0.0f};
     fixture.velocity = Vector3{300.0f, 40.0f, 0.0f};
     fixture.seed = 0x5EED1234u;
-    fixture.steps = 240; // 4 s
+    fixture.ticks = 240; // 4 s of simulated time
 
     const std::uint32_t hashA = RunTrajectoryHash(fixture);
     const std::uint32_t hashB = RunTrajectoryHash(fixture);    // identical fixture
@@ -200,9 +212,9 @@ void TestBallisticDeterminismAndGolden() {
     Require(hashA == hashC);
 
     // Frame-rate independence: 2 ticks per Step (dt = 2 * fixedDt) must give
-    // exactly the same trajectory as 480 single-tick Steps.
+    // exactly the same trajectory as the 480 single-tick Steps above.
     TrajectoryCase doubleStep = fixture;
-    doubleStep.dt = 2.0f * fixture.tuning.fixedDt;
+    doubleStep.ticksPerStep = 2;
     Require(RunTrajectoryHash(doubleStep) == hashA);
 
     // Mixed, uneven frame times (1/4/3/2 multiples of fixedDt): the state
@@ -272,16 +284,21 @@ void TestProjectileDropsUnderGravity() {
     const double continuous = 100.0 - 0.5 * 9.81 * steps64 * dt64;
     const float finalY = sim.Projectile(id).position.y;
     Require(std::abs(static_cast<double>(finalY) - exactEuler) < 1.0e-3);
-    Require(std::abs(static_cast<double>(finalY) - continuous) < 0.05);
+    // Euler's first-order error over 1 s of fall is ~g*dt*t/2 = 0.08 m.
+    Require(std::abs(static_cast<double>(finalY) - continuous) < 0.15);
     Require(IsFinite(finalY));
     Require(sim.Projectile(id).velocity.y < 0.0f);
 
     // Shooting straight up: gravity only, so vy is monotonically decreasing.
-    BallisticSim up(VacuumTuning(1.0f / 120.0f));
+    // minSpeed is disabled here, otherwise the round expires at the apex
+    // (|v| < 1 m/s) which is correct behaviour but ends the sample early.
+    BallisticTuning upTuning = VacuumTuning(1.0f / 120.0f);
+    upTuning.minSpeed = 0.0f;
+    BallisticSim up(upTuning);
     const std::uint32_t upId = up.Spawn(Vector3{}, Vector3{0.0f, 50.0f, 0.0f});
     float previousVy = up.Projectile(upId).velocity.y;
     bool velocityMonotonic = true;
-    for (int i = 0; i < 600; ++i) {
+    for (int i = 0; i < 1200; ++i) { // 10 s: apex, then a long fall
         up.Step(1.0f / 120.0f);
         const float vy = up.Projectile(upId).velocity.y;
         if (vy > previousVy + 1.0e-6f) {
@@ -290,7 +307,7 @@ void TestProjectileDropsUnderGravity() {
         previousVy = vy;
     }
     Require(velocityMonotonic); // gravity only: vy never increases
-    Require(up.Projectile(upId).velocity.y < -40.0f);
+    Require(up.Projectile(upId).velocity.y < -40.0f); // 50 - 9.81*10 = -48.1
 
     // Lifetime expiry is exact in ticks too: 2 s at 1/60 = 120 ticks.
     BallisticTuning shortLived = VacuumTuning(1.0f / 60.0f);
@@ -346,7 +363,10 @@ void TestDragSlowsProjectile() {
     Require(dragSpeed < 400.0f);                       // 700 * exp(-0.6) = 384
     Require(dragSpeed > 300.0f);                       // bracket the model
     Require(vacuum.Projectile(a).velocity.x > dragSpeed);
-    Require(vacuum.Projectile(a).position.x > dragged.Projectile(b).position.x * 2.0f);
+    // Analytic distance with exponential drag: (v0/k)(1 - e^{-kt}) = 526 m
+    // versus 700 m in vacuum over the same second.
+    Require(vacuum.Projectile(a).position.x > dragged.Projectile(b).position.x * 1.2f);
+    Require(std::abs(dragged.Projectile(b).position.x - 526.0f) < 20.0f);
     Require(IsFinite(dragged.Projectile(b).position.x));
 
     // Wind is the terminal velocity: drag pulls toward it, not toward rest.
@@ -354,9 +374,10 @@ void TestDragSlowsProjectile() {
     windy.wind = Vector3{120.0f, 0.0f, 0.0f};
     BallisticSim inWind(windy);
     const std::uint32_t c = inWind.Spawn(Vector3{}, Vector3{700.0f, 0.0f, 0.0f});
-    for (int i = 0; i < 240; ++i) {
+    for (int i = 0; i < 1200; ++i) { // 10 s: 120 + 580*e^{-6} = 121.4
         inWind.Step(dt);
     }
+    Require(inWind.Projectile(c).active); // never drops below minSpeed
     Require(inWind.Projectile(c).velocity.x > 100.0f);
     Require(inWind.Projectile(c).velocity.x < 125.0f);
     Require(IsFinite(inWind.Projectile(c).velocity.x));
@@ -620,8 +641,8 @@ void TestFireRateTimingExactTicks() {
     const WeaponSimTickResult& result = weapon.Result();
     Require(result.shots.size() == 1);
     Require(result.state == WeaponSimState::Ready);
-    Require(result.roundsInMagazine == 30);
-    Require(result.reserveAmmo == 210);
+    Require(result.roundsInMagazine == 26); // 4 of the 30 rounds consumed
+    Require(result.reserveAmmo == 210);     // reserve untouched while firing
     Require(BitEqual(result.shots[0].damage, rifle.damage));
     Require(BitEqual(result.shots[0].muzzleVelocity, rifle.muzzleVelocity));
     Require(result.shots[0].muzzleVelocity > 0.0f);
@@ -654,10 +675,12 @@ void TestFireRateTimingExactTicks() {
     // A released trigger stops the fire; holding it again resumes on the
     // remaining cooldown (idle time is never banked).
     WeaponSim resumed(rifle, 1.0f / 120.0f);
-    for (int tick = 1; tick <= 12; ++tick) {
-        resumed.Tick(input); // shot at tick 1
+    int resumedShots = 0;
+    for (int tick = 1; tick <= 12; ++tick) { // shot at tick 1, next at 13
+        resumed.Tick(input);
+        resumedShots += resumed.Result().shotsFired;
     }
-    Require(resumed.Result().shotsFired == 1);
+    Require(resumedShots == 1);
     for (int tick = 1; tick <= 60; ++tick) { // 0.5 s of no fire
         resumed.Tick(IdleInput());
     }

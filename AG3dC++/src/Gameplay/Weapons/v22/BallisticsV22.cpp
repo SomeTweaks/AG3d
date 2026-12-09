@@ -114,6 +114,7 @@ std::uint32_t BallisticSim::Spawn(
     projectile.previousPosition = origin;
     projectile.velocity = velocity;
     projectile.initialVelocity = velocity;
+    projectile.spawnTick = m_tick;
     projectile.ageSeconds = 0.0f;
     projectile.traveledDistance = 0.0f;
     projectile.penetrationRemaining = m_tuning.penetrationPower;
@@ -247,6 +248,10 @@ void BallisticSim::Integrate(std::uint32_t id, BallisticProjectile& projectile, 
     if (!insideMaterial && m_probe != nullptr) {
         const ImpactSample endSample = m_probe(end, m_probeUserData);
         if (endSample.hit) {
+            // Bracketed "high" end is always inside the region by construction,
+            // so it doubles as the entry point: using it keeps the region state
+            // consistent between ticks (a bracket midpoint could land a
+            // sub-millimetre outside and immediately re-arm the region).
             Vector3 low = projectile.previousPosition;
             Vector3 high = end;
             for (int i = 0; i < kImpactBisectionSteps; ++i) {
@@ -257,12 +262,12 @@ void BallisticSim::Integrate(std::uint32_t id, BallisticProjectile& projectile, 
                     low = mid;
                 }
             }
-            const Vector3 entryPoint = (low + high) * 0.5f;
+            const Vector3 entryPoint = high;
 
             projectile.position = entryPoint;
             projectile.traveledDistance += Distance(projectile.previousPosition, entryPoint);
             projectile.insideMaterial = true;
-            projectile.ageSeconds += dt;
+            projectile.ageSeconds = static_cast<float>(m_tick - projectile.spawnTick) * dt;
             ResolveImpact(id, projectile, endSample);
             return;
         }
@@ -270,7 +275,7 @@ void BallisticSim::Integrate(std::uint32_t id, BallisticProjectile& projectile, 
 
     projectile.position = end;
     projectile.traveledDistance += Distance(projectile.previousPosition, end);
-    projectile.ageSeconds += dt;
+    projectile.ageSeconds = static_cast<float>(m_tick - projectile.spawnTick) * dt;
 
     if (tuning.maxLifetimeSeconds > 0.0f && projectile.ageSeconds >= tuning.maxLifetimeSeconds) {
         Deactivate(id, projectile, ExpireReason::Lifetime);
