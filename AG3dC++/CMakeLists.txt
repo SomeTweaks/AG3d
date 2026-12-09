@@ -270,6 +270,11 @@ add_library(GameplayV22 STATIC
 )
 target_include_directories(GameplayV22 PUBLIC src)
 
+add_library(NavV22 STATIC
+    src/World/Pathfinding/v22/GridNav.cpp
+)
+target_include_directories(NavV22 PUBLIC src)
+
 if(BUILD_TESTING)
     add_executable(city_road_grid_tests CityRoadGridGenerator_tests.cpp)
     target_link_libraries(city_road_grid_tests PRIVATE CityRoadGridGenerator)
@@ -353,6 +358,11 @@ if(BUILD_TESTING)
     target_include_directories(v22f_gameplay_tests PRIVATE src)
     target_link_libraries(v22f_gameplay_tests PRIVATE GameplayV22 Spline)
     add_test(NAME v22f_gameplay_tests COMMAND v22f_gameplay_tests)
+
+    add_executable(v22k_nav_tests v22k_nav_tests.cpp)
+    target_include_directories(v22k_nav_tests PRIVATE src)
+    target_link_libraries(v22k_nav_tests PRIVATE NavV22)
+    add_test(NAME v22k_nav_tests COMMAND v22k_nav_tests)
 endif()
 
 if(WIN32)

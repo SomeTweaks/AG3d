@@ -125,8 +125,6 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
 
     int submergedCount = 0;
     float displacedVolume = 0.0f;
-    volatile float forceSumX = 0.0f, forceSumY = 0.0f, forceSumZ = 0.0f;
-    volatile float torqueSumX = 0.0f, torqueSumY = 0.0f, torqueSumZ = 0.0f;
     Vector3 sumApplicationPoint{};
     float submissionWeightSum = 0.0f;
 
@@ -155,13 +153,14 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
         // following waves, straight up otherwise.
         const Vector3 buoyDir =
             m_tuning.buoyancyFollowsNormal ? surface.normal : up;
-        const Vector3 buoyForce =
-            buoyDir * (rho * g * volume * m_tuning.submergedVolumeScale);
-        forceSumY += buoyForce.y;
+        const float buoyMag = rho * g * volume * m_tuning.submergedVolumeScale;
+        out.force.x += buoyDir.x * buoyMag;
+        out.force.z += buoyDir.z * buoyMag;
+        out.force.y += buoyDir.y * buoyMag;
 
         const Vector3 r = worldPoint - com;
 
-        const Vector3 tBuoy = Cross(r, buoyForce);
+        const Vector3 tBuoy = Cross(r, buoyDir * buoyMag);
         torqueSumX += tBuoy.x;
         torqueSumY += tBuoy.y;
         torqueSumZ += tBuoy.z;
