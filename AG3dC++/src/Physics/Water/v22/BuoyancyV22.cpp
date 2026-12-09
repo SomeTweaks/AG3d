@@ -125,8 +125,8 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
 
     int submergedCount = 0;
     float displacedVolume = 0.0f;
-    float forceSumX = 0.0f, forceSumY = 0.0f, forceSumZ = 0.0f;
-    float torqueSumX = 0.0f, torqueSumY = 0.0f, torqueSumZ = 0.0f;
+    volatile float forceSumX = 0.0f, forceSumY = 0.0f, forceSumZ = 0.0f;
+    volatile float torqueSumX = 0.0f, torqueSumY = 0.0f, torqueSumZ = 0.0f;
     Vector3 sumApplicationPoint{};
     float submissionWeightSum = 0.0f;
 
