@@ -214,3 +214,108 @@ if already defined by the platform, causing redefinition warnings.
 RockstarCamera is non-functional (RC-1) — implement the .cpp methods or
 remove the header. RC-2 is a minor preprocessor issue.
 
+
+## Round 2 — Security Audit: Parser OOB Review
+
+All parser entry points in src/Core were reviewed for out-of-bounds reads,
+writes, and allocation abuses.
+
+### Parser-by-parser findings
+
+| Parser | OOB Risk | Status |
+|--------|----------|--------|
+| SceneSerializer (AGSC) | Count pre-validated before resize; Reader::Has() bounds-checks; isfinite floats; trailing-data rejected | CLEAN |
+| SceneSerializer (AGPAK) | Directory offsets/sizes bounds-checked; overlapping ranges rejected | CLEAN |
+| ProjectSerializer (.agproj) | Section offsets/sizes checked against payload; entry offsets checked | CLEAN |
+| ProjectSerializer (EngineSettings) | Raw memcpy with no content validation; NaN/extreme values loadable | VULNERABLE (PS-2) |
+| EngineSettings (.ini) | std::stoi/stof without try/catch — uncaught exception on malformed input | VULNERABLE (ES-1) |
+
+### Assessment
+
+SceneSerializer is the reference pattern: count-prefixed sections,
+bounds-checked reads, isfinite validation, strict remaining-bytes check.
+ProjectSerializer sections follow the same pattern but the EngineSettings
+payload (raw memcpy) bypasses all validation. EngineSettings .ini parsing
+has uncaught exceptions on malformed numeric input.
+
+
+## Round 3+ — Determinism and Golden-Stability Review
+
+### Determinism assessment by module
+
+| Module | Deterministic | Golden-stable | Notes |
+|--------|--------------|---------------|-------|
+| AGMath.h | Yes | Yes | xorshift32 RNG; M1-M4 are cross-module issues |
+| EngineTypes.h | Yes | Yes | POD structs only |
+| EngineSettings | Yes | N/A | No hash/golden; ES-1/ES-2 are parser issues |
+| QualityPresets | Yes | Yes | Constexpr table; FNV-1a hash pinned |
+| SceneSerializer | Yes | Yes | Binary LE format; raw float bits |
+| ProjectSerializer | Partially | No | PS-2 raw memcpy includes padding (non-deterministic) |
+| SpatialSpline | Yes | Yes | Catmull-Rom is deterministic |
+| RockstarCamera | N/A | N/A | Non-functional (RC-1) |
+
+### Hash/RNG golden stability
+
+- Hash32/HashCombine/HashToFloat01: golden values pinned in tests.
+- DeterministicRng: golden stream pinned for seeds 0x12345678 and 0xA5A5A5A5.
+- QualityPresets: FNV-1a 64 hash 0x298C7AE3349E4912 pinned for default Medium preset.
+- ProjectSerializer EngineSettings: NOT golden-stable due to raw memcpy of
+padding (PS-2).
+
+## Remediation Plan (priority order)
+
+### P0 (ship-blockers)
+
+1. **RockstarCamera RC-1**: Implement RockstarCamera.cpp methods or remove
+   the header. Non-functional class will cause linker errors on any use.
+
+2. **ProjectSerializer PS-2**: Replace std::memcpy of EngineSettings with
+   field-by-field serialization (explicit types, versioning, isfinite/range
+   validation on load). Do not serialize padding bytes.
+
+3. **ProjectSerializer PS-1**: Replace the fixed 256-byte stack buffer in
+   BuildArchive with dynamic sizing, or add static_assert(sizeof(EngineSettings)
+   <= 256) and validate the return value of SerializeEngineSettingsPayload.
+
+4. **EngineSettings ES-1**: Wrap all std::stoi/std::stof calls in try/catch,
+   fall back to defaults + log on parse failure. Add per-key range validation
+   (cascade_count > 0, fov finite, max_depth > 0, etc.).
+
+### P1 (determinism consistency)
+
+5. **AGMath M1**: Consolidate RNG zero-seed convention; use
+   ag3d::DeterministicRng everywhere instead of PCGs local Rng class.
+
+6. **AGMath M2**: Consolidate the four duplicate DeterministicRng classes
+   into AGMath.h with using aliases.
+
+7. **AGMath M3**: Adopt ApproxEqual for computed float predicates (or narrow
+   ENGINE_DOCS.md guideline #4 to exempt input/config gates).
+
+8. **AGMath M4**: Replace modulo bias in NextInt with rejection sampling.
+
+### P2 (hardening)
+
+9. **QualityPresets QP-1**: Extend static_assert to cover SeriesS (index 3).
+
+10. **SceneSerializer**: Already the reference pattern; no changes needed.
+
+## Test Coverage
+
+A new test suite 22r_b05_tests.cpp was created (not added to CMakeLists.txt,
+no existing files modified). It covers:
+- DeterministicRng golden streams and state save/restore
+- Hash32 / HashCombine / HashToFloat01 golden values
+- ApproxEqual contract (epsilon, symmetry, boundaries)
+- Vector3 / math primitives (finite, length, dot, normalize, saturate, wrap)
+- EngineSettings valid save/load round-trip
+- QualityPresets bounds, ordering, serialize/parse round-trip, golden hash
+- SceneSerializer version rejection, round-trip, truncated-header rejection
+- ProjectSerializer version rejection, round-trip, sizeof(EngineSettings) <= 256
+- SpatialSpline determinism, endpoints, 2-point degenerate case
+- RockstarCamera header compiles (settings defaults)
+- Cross-module RNG zero-seed convention (AGMath.h)
+
+---
+*End of AG3D v22r_b05 Core Engine Audit Report.*
+

@@ -9,9 +9,9 @@
 //   * car following — the follower keeps a safe gap, never overlaps the leader
 //   * intersection reservation — two vehicles never occupy the same
 //     intersection body at the same time
-//   * speed limits — no vehicle ever exceeds the lane speed limit
+//   * speed limits — no vehicle ever exceeds the speed limit of its lane
 //   * robustness — 50 000 ticks without a NaN or an infinity
-//   * lane change — a blocked vehicle overtakes via a neighbouring lane
+//   * lane change — a blocked vehicle overtakes via the neighbouring lane
 //
 // The tests build their own ag3d::pcg::RoadGraph so that the topology is
 // fully deterministic and independent of the PCG generator; the graph uses
@@ -38,6 +38,7 @@
 #include <cstring>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -50,7 +51,6 @@ using ag3d::ai::v22::TrafficVehicleMode;
 using ag3d::pcg::CityPoint;
 using ag3d::pcg::CityRoadType;
 using ag3d::pcg::RoadGraph;
-using ag3d::pcg::RoadTurn;
 using ag3d::pcg::TrafficLaneNode;
 using ag3d::pcg::TrafficLaneSpline;
 
@@ -71,9 +71,9 @@ void Section(const char* name) { std::cout << "[" << name << "]\n"; }
 // Deterministic test city
 // ---------------------------------------------------------------------------
 //
-// The city is a 2x2 block grid of intersections. Every intersection has four
-// arms (north / east / south / west). Traffic circulates clockwise on a ring
-// of four blocks, which keeps the vehicles on a closed route forever.
+// A square block ring of four intersections. Every intersection has four
+// arms; the ring connects them clockwise, so the vehicles circulate forever
+// and every route is a closed loop.
 //
 // Node conventions (identical to CityRoadGridGenerator):
 //   * a node that belongs to an intersection carries its intersection index
@@ -85,18 +85,9 @@ void Section(const char* name) { std::cout << "[" << name << "]\n"; }
 // Each road has two parallel lanes per direction (lane index 0 and 1) so the
 // lane change logic has somewhere to go.
 
-constexpr float kRoadWidth = 4.5f;
-constexpr float kLaneOffset = 1.9f;  // lateral offset of a lane from the axis
-constexpr float kArmLength = 60.0f;  // distance between two intersections
-constexpr float kStopDistance = 12.0f;  // distance from the centre to the port
-
-struct TestCity {
-    RoadGraph graph;
-    // Map from a "port key" to the node index.
-    // key = intersection * 16 + arm * 2 + kind (0 = incoming, 1 = outgoing)
-    std::vector<std::uint32_t> incomingNode;
-    std::vector<std::uint32_t> outgoingNode;
-};
+constexpr float kLaneSpacing = 3.0f;    // lateral offset between two lanes
+constexpr float kArmLength = 70.0f;      // distance between two intersections
+constexpr float kStopDistance = 14.0f;   // distance from the centre to the port
 
 enum class Arm : int { North = 0, East = 1, South = 2, West = 3 };
 
@@ -109,8 +100,8 @@ CityPoint ArmDirection(Arm arm) {
     }
 }
 
-CityPoint RotateRight(CityPoint v) { return CityPoint{v.z, -v.x}; }
-CityPoint RotateLeft(CityPoint v) { return CityPoint{-v.z, v.x}; }
+// Right of the travel direction in the engine's left handed Y up world.
+CityPoint RightOf(CityPoint v) { return CityPoint{v.z, -v.x}; }
 
 class TestCityBuilder {
 public:
@@ -120,36 +111,30 @@ public:
         m_centres.push_back(CityPoint{kArmLength, 0.0f});
         m_centres.push_back(CityPoint{kArmLength, kArmLength});
         m_centres.push_back(CityPoint{0.0f, kArmLength});
-        m_city.incomingNode.assign(m_centres.size() * 8, 0xffffffffu);
-        m_city.outgoingNode.assign(m_centres.size() * 8, 0xffffffffu);
     }
 
-    std::uint32_t IntersectionCount() const {
-        return static_cast<std::uint32_t>(m_centres.size());
-    }
-
-    // Builds the whole city.
-    TestCity Build() {
+    RoadGraph Build() {
         m_graph = RoadGraph{};
+
         // 1. Ports of every intersection.
         for (std::uint32_t i = 0; i < m_centres.size(); ++i) {
             for (int arm = 0; arm < 4; ++arm) {
                 const CityPoint dir = ArmDirection(static_cast<Arm>(arm));
-                const CityPoint right = RotateRight(dir);
+                const CityPoint right = RightOf(dir);
                 const CityPoint centre = m_centres[i];
 
                 // Incoming port: the vehicle approaches along -dir, so the port
                 // sits on the right hand side of that travel direction, which
                 // is -right of dir.
-                const CityPoint inPos{centre.x + dir.x * kStopDistance - right.x * kLaneOffset,
-                                      centre.z + dir.z * kStopDistance - right.z * kLaneOffset};
+                const CityPoint inPos{centre.x + dir.x * kStopDistance - right.x * kLaneSpacing,
+                                      centre.z + dir.z * kStopDistance - right.z * kLaneSpacing};
                 // Outgoing port: the vehicle leaves along +dir and keeps to
                 // the right, which is +right of dir.
-                const CityPoint outPos{centre.x + dir.x * kStopDistance + right.x * kLaneOffset,
-                                       centre.z + dir.z * kStopDistance + right.z * kLaneOffset};
+                const CityPoint outPos{centre.x + dir.x * kStopDistance + right.x * kLaneSpacing,
+                                       centre.z + dir.z * kStopDistance + right.z * kLaneSpacing};
 
-                m_city.incomingNode[i * 8 + arm * 2 + 0] = AddNode(inPos, i);
-                m_city.outgoingNode[i * 8 + arm * 2 + 1] = AddNode(outPos, i);
+                m_incomingNode[i * 4 + arm] = AddNode(inPos, i);
+                m_outgoingNode[i * 4 + arm] = AddNode(outPos, i);
             }
         }
 
@@ -161,11 +146,8 @@ public:
                     if (inArm == outArm) {
                         continue;  // no u-turn
                     }
-                    const std::uint32_t from = m_city.incomingNode[i * 8 + inArm * 2 + 0];
-                    const std::uint32_t to = m_city.outgoingNode[i * 8 + outArm * 2 + 1];
-                    if (from == 0xffffffffu || to == 0xffffffffu) {
-                        continue;
-                    }
+                    const std::uint32_t from = m_incomingNode[i * 4 + inArm];
+                    const std::uint32_t to = m_outgoingNode[i * 4 + outArm];
                     const CityPoint a = m_graph.nodes[from].position;
                     const CityPoint b = m_graph.nodes[to].position;
                     const std::vector<CityPoint> curve = BuildTurnCurve(a, b);
@@ -189,7 +171,7 @@ public:
             BuildRoad(j, i, Arm::West);
         }
 
-        return m_city;
+        return m_graph;
     }
 
 private:
@@ -219,25 +201,23 @@ private:
     // `from`; the two lanes are offset to the right of the travel direction.
     void BuildRoad(std::uint32_t from, std::uint32_t to, Arm arm) {
         const CityPoint dir = ArmDirection(arm);
-        const CityPoint right = RotateRight(dir);
+        const CityPoint right = RightOf(dir);
 
         const CityPoint a = m_centres[from];
         const CityPoint b = m_centres[to];
 
-        const std::uint32_t outNode =
-            m_city.outgoingNode[from * 8 + static_cast<int>(arm) * 2 + 1];
+        const std::uint32_t outNode = m_outgoingNode[from * 4 + static_cast<int>(arm)];
         // The incoming port of the target intersection is on the opposite
         // arm of the target.
         const Arm opposite = static_cast<Arm>((static_cast<int>(arm) + 2) % 4);
-        const std::uint32_t inNode =
-            m_city.incomingNode[to * 8 + static_cast<int>(opposite) * 2 + 0];
+        const std::uint32_t inNode = m_incomingNode[to * 4 + static_cast<int>(opposite)];
         if (outNode == 0xffffffffu || inNode == 0xffffffffu) {
             return;
         }
 
         // Two parallel lanes per direction, laterally offset from the axis.
         for (int lane = 0; lane < 2; ++lane) {
-            const float lateral = static_cast<float>(lane + 1) * kLaneOffset;
+            const float lateral = static_cast<float>(lane + 1) * kLaneSpacing;
             const CityPoint start{a.x + dir.x * kStopDistance + right.x * lateral,
                                   a.z + dir.z * kStopDistance + right.z * lateral};
             const CityPoint end{b.x - dir.x * kStopDistance + right.x * lateral,
@@ -249,8 +229,9 @@ private:
     }
 
     std::vector<CityPoint> m_centres;
+    std::vector<std::uint32_t> m_incomingNode;
+    std::vector<std::uint32_t> m_outgoingNode;
     RoadGraph m_graph;
-    TestCity m_city;
 };
 
 // Finds the lane that starts at `fromNode` and ends at `toNode` with the
@@ -307,36 +288,33 @@ struct Scenario {
     RoadGraph graph;
     // Lanes on which the vehicles are spawned: {lane index, arc length}.
     std::vector<std::pair<std::uint32_t, float>> spawns;
+    // Lane index of the first road (used by the lane change test).
+    std::uint32_t roadLane = 0xffffffffu;
+    std::uint32_t roadLaneAlt = 0xffffffffu;
 };
 
+// Builds the ring city and locates the first road (intersection 0 -> 1).
 Scenario BuildRingScenario() {
-    TestCityBuilder builder;
     Scenario scenario;
-    scenario.graph = builder.Build().graph;
+    scenario.graph = TestCityBuilder().Build();
 
-    // The ring road 0 -> 1 runs east from intersection 0 to intersection 1.
-    const std::uint32_t outNode = 0;  // filled in below by a scan
-    (void)outNode;
-
-    // Find the eastbound lane of the first block: it leaves intersection 0
-    // and enters intersection 1.
-    std::uint32_t lane = 0xffffffffu;
     for (std::size_t i = 0; i < scenario.graph.splines.size(); ++i) {
         const TrafficLaneSpline& spline = scenario.graph.splines[i];
-        if (spline.turn || spline.laneIndex != 0) {
+        if (spline.turn) {
             continue;
         }
-        // The eastbound road of block 0 starts at the outgoing port of
-        // intersection 0 on the east arm.
         const TrafficLaneNode& from = scenario.graph.nodes[spline.fromNode];
         const TrafficLaneNode& to = scenario.graph.nodes[spline.toNode];
         if (from.intersectionIndex != 0u || to.intersectionIndex != 1u) {
             continue;
         }
-        lane = static_cast<std::uint32_t>(i);
-        break;
+        if (spline.laneIndex == 0) {
+            scenario.roadLane = static_cast<std::uint32_t>(i);
+        } else if (spline.laneIndex == 1) {
+            scenario.roadLaneAlt = static_cast<std::uint32_t>(i);
+        }
     }
-    if (lane == 0xffffffffu) {
+    if (scenario.roadLane == 0xffffffffu) {
         std::cerr << "  FAIL: could not locate the ring road lane\n";
         ++g_failures;
         return scenario;
@@ -345,14 +323,8 @@ Scenario BuildRingScenario() {
     // Five vehicles spread over the first block, all in lane 0.
     const float spacing = 10.0f;
     for (int i = 0; i < 5; ++i) {
-        scenario.spawns.emplace_back(lane, 2.0f + spacing * static_cast<float>(i));
+        scenario.spawns.emplace_back(scenario.roadLane, 2.0f + spacing * static_cast<float>(i));
     }
-    return scenario;
-}
-
-// Builds a network where a slow vehicle blocks a fast one on the same lane.
-Scenario BuildCarFollowingScenario() {
-    Scenario scenario = BuildRingScenario();
     return scenario;
 }
 
@@ -406,6 +378,7 @@ void TestLaneKeeping() {
     }
 
     float maxLateralError = 0.0f;
+    float maxLaneDistance = 0.0f;
     bool allFinite = true;
     for (int tick = 0; tick < 600; ++tick) {
         network.Step(1.0f / 60.0f);
@@ -416,11 +389,14 @@ void TestLaneKeeping() {
                 allFinite = false;
             }
             maxLateralError = std::max(maxLateralError, std::fabs(state.lateralError));
+            maxLaneDistance = std::max(maxLaneDistance, vehicle.DistanceToNearestLane());
         }
     }
     Check(allFinite, "all vehicle states stay finite");
     Check(maxLateralError < 0.5f, "vehicles stay inside their lane (lateral error < 0.5 m)");
-    std::cout << "  info: max lateral error = " << maxLateralError << " m\n";
+    Check(maxLaneDistance < 1.0f, "vehicles never leave the road corridor");
+    std::cout << "  info: max lateral error = " << maxLateralError
+              << " m, max distance to a lane centre = " << maxLaneDistance << " m\n";
 }
 
 void TestCarFollowingGap() {
@@ -444,8 +420,8 @@ void TestCarFollowingGap() {
         }
         const auto& a = vehicles[0].State();
         const auto& b = vehicles[1].State();
-        const float gap = std::fabs(a.position.x - b.position.x) +
-                           std::fabs(a.position.z - b.position.z);
+        const float gap = std::sqrt((a.position.x - b.position.x) * (a.position.x - b.position.x) +
+                                    (a.position.z - b.position.z) * (a.position.z - b.position.z));
         minGap = std::min(minGap, gap);
         if (gap < 4.5f) {
             overlapped = true;
@@ -467,6 +443,7 @@ void TestIntersectionReservation() {
     }
 
     bool conflict = false;
+    std::size_t maxInside = 0;
     for (int tick = 0; tick < 1200; ++tick) {
         network.Step(1.0f / 60.0f);
         // Count the vehicles that currently occupy an intersection body.
@@ -484,6 +461,7 @@ void TestIntersectionReservation() {
                 continue;
             }
             ++owners[intersection];
+            maxInside = std::max(maxInside, static_cast<std::size_t>(owners[intersection]));
         }
         for (int count : owners) {
             if (count > 1) {
@@ -492,6 +470,7 @@ void TestIntersectionReservation() {
         }
     }
     Check(!conflict, "never two vehicles occupy the same intersection body");
+    std::cout << "  info: max vehicles inside one junction = " << maxInside << '\n';
 }
 
 void TestSpeedLimits() {
@@ -525,6 +504,43 @@ void TestSpeedLimits() {
     }
     Check(withinLimit, "no vehicle exceeds the speed limit of its lane");
     std::cout << "  info: worst speed / limit ratio = " << worstRatio << '\n';
+}
+
+void TestLaneChange() {
+    Section("lane change");
+
+    const Scenario scenario = BuildRingScenario();
+    if (scenario.roadLaneAlt == 0xffffffffu) {
+        std::cerr << "  FAIL: the second parallel lane is missing\n";
+        ++g_failures;
+        return;
+    }
+    TrafficTuning tuning;
+    TrafficNetwork network(scenario.graph, tuning, 23u);
+    // A slow vehicle in the outer lane blocks the road; the fast vehicle has to
+    // move into the neighbouring lane to get past.
+    (void)network.AddVehicle(scenario.roadLane, 30.0f, 2.0f);
+    (void)network.AddVehicle(scenario.roadLane, 8.0f, 12.0f);
+
+    bool changedLane = false;
+    bool passed = false;
+    for (int tick = 0; tick < 900; ++tick) {
+        network.Step(1.0f / 60.0f);
+        const auto& vehicles = network.Vehicles();
+        if (vehicles.size() < 2) {
+            continue;
+        }
+        const auto& blocked = vehicles[0].State();
+        const auto& follower = vehicles[1].State();
+        if (follower.lane == scenario.roadLaneAlt || follower.laneChanging) {
+            changedLane = true;
+        }
+        if (changedLane && follower.position.x > blocked.position.x) {
+            passed = true;
+        }
+    }
+    Check(changedLane, "a blocked vehicle starts a lane change");
+    Check(passed, "the blocked vehicle overtakes through the neighbouring lane");
 }
 
 void TestNoNaNOverLongRun() {
@@ -564,6 +580,7 @@ int main() {
     TestCarFollowingGap();
     TestIntersectionReservation();
     TestSpeedLimits();
+    TestLaneChange();
     TestNoNaNOverLongRun();
     if (g_failures == 0) {
         std::cout << "ALL TESTS PASSED\n";

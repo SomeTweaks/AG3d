@@ -282,7 +282,7 @@ public:
     void Step(float deltaSeconds);
     void Reset();
 
-    [[nodiscard]] const std::vector<T TrafficVehicle>& Vehicles() const noexcept {
+    [[nodiscard]] const std::vector<TrafficVehicle>& Vehicles() const noexcept {
         return m_vehicles;
     }
     [[nodiscard]] std::size_t VehicleCount() const noexcept { return m_vehicles.size(); }

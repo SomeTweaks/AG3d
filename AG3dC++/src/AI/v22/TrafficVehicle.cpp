@@ -980,7 +980,7 @@ void TrafficNetwork::UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo&
         if (separation < 0.5f * m_tuning.laneSpacing) {
             continue;  // the lanes are not really separated, nothing to gain
         }
-        const float duration = clamp(separation / 2.5f, m_tuning.laneChangeMinDuration,
+        const float duration = ClampValue(separation / 2.5f, m_tuning.laneChangeMinDuration,
                                      m_tuning.laneChangeMaxDuration);
         if (distanceToEnd < duration * std::max(1.0f, state.speed) + 5.0f) {
             continue;  // not enough room before the junction
@@ -1057,7 +1057,8 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         const float desiredGap =
             m_tuning.minimumGap + m_tuning.timeHeadway * state.speed +
             state.speed * (state.speed - leader.speed) /
-                (2.0f * std::sqrt(m_tuning.acceleration * m_tuning.comfortableDeceleration));
+                (2.0f * std::sqrt(std::max(0.01f, m_tuning.acceleration) *
+                                  std::max(0.01f, m_tuning.comfortableDeceleration)));
         const float interaction = std::pow(desiredGap / gap, 2.0f);
         acceleration = m_tuning.acceleration * (freeTerm - interaction);
     } else {
@@ -1070,7 +1071,7 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
             acceleration = std::min(acceleration, (stopSpeed - state.speed) / deltaSeconds);
         }
     }
-    acceleration = clamp(acceleration, -m_tuning.emergencyDeceleration, m_tuning.acceleration);
+    acceleration = ClampValue(acceleration, -m_tuning.emergencyDeceleration, m_tuning.acceleration);
     state.acceleration = acceleration;
     state.speed = std::max(0.0f, state.speed + acceleration * deltaSeconds);
     state.speed = std::min(state.speed, info.speedLimit);
@@ -1134,7 +1135,6 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     }
 
     // --- lateral controller ----------------------------------------------------------------
-    const TrafficLane& current = m_lanes[state.lane];
     const Vector3 tangent = LaneTangent(state.lane, state.distanceAlong);
     const float curvature = LaneCurvature(state.lane, state.distanceAlong);
     const Vector3 right = RightNormal(tangent);
@@ -1155,10 +1155,10 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         m_tuning.lateralDamping * vehicle.m_lateralRate + vehicle.m_camber -
         m_tuning.centrifugalResidual * state.speed * state.speed * curvature;
     vehicle.m_lateralRate +=
-        clamp(lateralAcceleration, -m_tuning.maxLateralAcceleration,
+        ClampValue(lateralAcceleration, -m_tuning.maxLateralAcceleration,
               m_tuning.maxLateralAcceleration) * deltaSeconds;
     vehicle.m_lateralOffset += vehicle.m_lateralRate * deltaSeconds;
-    vehicle.m_lateralOffset = clamp(vehicle.m_lateralOffset, -4.0f, 4.0f);
+    vehicle.m_lateralOffset = ClampValue(vehicle.m_lateralOffset, -4.0f, 4.0f);
 
     state.position = LanePoint(state.lane, state.distanceAlong) +
                      right * (vehicle.m_lateralOffset - commandedOffset);
