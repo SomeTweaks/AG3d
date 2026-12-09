@@ -6462,14 +6462,16 @@ bool EditorApp::Impl::GenerateBuildings() {
                     // Dense multi-block skyscraper clustering: the five Miami
                     // downtown archetypes mixed with the legacy glass tower.
                     // Hero towers 24..53 floors, limestone filler 18..30.
-                    static const ag3d::DistrictStyle kDowntown[6] = {
+                    static const ag3d::DistrictStyle kDowntown[8] = {
                         ag3d::DistrictStyle::ModernBalconyHighRise,
                         ag3d::DistrictStyle::DowntownDiagonalSlopedGlass,
                         ag3d::DistrictStyle::DowntownWhiteRibbedPodium,
                         ag3d::DistrictStyle::DowntownCantileveredCrown,
                         ag3d::DistrictStyle::DowntownCurvedSail,
-                        ag3d::DistrictStyle::DowntownLimestoneBlock};
-                    params.style = kDowntown[hsh % 6u];
+                        ag3d::DistrictStyle::DowntownLimestoneBlock,
+                        ag3d::DistrictStyle::ModernGlassTower,
+                        ag3d::DistrictStyle::MiamiArtDeco};
+                    params.style = kDowntown[hsh % 8u];
                     floors = params.style ==
                                      ag3d::DistrictStyle::DowntownLimestoneBlock
                                  ? 18 + static_cast<int>(hsh % 13u)
@@ -6477,20 +6479,28 @@ bool EditorApp::Impl::GenerateBuildings() {
                     break;
                 }
                 case ag3d::pcg::CityDistrictType::Industrial:
-                    params.style = ag3d::DistrictStyle::WaterfrontWarehouse;
+                    params.style = (hsh & 1u)
+                                       ? ag3d::DistrictStyle::WaterfrontWarehouse
+                                       : ag3d::DistrictStyle::Brutalist;
                     floors = 2 + static_cast<int>(hsh % 3u);
                     break;
                 case ag3d::pcg::CityDistrictType::Suburban:
-                    params.style = ag3d::DistrictStyle::MidtownShopBlock;
+                    params.style = (hsh & 1u)
+                                       ? ag3d::DistrictStyle::BrickWalkUp
+                                       : ag3d::DistrictStyle::ArtNouveau;
                     floors = 2 + static_cast<int>(hsh % 5u);
                     break;
                 case ag3d::pcg::CityDistrictType::MidtownShops:
-                default:
-                    params.style = ((seed + i * 11) % 5 == 0)
-                                       ? ag3d::DistrictStyle::SteppedCivicCenter
-                                       : ag3d::DistrictStyle::MidtownShopBlock;
+                default: {
+                    static const ag3d::DistrictStyle kMidtown[4] = {
+                        ag3d::DistrictStyle::MidtownShopBlock,
+                        ag3d::DistrictStyle::SteppedCivicCenter,
+                        ag3d::DistrictStyle::BrickWalkUp,
+                        ag3d::DistrictStyle::ArtNouveau};
+                    params.style = kMidtown[hsh % 4u];
                     floors = 3 + static_cast<int>(hsh % 7u);
                     break;
+                }
             }
             params.floors = floors;
             buildingGenerator.AddBuilding(params);

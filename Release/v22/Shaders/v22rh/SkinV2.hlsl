@@ -137,7 +137,7 @@ VSOut VSMain(VSIn input)
 float3 SrgbToLinear(float3 colour)
 {
     const float3 low = colour / 12.92f;
-    const float3 high = pow((colour + 0.055f) / 1.055f, float3(2.4f));
+    const float3 high = pow((colour + 0.055f) / 1.055f, 2.4f);
     return lerp(low, high, step(0.04045f, colour));
 }
 
@@ -241,14 +241,20 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float cameraDistance = length(CameraPos.xyz - input.worldPosition);
     const float detailFade = 1.0f - smoothstep(2.0f, 8.0f, cameraDistance);
 
+    // The pore field is a procedural function with no mip chain, so it also
+    // has to fade once the uv footprint grows past the pore period.  Without
+    // this the pores crawl at grazing angles and on a small on screen head.
+    const float poreScale = max(Extra2.w, 0.05f);
+    const float poreFreq = poreScale * 240.0f;
+    const float uvFootprint = max(length(ddx(input.uv)), length(ddy(input.uv)));
+    const float poreLod = 1.0f - smoothstep(0.25f, 0.5f, uvFootprint * poreFreq);
+
     // ------------------------------------------------------------------------
     // Micro surface: pores, creases, fine skin structure
     // ------------------------------------------------------------------------
-    const float poreScale = max(Extra2.w, 0.05f);
     // Analytic gradient, no finite differences: (value, d/dx, d/dy) of the
     // pore field.  The gradient is scaled by the sampling frequency so it
     // stays a slope in UV space.
-    const float poreFreq = poreScale * 240.0f;
     const float3 poreField = Fbm2D4(input.uv * poreFreq);
     const float2 poreSlope = poreField.yz * poreFreq;
 
@@ -256,7 +262,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float3 macroField = Fbm2D4(input.uv * macroFreq);
     const float2 macroSlope = macroField.yz * macroFreq;
 
-    const float microStrength = saturate(Extra.w) * detailFade;
+    const float microStrength = saturate(Extra.w) * detailFade * poreLod;
     const float poreMask = saturate(poreField.x * 1.4f - 0.2f);
 
     normal = normalize(normal
@@ -372,7 +378,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float F = 0.028f + 0.972f * pow(1.0f - VdotH, 5.0f);
     // Pores kill the specular lobe; that is what makes pores read as pores.
     const float specularOcclusion = lerp(1.0f, 0.55f, poreMask * poreContrast);
-    const float3 specular = float3(D * vis * F) * specularOcclusion;
+    const float3 specular = (D * vis * F) * specularOcclusion;
 
     // Oil layer: a second, much smoother lobe weighted by oiliness.
     const float oil = saturate(Extra.z) * (1.0f - 0.5f * wet);
@@ -382,7 +388,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float oilDenom = NdotH * NdotH * (oilA2 - 1.0f) + 1.0f;
     const float oilD = oilA2 / max(3.14159265f * oilDenom * oilDenom, 1.0e-7f);
     const float oilF = 0.05f + 0.95f * pow(1.0f - VdotH, 5.0f);
-    const float3 oilSpecular = float3(oilD * vis * oilF * oil);
+    const float3 oilSpecular = (oilD * vis * oilF * oil);
 
     // Ambient: hemisphere sky irradiance, occluded by the cavities.
     const float3 ambient = HemisphereAmbient(normal, Ambient.rgb) * ao;

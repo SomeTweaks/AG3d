@@ -184,7 +184,7 @@ float ClothV2_SheenVisibility(float NdotL, float NdotV)
 float3 ClothV2_SrgbToLinear(float3 colour)
 {
     const float3 low = colour / 12.92f;
-    const float3 high = pow((colour + 0.055f) / 1.055f, float3(2.4f));
+    const float3 high = pow((colour + 0.055f) / 1.055f, 2.4f);
     return lerp(low, high, step(0.04045f, colour));
 }
 
@@ -243,6 +243,15 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float cameraDistance = length(CameraPos.xyz - input.worldPosition);
     const float detailFade = 1.0f - smoothstep(1.5f, 6.0f, cameraDistance);
 
+    const float weaveScale = max(Extra.w, 0.01f);
+    // The weave also fades when the uv footprint grows past the thread
+    // period.  A procedural sine has no mip chain, so without this the
+    // threads alias into a crawling moire at grazing angles and when the
+    // garment is small on screen.
+    const float uvFootprint = max(length(ddx(input.uv)), length(ddy(input.uv)));
+    const float weaveFreq = weaveScale * 110.0f;
+    const float weaveLod = 1.0f - smoothstep(0.25f, 0.5f, uvFootprint * weaveFreq);
+
     // ------------------------------------------------------------------------
     // Albedo
     // ------------------------------------------------------------------------
@@ -256,15 +265,15 @@ float4 PSMain(VSOut input) : SV_TARGET
     // ------------------------------------------------------------------------
     // Weave and fuzz
     // ------------------------------------------------------------------------
-    const float weaveScale = max(Extra.w, 0.01f);
     // The detail mask modulates how visible the weave is (0 = hidden).
-    const float detail = saturate(DetailMask.Sample(LinearSampler, input.uv).r) * detailFade;
+    const float detail = saturate(DetailMask.Sample(LinearSampler, input.uv).r) *
+                         detailFade * weaveLod;
     // The weave normal texture is optional; the editor binds white, so its
     // influence is derived from its own contrast rather than assumed.
     const float3 weaveTex = WeaveNormal.Sample(LinearSampler, input.uv * weaveScale * 8.0f).xyz;
     const float weaveTexWeight = saturate(1.0f - length(weaveTex - float3(0.5f, 0.5f, 1.0f)) * 2.0f);
 
-    const float3 analyticWeave = ClothV2_WeaveNormal(input.uv, weaveScale * 110.0f, 0.55f);
+    const float3 analyticWeave = ClothV2_WeaveNormal(input.uv, weaveFreq, 0.55f);
     const float3 mappedWeave = normalize(weaveTex * 2.0f - 1.0f);
     const float3 weaveNormal = normalize(lerp(analyticWeave, mappedWeave, weaveTexWeight * 0.5f));
 

@@ -158,11 +158,11 @@ float3 EyeV2_IrisPattern(float angle, float radius, float contrast, out float cr
     // Crypts (the dark pits near the pupil) and the collarette.
     const float crypts = smoothstep(0.58f, 0.86f,
                                     ValueNoise(float2(angle * 14.0f, radius * 5.0f + 11.0f)));
-    cryptMask = crypts * smoothstep(0.62f, 0.20f, radius);
+    cryptMask = crypts * (1.0f - smoothstep(0.20f, 0.62f, radius));
 
     // The collarette is a wavy ring at roughly 40% of the iris radius.
     const float collaretteRadius = 0.40f + 0.05f * sin(angle * 9.0f);
-    const float collarette = smoothstep(0.06f, 0.0f, abs(radius - collaretteRadius));
+    const float collarette = 1.0f - smoothstep(0.0f, 0.06f, abs(radius - collaretteRadius));
 
     float luminance = 0.55f + fibres * 0.55f;
     luminance *= 1.0f - cryptMask * 0.45f;
@@ -189,10 +189,12 @@ float4 PSMain(VSOut input) : SV_TARGET
     // the derivative of the interpolated mesh Z vanishes.  The sclera is a
     // sphere, so its Z varies.  That separates the two submeshes, which
     // share one pipeline.
+    const float2 ddxXY = ddx(input.meshPosition.xy);
+    const float2 ddyXY = ddy(input.meshPosition.xy);
+    const float meshXYVar = abs(ddxXY.x) + abs(ddxXY.y) + abs(ddyXY.x) + abs(ddyXY.y);
     const float meshZVar = abs(ddx(input.meshPosition.z)) + abs(ddy(input.meshPosition.z));
-    const float meshXYVar = abs(ddx(input.meshPosition.xy)) + abs(ddy(input.meshPosition.xy));
     const float flatness = 1.0f - smoothstep(0.0f, 0.02f * max(meshXYVar, 1.0e-7f), meshZVar);
-    const float isIrisDisc = flatness * step(0.9999f, meshNormal.z);
+    const float isIrisDisc = flatness * step(0.9999f, abs(meshNormal.z));
 
     // The disc UV is a polar map; the disc is built with its local X and Y
     // axes flipped relative to the UV, so the azimuth is mirrored.
@@ -204,8 +206,13 @@ float4 PSMain(VSOut input) : SV_TARGET
     // eye axis normalised by the iris radius is 0 at the pupil and 1 at the
     // limbus for both submeshes.
     const float kIrisRadius = 0.55f;
-    const float radius = lerp(lateral / kIrisRadius, discRadius, isIrisDisc);
+    const float scleraRadius = lateral / kIrisRadius;
+    const float radius = lerp(scleraRadius, discRadius, isIrisDisc);
     const float azimuth = lerp(scleraAzimuth, discAzimuth, isIrisDisc);
+    // Only the front hemisphere of the sclera can be seen, so the back half
+    // is treated as plain sclera.  The disc is a flat cap, so it is always
+    // front facing.
+    const float forwardFacing = lerp(step(0.0f, meshNormal.z), 1.0f, isIrisDisc);
 
     // ------------------------------------------------------------------------
     // Iris colour and pattern
@@ -230,7 +237,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     // fibres bunch up.
     const float radialShade = lerp(0.55f, 1.0f, smoothstep(0.0f, 0.55f, radius));
     const float limbalWidth = lerp(0.06f, 0.22f, saturate(Extra3.z));
-    const float limbal = smoothstep(1.0f - limbalWidth, 1.0f, radius) *
+    const float limbal = (1.0f - smoothstep(1.0f - limbalWidth, 1.0f, radius)) *
                          saturate(Extra.y);
 
     float3 iris = irisBase * irisDetail.x * radialShade;
@@ -251,13 +258,15 @@ float4 PSMain(VSOut input) : SV_TARGET
     sclera *= objectTint * 0.5f + 0.5f;
 
     // Procedural veins: a thin ridged network that gets denser towards the
-    // corners of the eye.
+    // corners of the eye.  The vein field is sampled in the eye polar frame
+    // so it wraps the sclera the same way on both submeshes.
     const float veinDensity = saturate(Extra3.x);
-    const float2 veinUV = input.uv * float2(9.0f, 21.0f) + 7.0f;
+    const float2 veinUV = float2(azimuth * 2.4f, radius * 9.0f) + 7.0f;
     const float veinField = 1.0f - abs(ValueNoise(veinUV) * 2.0f - 1.0f);
     const float veinMask = smoothstep(0.86f, 0.995f, veinField) * veinDensity;
-    // Redness concentrates at the corners and around the iris.
-    const float corner = smoothstep(0.55f, 1.0f, abs(uv2.x));
+    // Redness concentrates towards the outer edge of the eyeball, where the
+    // sclera meets the eyelids.
+    const float corner = smoothstep(0.55f, 1.0f, lateral);
     sclera = lerp(sclera, float3(0.72f, 0.26f, 0.22f),
                   saturate(veinMask * 0.45f + corner * saturate(Extra.z) * 0.45f));
 
@@ -265,7 +274,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     // Combine
     // ------------------------------------------------------------------------
     // The iris covers the whole disc and the forward cap of the sclera.
-    const float irisRegion = smoothstep(1.02f, 0.98f, radius);
+    const float irisRegion = (1.0f - smoothstep(0.98f, 1.02f, radius)) * forwardFacing;
     float3 color = lerp(sclera, iris, irisRegion);
 
     // ------------------------------------------------------------------------
@@ -319,7 +328,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     // ------------------------------------------------------------------------
     // Light that entered the pupil is scattered by the iris and leaks around
     // the pupil edge: a warm ring just outside the pupil.
-    const float causticRing = smoothstep(pupilRadius * 1.0f, pupilRadius * 1.6f, radius) *
+    const float causticRing = (1.0f - smoothstep(pupilRadius * 1.0f, pupilRadius * 1.6f, radius)) *
                               (1.0f - smoothstep(pupilRadius * 1.6f, pupilRadius * 2.6f, radius));
     const float3 caustic = irisBase * causticRing * saturate(Extra2.x) * 0.35f;
 
