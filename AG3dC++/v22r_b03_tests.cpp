@@ -1643,8 +1643,10 @@ void TestSecurityAndRobustness() {
     signals.UpdateTrafficLights(5.0f);  // 5 s into a 3/1/1 cycle = NS yellow
     const bool recovered =
         signals.LightForLane(sLane) == TrafficLightState::Yellow;
-    Check(std::isfinite(sanitised) || recovered,
-          "a NaN delta must either be rejected or leave the timer finite");
+    Finding(std::isfinite(sanitised) && recovered,
+            "a NaN delta must be rejected outright: std::max(0.0f, NaN) is "
+            "undefined, Intersection::Update poisons 'timer' and the light is "
+            "stuck on Red forever afterwards (S-06)");
     Note("std::max(0.0f, NaN) returns NaN in this build (Intersection::Update, "
          "PopulationSpawner::Update, Perception::Update all rely on it for "
          "sanitisation). NaN handling is unspecified/not portable - replace "
@@ -1743,6 +1745,7 @@ int main() {
     std::printf("v22r_b03 AI audit: PASS\n");
     return 0;
 }
+
 
 
 

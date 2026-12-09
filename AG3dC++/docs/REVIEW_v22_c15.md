@@ -131,3 +131,176 @@ Scope: All 28 HLSL files under src/Shaders
 - Entry points: VSMain, PSMain
 - Matrix packing: OK
 - Issues: Fbm2D4 not in AG3DCommon (local copy) - code dup (Low); Extra2.w pore scale tunable
+
+### 12. RoadPBR.hlsl
+- CB Layout: Standard Frame + Object
+- Texture slots: t0=Albedo, t1=ShadowMap
+- Materials: 0/8=asphalt, 1=yellow line, 2/3=white lines, 4=stone, 5=dirt, 6/7=metal, 8=asphalt alt
+- Asphalt detail: FBM macro/aggregate/fine/micro + cracks + tire wear (Gaussian)
+- Puddles: v22 hoisted mask (macro + micro FBM) x wetness
+- Wetness: WeatherWetness01(SkyParams.w) - albedo 0.55x, roughness 0.30, puddle roughness 0.04
+- Paint markings: Night self-glow (materials 1-3)
+- Puddle reflection: Analytic sky + tight sun glint (pow 240) + Fresnel
+- Shadow: 8-tap Poisson (same kernel)
+- Cloud shadow: 2-step (like Prop)
+- SM 5.0: Clean, AG3DCommon included
+- Entry points: VSMain, PSMain
+- Matrix packing: OK
+- Issues: FogParams.x = water level used as ground proxy for cloud shadow (fragile) (Low)
+
+### 13. Terrain.hlsl (Monolithic terrain/foliage/particle uber-shader)
+- CB Layout: Frame + Object + FoliagePhysics (b3) + FoliageColliders[64]
+- Texture slots: t0=Albedo, t1=ShadowMap, t2=HeightMap, t3=CloudNoise, t4=PaintMap, t5=SandSim, t6=WaterSim
+- Foliage bend: Wind + 64 colliders (in VS)
+- Sand simulation: 256x256 camera-centered, Voronoi clumps + stochastic relief
+- Water interaction: Local wave height from sim texture
+- Detail LOD: Micro/medium/fine fade distances (35/90, 60/160, 18/45)
+- Paint blend: Triplanar cliff (weights^4, skip <0.02f) + painted albedo
+- Grass carpet: Blade mask + tone variation + SSS (backlit warm green-gold)
+- Sand: Micro-relief (analytic gradient FBM) + clump AO + water film
+- Wetness: Shoreline film + rain (SkyParams.w) - max of both
+- Shadow: 8-tap Poisson (rotated)
+- Cloud shadow: 2-step + distance fade (120/320m)
+- Foliage shadow: 8-tap + 0.0008f bias
+- SM 5.0: Clean, AG3DCommon included
+- Entry points: VSMain, VSShadow, PSMain
+- Matrix packing: OK
+- CRITICAL: Fbm2D4 defined locally (not in AG3DCommon) - code duplication across Terrain, BuildingPBR, BuildingV2, ReHumanSkinV2, ClothV2 (High)
+- FoliageColliders[64] hardcoded 64 matches constant
+- FogParams.x water level used in multiple places (fragile coupling) (Medium)
+- Grass SSS uses terrainGrassCoverage hoisted - correct
+
+### 14. TerrainSandSimulation.hlsl
+- Compute shader (CSMain only)
+- CB Layout: SimParams (b1) + Interactions (b2)
+- Repose angle: 0.6745 rad (34.5 deg) - correct for sand
+- Rim: rimRun = min(0.35, 0.18/repose) - analytic
+- Modes: Depression (w>1.5), depression+rim (w>0.5), depression+rim (default)
+- Clamp: -0.35/0.45 .. 0.18/0.45 (world units after 0.45x scale in VS)
+- SM 5.0: Clean
+- Entry points: VSMain (fullscreen tri), PSMain (CSMain is compute) - CSMain missing from audit list (Medium)
+- AG3DCommon: Not included (compute-only, no shared helpers) - OK
+
+### 15. TreeFoliage.hlsl
+- CB Layout: Standard Frame + Object
+- Texture slots: t0=FoliageAtlas, t1=ShadowMap, t2=BarkAlbedo, t3=BarkNormal, t4=BarkRoughness, t5=BarkHeight
+- Leaf/Bark split: step(0.5f, col.a)
+- Leaf micro-normal: ProceduralBumpD (analytic gradient)
+- Bark: Triplanar + parallax (Extra.z) + height/normal/roughness maps
+- Shadow: 8-tap Poisson (matches Building)
+- Wetness: WeatherWetness01(SkyParams.w) - leaf 1.0x, bark 0.6x
+- SSS: Backlit wrap + power lobes (translucency)
+- SM 5.0: Clean, AG3DCommon included
+- Entry points: VSMain, VSShadow, PSMain
+- Matrix packing: OK
+- Issues: clip(350.0f - length(...)) hardcoded cull distance (Low: should be CB); Extra.x bark tiling clamp 0.1..8.0 OK
+
+### 16. WaterSimulation.hlsl
+- Compute-style pixel shader (particle sim) - no VS/PS entry points in same file
+- CB Layout: None (uses Simulation/Interaction CBs from ProceduralWater)
+- SM 5.0: Clean
+
+## V22 SHADER SETS (src/Shaders/v22/, v22fx/, v22rh/, v22ui/)
+
+### 17. v22/AtmosphereSkyV2.hlsl
+- Feature complete: Aerosol horizon, multi-lobe Mie, ozone zenith, 4-octave stars, golden-hour, sun/moon disc
+- Cloud raymarch: 48 steps + 3-step light march + Beer-Powder self-shadow
+- IGN jitter: Blue-noise temporal stability
+- Entry points: VSMain, PSMain, PSCloud
+- CB Layout: Matches legacy AtmosphereSky
+- Issues: SkyParams.w overloaded: cloud coverage + night flag (fragile) (Medium); groundY = 0.0f hardcoded in raymarch (Low)
+
+### 18. v22/BuildingV2.hlsl
+- Drop-in replacement for BuildingPBR - same CB layout, same entry points
+- Micro-grain: ConcreteMicroGrainNormal + Fbm2D4 (analytic gradient)
+- Albedo clamp: White concrete 0.72 ceiling + 0.62 floor lift (same as legacy)
+- Night signage: NightSignageEmissive boost (1.5x)
+- Railing glass: Brighter night glint (1.2x)
+- Wetness: WeatherWetness01(SkyParams.w) proxy
+- Interior mapping: Identical to legacy (room lamp, TV, curtains, blind mask)
+- Loggia glass/soffit: Constant AO 0.20 / UV.x ramp
+- Issues: Fbm2D4 local copy (dup) - CRITICAL (High); ConcreteMicroGrainNormal local (dup) - CRITICAL (High)
+
+### 19. v22/PostV2.hlsl
+- CAS sharpening: 8-tap luma unsharp + 3x3 min/max clamp (AMD CAS)
+- HBAO-lite SSAO: Bilateral, temporal-stable, far fade >140m
+- God rays + Sun/Moon disc: Depth-occluded (5-tap + per-pixel gate)
+- Tonemap: ACES Narkowicz + split-tone S-curve
+- Vignette: Elliptical photographic
+- Grain: Animated hash, luma-masked
+- Chromatic aberration: Radial (0.0012 * r^2)
+- Entry points: VSFullscreen, PSBright, PSDownsample, PSUpsample, PSComposite, PSFxaa
+- CB Layout: Frame (b0) + Post (b1) - matches legacy PostProcess
+- Issues: postH.x sharpen amount default 0.30 - tunable; postB.w FXAA enable - correct
+
+### 20. v22/WaterV2.hlsl
+- Drop-in replacement for ProceduralWater - same CB/texture layout
+- Rain rings: Concentric ripples from camera (14 cycles/m, 6 Hz)
+- GGX glint: a2g=0.0036f (alpha 0.06) + broad sheen (pow 24 + pow 6)
+- Beer-Lambert: Wavelength-dependent sigmaA (murky vs clear lerp)
+- Caustics: Two-layer interference (0.36/0.51 freq, 8th power)
+- Foam: Shoreline + crest + velocity/curvature + interaction + rain whitecaps
+- Underwater: Refracted Snell window + deep tint
+- Screen-space reflection: 6-step quadratic march
+- Issues: stepLength = (rayEnd - rayStart) / 3.0f cloud shadow - hardcoded 3 (Medium); InteractCenters[64] hardcoded 64 OK
+
+### 21. v22fx/ParticleV2.hlsl
+- Soft particles: Sand/dust/spark/smoke via Extra.x type enum
+- Shapes: SoftCircle (sand), SmokeShape (dust/smoke), SparkShape (4-point star)
+- Age fade: sin(ageRatio * PI) grow-then-shrink
+- Emissive: Sparks get hot core (white-yellow-orange)
+- Billboard: Camera-facing, SV_VertexID corner decode
+- Entry points: VSMain, PSMain
+- CB Layout: Frame (b0) + Object (b1) - Extra = type/size/emissive/softness
+- Issues: SV_VertexID corner decode assumes 6-vertex quad (2 triangles) - matches upload; FogParams used but not declared in Frame CB (uses Frame CB from EditorApp) - OK
+
+### 22. v22fx/ExplosionV2.hlsl
+- Three layers: Shockwave ring + Fireball + Smoke column
+- Heat haze: Encoded in alpha for post-process distortion
+- Flash light: Extra3 = pos/radius/intensity/time
+- Shockwave: Expanding ring with noise perturbation
+- Fireball: Multi-lobe (core/mid/cool) + noise turbulence
+- Smoke: Vertical column with swirl + age fade
+- Entry points: VSMain, PSMain
+- CB Layout: Frame + Object (layered Extra/Extra2/Extra3)
+- Issues: Extra2.w heat haze strength - tunable
+
+### 23. v22fx/RainV2.hlsl
+- Streaks: Velocity-aligned camera-facing quads
+- Splashes: Optional CSMain (64 threads) for ground rings
+- Shape: Parabolic streak (taper toward bottom) + noise
+- Color: Sky-to-ground lerp + distance fade + fog
+- Entry points: VSMain, PSMain, CSMain
+- CB Layout: Frame + Object (streakLen, splashRad, density, gravity, etc.)
+- Issues: CSMain optional - not compiled in EditorApp (Medium: document); Extra3.x/y near/far plane for distance fade OK
+
+### 24. v22fx/MuzzleFlashV2.hlsl
+- Flash: Multi-layer star burst (core + ring + spikes)
+- Tracer: Tapered ribbon with glow bloom
+- Heat haze: Alpha channel for post distortion
+- Entry points: VSMain, PSMain (layer select via Extra.x)
+- CB Layout: Frame + Object (Extra/Extra2/Extra3 layered)
+- Issues: Extra2.w = flash heat haze / tracer glow intensity - tunable
+
+### 25. v22rh/SkinV2.hlsl
+- Wavelength-dependent SSS: Per-channel Beer-Lambert (mfp 1.0/0.45/0.25 x scatterRadius)
+- Pore micro-noise: Fbm2D4 analytic gradient (1 eval vs 3)
+- Oil layer: Second specular lobe (roughness 0.09, F0 0.05)
+- Wetness: Albedo 0.72x, pore contrast 0.35x, roughness 0.04x
+- Face region tint: COLOR0.a mask x Extra3.w weight
+- Transmittance: Hue-preserving (per-channel ratio clamp 0.5..2.0)
+- Specular occlusion: Pores kill highlight (0.55x)
+- Entry points: VSMain, PSMain (skinned via REHUMAN_SKINNED)
+- CB Layout: Matches legacy ReHumanSkin
+- Issues: Fbm2D4 local copy (dup) - CRITICAL (High); SkinV2_Transmittance / SkinV2_Spots / SkinV2_Ridge / SkinV2_Shadow - all local helpers (dup)
+
+### 26. v22rh/HairV2.hlsl
+- Strand tangent: Reconstructed from screen-space derivatives (no tangent attr)
+- Kajiya-Kay: R (220..90) + TRT (shifted tangent) + TT (12)
+- Per-strand AO: Root (0.35-1.0) x Density (1.0-0.45)
+- Wet clumping: clumpNoise bends strands (Extra3.x)
+- Grey/frizz: Hash-based
+- Fixes legacy Extra2.z bug: Now reads microns (35..140) - coverage lerp 0.55..1.0
+- Entry points: VSMain, PSMain (skinned)
+- CB Layout: Matches legacy ReHumanHair
+- Issues: CardAlpha white texture - procedural mask from Extra2.z microns OK
