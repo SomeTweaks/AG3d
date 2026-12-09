@@ -402,8 +402,12 @@ void TestGoldenHashDefaultPreset() {
                 static_cast<unsigned long long>(golden), goldenText.size());
 
     // PINNED GOLDEN — do not change without a deliberate format change
-    // documented in docs/PRESETS_v22.md.
-    constexpr std::uint64_t kPinned = 0xDEADBEEFDEADBEEFull; // PLACEHOLDER, pinned below
+    // documented in docs/PRESETS_v22.md. Verified text (210 bytes):
+    //   preset_name=Medium / frame_budget_ms=16.6 / shadow_resolution=1024 /
+    //   volumetric_steps=16 / water_steps=8 / foliage_density=0.6 /
+    //   grass_clumps=6000 / rt_ao_enabled=true / bloom_enabled=true /
+    //   drs_min_scale=0.6 / vsync_enabled=true
+    constexpr std::uint64_t kPinned = 0x298C7AE3349E4912ull;
     Require(golden == kPinned);
 
     // Long-run determinism: serialization is pure, no hidden state drift.
