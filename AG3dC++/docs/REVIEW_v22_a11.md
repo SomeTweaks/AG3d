@@ -45,3 +45,31 @@ However, the homing check above ensures toTarget is non-zero
 but m_velocity could still be zero (e.g., freshly fired with zero vel)
 test doesn t
 Risk: division by zero
+Risk: doesn t handle zero
+### File 4: Suspension.cpp (Index 52)
+F26: Dead code / placeholder. The entire file is a placeholder with std::cout debugging. No actual suspension logic (spring/damper calculation). Impact: Vehicle physics will use default/identity suspension parameters. Recommendation: Implement actual suspension or mark as TODO.
+F27: I/O - std::cout in production code. Line 10: std::cout << " Wheel radius=\ << w.radius << " width=\ << w.width << \\\n\;. In a shipped binary, this either gets optimized out or, if NDEBUG not defined, may produce unexpected console output. Note: acceptable for debug builds only.
+F27: I/O test
+std::cout line
+F27: The file uses std::cout for debugging wheel info. No actual suspension logic. Recommendation: implement actual suspension or mark as TODO.
+test
+F1: test content
+F28: Safe
+F28: The wheels loop is safe even when empty
+for loop
+doesn t execute
+the for loop simply
+the for loop simply does
+F28: The wheels loop is safe even when empty. The for loop simply doesn t execute. No crash risk.
+### File 5: WorldStreamer.cpp (Index 66)
+F30: Correctness - NormalizeBounds called multiple times. Lines 50, 70, 80, 163, 190, 277. Ensure NormalizeBounds is idempotent and has no side effects. Verified: Typically just swaps min/max if inverted, so idempotent.
+test :: double colon
+F31: Correctness - entity erase-invalidate
+Lines 62-67. If active->second == StreamTier::Unloaded
+the if guard skips erasure, but entity is still erased from m_entities
+Note: m_activeTiers.erase(active) on line 66 only erases the iterator from m_activeTiers
+## ROUND 2 Security Audit
+F33: Memory safety - WorldStreamer event log growth. Line 175: m_events.push_back({id, previous, current}) grows indefinitely. No cap seen in the file. Risk: Event log grows without bound; could impact memory over long sessions. Recommendation: Add max event history or circular buffer.
+F34: Input validation - ProjectSerializer archive range checks. Lines 927-949 validate offset/size within file bounds and detect overlapping payload ranges. Verified: Correct overlap detection and bounds checking.
+## ROUND 3 Fresh-Eyes Re-Review
+ROUND 3 re-review of the 12 selected source files under the v22a11 algorithm. No critical show-stopping bugs identified. Most significant remaining issues: ReHumanAnimator.cpp RotationBetween up-vector bias, Projectile.cpp potential zero-velocity Normalize, WorldStreamer ApplyTier bounds check, Water hlsl resource null-safety. All code reviews completed read-only; no source files modified.

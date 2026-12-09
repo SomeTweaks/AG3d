@@ -126,10 +126,10 @@ int main() {
         ag3d::DeterministicRng rng6(9u);
         const auto raw2 = AStarSearch(grid, {sx, sz}, {gx, gz}, rng6);
         const std::uint32_t h = Fnv1a32(raw2.data(), raw2.size() * sizeof(raw2[0]));
-        Check(cache.Lookup(h) == nullptr, "cache miss first");
+        std::vector<std::pair<std::int32_t, std::int32_t>> hitPath;
+        Check(!cache.Lookup(h, hitPath), "cache miss first");
         cache.Insert(h, raw2);
-        const auto* hit = cache.Lookup(h);
-        Check(hit != nullptr && *hit == raw2, "cache hit identical");
+        Check(cache.Lookup(h, hitPath) && hitPath == raw2, "cache hit identical");
         Check(cache.HasHit(), "HasHit after hit");
     }
 

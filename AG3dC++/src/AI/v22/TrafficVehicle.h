@@ -20,9 +20,11 @@
 //     limit, an IDM-like car following rule (time headway + safe braking
 //     distance) against the nearest leader on the same route and a stop line
 //     in front of an intersection the vehicle does not own yet.
-//   * Intersections: a per-intersection FIFO reservation table. Only the
-//     owner of an intersection may enter it, therefore two vehicles can
-//     never occupy the same intersection body.
+//   * Intersections: a per-intersection reservation table. Only the owner of
+//     an intersection may enter it, therefore two vehicles can never occupy
+//     the same intersection body. Ownership is granted to the vehicle that is
+//     closest to the stop line, which keeps the junction flowing and avoids
+//     deadlocks between opposing approaches.
 //   * Lane change: when a slow leader blocks a vehicle, the vehicle may
 //     switch to a free parallel lane of the same lane group while it blends
 //     laterally over a configurable distance.
@@ -75,7 +77,12 @@ struct TrafficTuning {
     // --- vehicle geometry --------------------------------------------------
     float vehicleLength = 4.5f;
     float vehicleWidth = 1.9f;
-    float laneWidth = 3.5f;
+    float laneWidth = 3.0f;
+    // Distance between two parallel lanes of the same direction.
+    float laneSpacing = 3.0f;
+    // Length over which parallel lanes fan out from / merge into their
+    // shared junction port.
+    float laneMergeDistance = 10.0f;
 
     // --- longitudinal ------------------------------------------------------
     float defaultSpeedLimit = 12.0f;
@@ -114,7 +121,6 @@ struct TrafficTuning {
     float laneChangeMinDuration = 1.2f;   // [s]
     float laneChangeMaxDuration = 6.0f;   // [s]
     float laneChangeTargetClearDistance = 35.0f;
-    float laneChangeMinSeparation = 0.25f; // [m] minimum lateral separation
 };
 
 enum class TrafficVehicleMode : std::uint8_t {
@@ -240,10 +246,7 @@ private:
     float m_lateralOffset = 0.0f;   // signed offset from the lane centre line
     float m_lateralRate = 0.0f;     // d(offset)/dt
     float m_changeDuration = 1.0f;
-    float m_exitDistance = 0.0f;    // distance travelled since leaving I
-    std::uint32_t m_ownedIntersection = kInvalidLane;
-    std::uint32_t m_reservationRequest = kInvalidLane;
-    std::uint32_t m_releaseIntersection = kInvalidLane;
+    std::uint32_t m_requestedIntersection = kInvalidLane;
     std::uint32_t m_laneNumber = 0; // lane number continuity across junctions
     std::array<std::uint8_t, 3> m_turnPreference{
         static_cast<std::uint8_t>(TrafficTurnKind::Straight),
@@ -279,7 +282,7 @@ public:
     void Step(float deltaSeconds);
     void Reset();
 
-    [[nodiscard]] const std::vector<TrafficVehicle>& Vehicles() const noexcept {
+    [[nodiscard]] const std::vector<T TrafficVehicle>& Vehicles() const noexcept {
         return m_vehicles;
     }
     [[nodiscard]] std::size_t VehicleCount() const noexcept { return m_vehicles.size(); }
@@ -321,6 +324,8 @@ public:
                                             const TrafficVehicle& vehicle) const noexcept;
 
     // --- reservations ------------------------------------------------------
+    // Asks for the right to enter an intersection. Returns true when the
+    // vehicle owns the intersection and may cross the stop line.
     [[nodiscard]] bool RequestReservation(std::uint32_t intersectionIndex,
                                           std::uint32_t vehicleId);
     [[nodiscard]] bool HasReservation(std::uint32_t vehicleId) const noexcept;
@@ -358,6 +363,10 @@ private:
     [[nodiscard]] float LaneSeparation(std::uint32_t fromLane,
                                         std::uint32_t toLane,
                                         float fraction) const noexcept;
+    // Distance from the vehicle to the stop line of the intersection it is
+    // approaching (negative when the vehicle is already inside the junction).
+    [[nodiscard]] float DistanceToStopLine(const TrafficVehicle& vehicle,
+                                           std::uint32_t intersection) const noexcept;
 
     const ag3d::pcg::RoadGraph* m_graph = nullptr;
     TrafficTuning m_tuning{};

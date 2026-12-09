@@ -142,10 +142,11 @@ class PathCache {
 public:
     explicit PathCache(std::size_t maxEntries = 128);
 
-    // Lookup: return cached raw path if the hash matches and there's room,
-    // otherwise return empty vector.
-    [[nodiscard]] const std::vector<std::pair<std::int32_t, std::int32_t>>*
-    Lookup(std::uint32_t pathHash) noexcept;
+    // Lookup: return cached raw path if the hash matches, otherwise nullptr.
+    // Returns by value-copy into `out` to avoid dangling pointers when Insert
+    // reallocates the backing store.
+    [[nodiscard]] bool Lookup(std::uint32_t pathHash,
+                              std::vector<std::pair<std::int32_t, std::int32_t>>& out) noexcept;
 
     // Insert a newly computed path into the cache.
     void Insert(std::uint32_t pathHash,

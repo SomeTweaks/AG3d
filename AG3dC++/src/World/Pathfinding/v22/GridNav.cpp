@@ -275,17 +275,18 @@ PathCache::PathCache(std::size_t maxEntries) : maxEntries_(maxEntries) {
     cache_.reserve(maxEntries_);
 }
 
-const std::vector<std::pair<std::int32_t, std::int32_t>>* PathCache::Lookup(
-    std::uint32_t pathHash) noexcept {
+bool PathCache::Lookup(std::uint32_t pathHash,
+                       std::vector<std::pair<std::int32_t, std::int32_t>>& out) noexcept {
     for (auto& entry : cache_) {
         if (entry.pathHash == pathHash) {
             ++hitCount_;
             ++entry.accessCount;
-            return &entry.path;
+            out = entry.path;  // copy: cache_ may reallocate on later Insert
+            return true;
         }
     }
     ++missCount_;
-    return nullptr;
+    return false;
 }
 
 void PathCache::Insert(std::uint32_t pathHash,
