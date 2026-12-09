@@ -457,14 +457,14 @@ void TestWaveFollowingReducesPitch() {
 void TestFlatWaterPitchSettles() {
     Section("flat water pitch settles to zero");
 
-    // BoxHull(0.8, 0.6): waterplane 1.152 m^2 -> settled depth = 1000/(1000*1.152)
-    // = 0.868 m, so start already floating near equilibrium with a small
-    // angular rate and let angular damping bring it to rest.
+    // BoxHull(0.8, 0.6): waterplane 1.92 m^2 -> settled depth =
+    // 1000/(1000*1.92) = 0.52 m, so start already floating near equilibrium
+    // with a small angular rate and let angular damping bring it to rest.
     BuoyancyTuning t = StableTuning();
     BuoyancyV22 sim(t, BoxHull(0.8f, 0.6f, 2.5f), FlatWater(0.0f));
     BodyState state;
     state.mass = 1000.0f;
-    state.position = {0.0f, -0.868f, 0.0f}; // near settled depth
+    state.position = {0.0f, -0.52f, 0.0f}; // near settled depth
     state.velocity = {0.0f, 0.0f, 0.0f};
     state.angularVelocity = {0.15f, 0.0f, -0.1f}; // initial pitch/roll rate
     sim.SetState(state);
@@ -546,13 +546,13 @@ int main() {
     std::cout << "v22i_buoyancy_tests.cpp — AG3D v22 deterministic buoyancy tests\n"
               << "=================================================================\n";
 
+    TestFlatWaterPitchSettles();
     TestDeterminismAndGoldenHash();
     TestSettlesAtExpectedWaterline();
     TestMultiSampleEquilibriumMatchesSingleSample();
     TestHeavierBodySitsLower();
     TestNoNanOver100kSteps();
     TestWaveFollowingReducesPitch();
-    TestFlatWaterPitchSettles();
     TestEnergyDecaysNoPerpetualMotion();
 
     std::cout << "=================================================================\n";
