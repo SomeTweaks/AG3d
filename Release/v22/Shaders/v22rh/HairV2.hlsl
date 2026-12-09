@@ -277,7 +277,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     albedo = clamp(albedo, float3(0.004f, 0.003f, 0.002f), float3(0.5f, 0.45f, 0.4f));
 
     // ---- lighting --------------------------------------------------------
-    const float3 lightDirection = normalize(-SunDir.xyz);
+    const float3 lightDirection = normalize(SunDir.xyz);
     const float3 halfVector = normalize(lightDirection + viewDirection);
 
     // Wrapped diffuse: a hair strand is thin, the light bleeds around it.

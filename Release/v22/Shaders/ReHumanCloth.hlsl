@@ -215,7 +215,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float roughness = lerp(clamp(Extra.x, 0.05f, 1.0f), 0.12f, wet * 0.9f);
 
     // ===== LIGHTING =====
-    const float3 lightDirection = normalize(-SunDir.xyz);
+    const float3 lightDirection = normalize(SunDir.xyz);
     const float3 halfVector = normalize(lightDirection + viewDirection);
     const float NdotL = saturate(dot(normal, lightDirection));
     const float NdotV = saturate(dot(normal, viewDirection)) + 1.0e-4f;

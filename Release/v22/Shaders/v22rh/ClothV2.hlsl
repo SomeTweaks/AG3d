@@ -324,7 +324,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     // ------------------------------------------------------------------------
     // Lighting
     // ------------------------------------------------------------------------
-    const float3 lightDirection = normalize(-SunDir.xyz);
+    const float3 lightDirection = normalize(SunDir.xyz);
     const float3 halfVector = normalize(lightDirection + viewDirection);
     const float NdotL = saturate(dot(normal, lightDirection));
     const float NdotV = saturate(dot(normal, viewDirection)) + 1.0e-4f;
