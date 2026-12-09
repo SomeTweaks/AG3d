@@ -883,6 +883,8 @@ void TestCharacterEndToEnd() {
 
 } // namespace
 
+} // namespace
+
 // ---------------------------------------------------------------------------
 
 int main() {
@@ -908,6 +910,7 @@ int main() {
     }
     return (g_failures + g_knownBugs) == 0 ? 0 : 1;
 }
+
 
 
 

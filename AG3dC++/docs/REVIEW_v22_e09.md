@@ -34,3 +34,21 @@ Only file written: docs\REVIEW_v22_e09.md. No source changes.
  
 ### src\PCG\BuildingGenerator.h/.cpp 
 - Finding: BuildingVertex 48 bytes (pos3, normal3, uv2, color4), color.a = material slot. Floors, entrance doors, glass, interior rooms, materials, UV in metres. PlaceBuildingPiece with socket grid. Styles 0-13 map to DistrictStyle. Monotonic tier taper enforced (upper footprint subset lower). Downtown/v22 archetypes (4-13) non-destructible. LOD0-2. Contract OK. 
+ 
+### src\PCG\v22\ (InteriorGenerator, BridgeGenerator, StreetFurniture) 
+- Finding: Shared conventions: Y-up, LH, CW winding, 48-byte vertices (color.a = slot), UV in metres, yaw = forward (sin,0,cos). Interior: floor plans (corridor hub + BSP strips), doors graph connected, stairs/elevator, optional mesh (finish slabs, inset walls, door openings). Bridge: grade-separated, deck centreline matches endpoint heights, camber for clearance, parapets, substructure (BeamGirder/CableStayed), LOD1 half segments. StreetFurniture: props along lane splines (lampposts, benches, hydrants, traffic lights at intersections), clearance rules, intersection exclusion. Contract OK. 
+ 
+### src\PCG\v22b\ (DistrictTheming, CityStyleProfile) 
+- Finding: Pure data. DistrictTheme: archetype weights (sum 1.0), primary/alternate palettes, height ranges, densities [0,1]. SelectArchetype/SelectPalette deterministic via DeterministicRng. Profiles: MiamiVice/GTA6Leonida/NightCity with BlendProfiles (lerp floats/colors, clamp weight [0,1]) and ApplyProfileToDistrict (add skew x variation, renormalize, lerp palette, seed jitter). Validation functions assert finite, sums, bounds. Contract OK. 
+ 
+### src\Gameplay\v22\ (MissionRunner, PickupSpawner) 
+- Finding: Deterministic, renderer-free, fixed timestep. MissionRunner: arc-length parameterised spline following, stable_sort events by t, FIFO queue, substep bound, camera lock, completion states, rolling history hash (quantized 1/1024). PickupSpawner: lots to roads placement order fixed, XZ separation, exact tick respawn (round(respawnSec/fixedDt)), magnet 3D distance, bounded placement attempts, maxPickups cap, PlacementHash/RespawnTicks deterministic. Golden hashes pinned: 0x44161338 (mission), 0x8DBE483D (pickups). Contract OK. Note: SpatialSpline 2-point OOB read and missing t in SplineEvent are upstream issues; MissionRunner works around them. 
+ 
+### src\Physics\Water\v22\BuoyancyV22 
+- Finding: Sample-based hull flotation, Gerstner wave surface matching WaterV22.hlsl. Per-sample buoyancy/drag applied at world points (force+torque). Bounded sub-steps (maxSubsteps, maxSubstepDt). Semi-implicit Euler with exact finite rotation, quaternion renormalized. Metrics: energy, submerged fraction, displaced volume, settled depth, pitch/roll. Golden trajectory hash 0x3de13ce84c26ddaf pinned. Contract OK. 
+ 
+### src\Audio\v22\AudioV22 
+- Finding: Deterministic procedural audio core (44.1kHz, 512-sample blocks). Oscillators (sine/saw/square/triangle/noise), ADSR, Biquad (RBJ, TDF-II), DelayLine (4096), SchroederReverb (4 combs + 3 allpass), OcclusionFilter (lowpass+gain morph), EngineRPM (harmonic stack 1/ktilt), VoicePool (32 voices: gunshot, footstep, blip, engine, water ambience). Step() mixes with Doppler/distance/occlusion/reverb send to SoftClip. No device I/O. Golden FNV-1a hash of output block. Contract OK. 
+ 
+### src\World\Pathfinding\v22\GridNav 
+- Finding: 2D grid nav over road network. A* with octile heuristic, deterministic tie-break: f-value to cell-key hash to RNG word. String-pulling smoothing via DDA line-of-sight. LRU path cache keyed by FNV hash of walkability. FindPath convenience from CityRoadGrid. Contract OK. 
