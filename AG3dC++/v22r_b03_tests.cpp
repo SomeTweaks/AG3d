@@ -66,6 +66,16 @@ void Finding(bool condition, const char* message) {
     }
 }
 
+// Vector3 is a global engine type (src/Core/Math/EngineTypes.h); the AI helpers
+// live in ag3d::ai.
+using ag3d::ai::DeterministicRng;
+using ag3d::ai::Distance;
+using ag3d::ai::Dot;
+using ag3d::ai::Length;
+using ag3d::ai::RightFromForwardXZ;
+using ag3d::ai::WrapAngle;
+using ag3d::ai::YawFromDirectionXZ;
+using ag3d::ai::DirectionFromYawXZ;
 [[nodiscard]] bool Near(float lhs, float rhs, float epsilon = 1.0e-3f) {
     return std::fabs(lhs - rhs) <= epsilon;
 }
@@ -844,8 +854,9 @@ void TestRoadNetworkTrafficLights() {
     timing.allRedSeconds = 1.0f;
     const std::uint32_t intersectionId =
         network.AddIntersection(end, {lane}, {}, timing);
+    Check(intersectionId != kInvalidRoadId, "the intersection is created");
     const Intersection* intersection = network.FindIntersection(intersectionId);
-    Check(intersection != nullptr, "the intersection is created");
+    Check(intersection != nullptr, "FindIntersection locates the intersection");
     Check(Near(intersection->CycleSeconds(), 14.0f),
           "the cycle is 2*(green+yellow+all-red)");
     Check(intersection->StateForAxis(LaneAxis::NorthSouth) == TrafficLightState::Green,
@@ -883,7 +894,7 @@ void TestRoadNetworkTrafficLights() {
     const std::uint32_t mEnd = mirror.AddNode({0.0f, 0.0f, 100.0f});
     const std::uint32_t mLane = mirror.AddLane(mStart, mEnd, {}, 3.5f, 12.0f);
     mirror.FindLane(mLane)->axis = LaneAxis::NorthSouth;
-    mirror.AddIntersection(mEnd, {mLane}, {}, timing);
+    static_cast<void>(mirror.AddIntersection(mEnd, {mLane}, {}, timing));
     for (int tick = 0; tick < 240; ++tick) {
         network.UpdateTrafficLights(1.0f / 60.0f);
         mirror.UpdateTrafficLights(1.0f / 60.0f);
@@ -898,7 +909,7 @@ void TestRoadNetworkTrafficLights() {
     const std::uint32_t sEnd = signalNetwork.AddNode({0.0f, 0.0f, 100.0f});
     const std::uint32_t sLane = signalNetwork.AddLane(sStart, sEnd, {}, 3.5f, 12.0f);
     signalNetwork.FindLane(sLane)->axis = LaneAxis::NorthSouth;
-    signalNetwork.AddIntersection(sEnd, {sLane}, {}, timing);
+    static_cast<void>(signalNetwork.AddIntersection(sEnd, {sLane}, {}, timing));
     signalNetwork.UpdateTrafficLights(5.1f);  // north-south yellow
     signalNetwork.UpdateTrafficLights(1.0f);  // all-red -> red
     Check(signalNetwork.LightForLane(sLane) == TrafficLightState::Red,
@@ -1141,3 +1152,416 @@ void TestPopulationSpawnerAnchorsAndRng() {
     Check(!spawner.IsInView(view, {0.0f, 80.0f, 10.0f}),
           "IsInView rejects a point outside the vertical FOV");
 }
+
+// -----------------------------------------------------------------------------
+// TrafficVehicle / TrafficNetwork (src/AI/v22)
+// -----------------------------------------------------------------------------
+
+// A small but topologically complete intersection: road lanes plus movement
+// lanes that live inside the intersection body.
+[[nodiscard]] ag3d::pcg::RoadGraph BuildTestGraph() {
+    using namespace ag3d::pcg;
+    RoadGraph graph;
+    constexpr std::uint32_t kNoIntersection = 0xffffffffu;
+
+    // Intersection ports (all belong to intersection 0).
+    graph.nodes.push_back({{-10.0f, 0.0f}, 0u, false});   // 0 west in
+    graph.nodes.push_back({{0.0f, -10.0f}, 0u, false});   // 1 south in
+    graph.nodes.push_back({{10.0f, 0.0f}, 0u, false});    // 2 east out
+    graph.nodes.push_back({{0.0f, 10.0f}, 0u, false});    // 3 north out
+    // Boundary ports.
+    graph.nodes.push_back({{-50.0f, 0.0f}, kNoIntersection, true});   // 4
+    graph.nodes.push_back({{0.0f, -50.0f}, kNoIntersection, true});   // 5
+    graph.nodes.push_back({{50.0f, 0.0f}, kNoIntersection, true});    // 6
+    graph.nodes.push_back({{0.0f, 50.0f}, kNoIntersection, true});    // 7
+
+    TrafficLaneSpline road;
+    road.roadType = CityRoadType::Street;
+    road.turn = false;
+    road.laneIndex = 0;
+
+    road.fromNode = 4; road.toNode = 0;
+    road.points = {{-50.0f, 0.0f}, {-30.0f, 0.0f}, {-10.0f, 0.0f}};
+    graph.splines.push_back(road);
+
+    road.fromNode = 5; road.toNode = 1;
+    road.points = {{0.0f, -50.0f}, {0.0f, -30.0f}, {0.0f, -10.0f}};
+    graph.splines.push_back(road);
+
+    TrafficLaneSpline movement = road;
+    movement.turn = true;
+
+    movement.fromNode = 0; movement.toNode = 2;   // straight through
+    movement.points = {{-10.0f, 0.0f}, {0.0f, 0.0f}, {10.0f, 0.0f}};
+    graph.splines.push_back(movement);
+
+    movement.fromNode = 1; movement.toNode = 3;   // straight through
+    movement.points = {{0.0f, -10.0f}, {0.0f, 0.0f}, {0.0f, 10.0f}};
+    graph.splines.push_back(movement);
+
+    movement.fromNode = 0; movement.toNode = 3;   // left turn
+    movement.points = {{-10.0f, 0.0f}, {-5.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 5.0f},
+                       {0.0f, 10.0f}};
+    graph.splines.push_back(movement);
+
+    movement.fromNode = 1; movement.toNode = 2;   // right turn
+    movement.points = {{0.0f, -10.0f}, {0.0f, -5.0f}, {0.0f, 0.0f}, {5.0f, 0.0f},
+                       {10.0f, 0.0f}};
+    graph.splines.push_back(movement);
+
+    road.fromNode = 2; road.toNode = 6;
+    road.points = {{10.0f, 0.0f}, {30.0f, 0.0f}, {50.0f, 0.0f}};
+    graph.splines.push_back(road);
+
+    road.fromNode = 3; road.toNode = 7;
+    road.points = {{0.0f, 10.0f}, {0.0f, 30.0f}, {0.0f, 50.0f}};
+    graph.splines.push_back(road);
+
+    // A parallel second lane on the west approach so lane groups exist.
+    road.fromNode = 4; road.toNode = 0;
+    road.laneIndex = 1;
+    road.points = {{-50.0f, -3.5f}, {-30.0f, -3.5f}, {-10.0f, -3.5f}};
+    graph.splines.push_back(road);
+
+    return graph;
+}
+
+void TestTrafficNetworkGraph() {
+    using namespace ag3d::ai::v22;
+    const ag3d::pcg::RoadGraph graph = BuildTestGraph();
+    TrafficNetwork network(graph);
+
+    Check(network.LaneCount() == graph.splines.size(),
+          "the network mirrors one lane per pcg spline");
+    Check(network.IntersectionCount() == 1, "the test graph has one intersection");
+    Check(network.Intersection(0).nodeIndices.size() == 4,
+          "the intersection owns its four ports");
+    Check(network.IntersectionOfNode(0) == 0, "a port maps to its intersection");
+    Check(network.IntersectionOfNode(4) == kInvalidLane,
+          "a boundary node has no intersection");
+
+    std::size_t movementLanes = 0;
+    for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(network.LaneCount());
+         ++i) {
+        const TrafficLane& lane = network.Lane(i);
+        Check(std::isfinite(lane.length), "every lane has a finite length");
+        Check(lane.points.size() >= 2, "every lane has at least two points");
+        Check(lane.speedLimit >= 0.0f && std::isfinite(lane.speedLimit),
+              "every lane has a finite speed limit");
+        const Vector3 start = network.LanePoint(i, 0.0f);
+        const Vector3 finish = network.LanePoint(i, lane.length);
+        Check(Distance(start, lane.points.front()) < 1.0e-3f,
+              "LanePoint(0) is the lane start");
+        Check(Distance(finish, lane.points.back()) < 1.0e-3f,
+              "LanePoint(length) is the lane end");
+        const Vector3 tangent = network.LaneTangent(i, lane.length * 0.5f);
+        Check(Near(Length(tangent), 1.0f, 1.0e-4f), "LaneTangent is unit length");
+        const Vector3 right = network.LaneRight(i, lane.length * 0.5f);
+        Check(Near(Dot(right, tangent), 0.0f, 1.0e-4f),
+              "LaneRight is perpendicular to the tangent");
+        float arc = -1.0f;
+        const float signedOffset =
+            network.ProjectOntoLane(i, network.LanePoint(i, lane.length * 0.5f), &arc);
+        Check(Near(signedOffset, 0.0f, 1.0e-3f),
+              "the lane centre projects to zero lateral offset");
+        Check(arc >= -1.0e-3f && arc <= lane.length + 1.0e-3f,
+              "the projected arc length is inside the lane");
+        Check(Near(network.LaneLength(i), lane.length),
+              "LaneLength agrees with the cached length");
+        Check(std::isfinite(network.DistanceToNearestLane(lane.points.front())),
+              "DistanceToNearestLane is finite");
+        if (lane.movement) {
+            ++movementLanes;
+            Check(lane.intersection == 0, "movement lanes belong to the intersection");
+            Check(lane.startIntersection == kInvalidLane,
+                  "a movement lane does not start at another intersection");
+        } else {
+            Check(lane.endIntersection == 0,
+                  "an approach lane enters the intersection");
+        }
+    }
+    Check(movementLanes == 4, "the four turn splines are classified as movements");
+
+    const TrafficLane& approach = network.Lane(0);
+    Check(!approach.successors.empty(), "the approach lane has successors");
+    for (std::uint32_t successor : approach.successors) {
+        Check(successor < network.LaneCount(), "successors are valid lane indices");
+        Check(network.Lane(successor).movement,
+              "an approach lane continues into a movement lane");
+    }
+
+    TrafficNetwork duplicate(graph);
+    bool sameGraph = duplicate.LaneCount() == network.LaneCount();
+    for (std::uint32_t i = 0; sameGraph && i < network.LaneCount(); ++i) {
+        sameGraph = FloatBits(duplicate.Lane(i).length) ==
+                        FloatBits(network.Lane(i).length) &&
+                    duplicate.Lane(i).successors.size() ==
+                        network.Lane(i).successors.size() &&
+                    duplicate.Lane(i).movement == network.Lane(i).movement;
+    }
+    Check(sameGraph, "the derived lane graph is deterministic");
+}
+
+void TestTrafficNetworkSimulation() {
+    using namespace ag3d::ai::v22;
+    const ag3d::pcg::RoadGraph graph = BuildTestGraph();
+
+    TrafficTuning tuning;
+    TrafficNetwork network(graph, tuning, 20261209u);
+    const std::uint32_t vehicleA = network.AddVehicle(0, 0.0f, 6.0f);
+    const std::uint32_t vehicleB = network.AddVehicle(0, 30.0f, 6.0f);
+    Check(vehicleA != kInvalidVehicle && vehicleB != kInvalidVehicle,
+          "AddVehicle accepts a valid lane");
+    Check(vehicleA != vehicleB, "vehicle ids are unique");
+    Check(network.VehicleCount() == 2, "both vehicles are registered");
+    Check(network.AddVehicle(0xFFFFFFFFu, 0.0f) == kInvalidVehicle,
+          "AddVehicle rejects an unknown lane");
+    Check(network.FindVehicle(vehicleA) != nullptr, "FindVehicle locates a vehicle");
+    Check(network.FindVehicle(0xFFFFFFFFu) == nullptr,
+          "FindVehicle returns null for an unknown id");
+
+    const TrafficVehicleState& initialA = network.FindVehicle(vehicleA)->State();
+    Check(Near(initialA.distanceAlong, 0.0f), "the vehicle starts at the requested arc");
+    Check(Near(Length(initialA.forward), 1.0f), "the initial forward is unit length");
+    Check(std::isfinite(initialA.position.x) && std::isfinite(initialA.position.z),
+          "the initial position is finite");
+    Finding(initialA.speed > 0.0f,
+            "TrafficVehicle() leaves state.speed = 0 and state.desiredSpeed = 0 "
+            "even when a cruise speed is requested; a freshly added vehicle "
+            "reports zero speed until it is stepped (F-07)");
+
+    // Fixed timestep / backlog bounding.
+    TrafficTuning burst = tuning;
+    burst.maxSubStepsPerStep = 2;
+    burst.fixedTimeStep = 1.0f / 60.0f;
+    TrafficNetwork burstNetwork(graph, burst, 7u);
+    const std::uint32_t burstId = burstNetwork.AddVehicle(0, 0.0f, 6.0f);
+    const float burstStart =
+        burstNetwork.FindVehicle(burstId)->State().distanceAlong;
+    burstNetwork.Step(10.0f);  // a huge frame must not spiral
+    const float burstEnd = burstNetwork.FindVehicle(burstId)->State().distanceAlong;
+    Check((burstEnd - burstStart) <=
+              2.0f * (1.0f / 60.0f) *
+                      burstNetwork.FindVehicle(burstId)->State().speed +
+                  1.0e-3f,
+          "a huge delta advances at most maxSubStepsPerStep fixed steps");
+    Check(Near(burstNetwork.Time(), 2.0f * (1.0f / 60.0f), 1.0e-5f),
+          "the network clock only advances by consumed sub-steps");
+
+    const float clockBefore = network.Time();
+    network.Step(-1.0f);
+    network.Step(0.0f);
+    Check(Near(network.Time(), clockBefore, 1.0e-6f),
+          "non-positive deltas do not advance the network clock");
+
+    // Long run: everything must stay finite and inside the road corridor.
+    TrafficNetwork longRun(graph, tuning, 4242u);
+    const std::uint32_t leader = longRun.AddVehicle(0, 0.0f, 8.0f);
+    const std::uint32_t follower = longRun.AddVehicle(0, 25.0f, 8.0f);
+    for (int tick = 0; tick < 4000; ++tick) {
+        longRun.Step(1.0f / 60.0f);
+        for (const TrafficVehicle& vehicle : longRun.Vehicles()) {
+            const TrafficVehicleState& state = vehicle.State();
+            Check(std::isfinite(state.position.x) && std::isfinite(state.position.y) &&
+                      std::isfinite(state.position.z),
+                  "vehicle positions must stay finite");
+            Check(std::isfinite(state.speed) && state.speed >= 0.0f,
+                  "vehicle speeds must stay finite and non-negative");
+            Check(std::isfinite(state.lateralError), "the lateral error must stay finite");
+            Check(std::abs(state.lateralError) <= 4.0f,
+                  "the lateral controller offset stays clamped");
+        }
+    }
+    const TrafficVehicleState& leaderState = longRun.FindVehicle(leader)->State();
+    const TrafficVehicleState& followerState = longRun.FindVehicle(follower)->State();
+    Check(leaderState.distanceAlong > 0.0f || leaderState.lane != 0,
+          "the leader made progress");
+    Check(followerState.gapToLeader > -1.0f,
+          "the follower never drives through the leader");
+    Check(longRun.FindVehicle(follower)->DistanceToNearestLane() < 12.0f,
+          "both vehicles stay within a road corridor");
+
+    // Determinism of the whole simulation.
+    TrafficNetwork simA(graph, tuning, 555u);
+    TrafficNetwork simB(graph, tuning, 555u);
+    static_cast<void>(simA.AddVehicle(0, 0.0f, 7.0f));
+    static_cast<void>(simA.AddVehicle(0, 22.0f, 7.0f));
+    static_cast<void>(simA.AddVehicle(1, 4.0f, 5.0f));
+    static_cast<void>(simB.AddVehicle(0, 0.0f, 7.0f));
+    static_cast<void>(simB.AddVehicle(0, 22.0f, 7.0f));
+    static_cast<void>(simB.AddVehicle(1, 4.0f, 5.0f));
+    float digestA[4096] = {};
+    float digestB[4096] = {};
+    std::size_t index = 0;
+    for (int tick = 0; tick < 400; ++tick) {
+        simA.Step(1.0f / 60.0f);
+        simB.Step(1.0f / 60.0f);
+        const auto& vehiclesA = simA.Vehicles();
+        const auto& vehiclesB = simB.Vehicles();
+        Check(vehiclesA.size() == vehiclesB.size(), "vehicle counts stay in sync");
+        for (std::size_t v = 0; v < vehiclesA.size(); ++v) {
+            const TrafficVehicleState& sa = vehiclesA[v].State();
+            const TrafficVehicleState& sb = vehiclesB[v].State();
+            digestA[index] = sa.position.x; digestB[index] = sb.position.x; ++index;
+            digestA[index] = sa.position.z; digestB[index] = sb.position.z; ++index;
+            digestA[index] = sa.speed;       digestB[index] = sb.speed;       ++index;
+            digestA[index] = sa.lateralError;
+            digestB[index] = sb.lateralError; ++index;
+            digestA[index] = static_cast<float>(sa.lane);
+            digestB[index] = static_cast<float>(sb.lane); ++index;
+            digestA[index] = sa.distanceAlong;
+            digestB[index] = sb.distanceAlong; ++index;
+        }
+    }
+    Check(HashFloats(digestA, index) == HashFloats(digestB, index),
+          "the traffic simulation is bit-identical for identical inputs");
+
+    simA.Reset();
+    Check(simA.VehicleCount() == 0, "Reset clears the vehicles");
+    Check(Near(simA.Time(), 0.0f), "Reset zeroes the network clock");
+}
+
+void TestTrafficReservations() {
+    using namespace ag3d::ai::v22;
+    const ag3d::pcg::RoadGraph graph = BuildTestGraph();
+    TrafficNetwork network(graph);
+
+    const std::uint32_t first = network.AddVehicle(0, 0.0f, 5.0f);
+    const std::uint32_t second = network.AddVehicle(1, 0.0f, 5.0f);
+    Check(network.ReservationOwner(0) == kInvalidVehicle,
+          "an intersection starts unowned");
+    Check(!network.HasReservation(first), "no vehicle owns anything at reset");
+    Check(network.ReservationOwner(0xFFFFFFFFu) == kInvalidVehicle,
+          "an unknown intersection has no owner");
+
+    Check(network.RequestReservation(0, first), "the first request is granted");
+    Check(network.ReservationOwner(0) == first, "the owner is recorded");
+    Check(network.HasReservation(first), "the owner reports its reservation");
+    Check(!network.RequestReservation(0, second), "the second request is queued");
+    Check(network.ReservationOwner(0) == first, "the queue does not steal ownership");
+    Check(network.ReservationOf(second) == kInvalidLane,
+          "a queued vehicle owns nothing");
+
+    network.ReleaseReservation(first);
+    Check(network.ReservationOwner(0) == kInvalidVehicle,
+          "releasing frees the intersection");
+    Check(!network.HasReservation(first), "the released vehicle holds nothing");
+    Check(network.RequestReservation(0, second),
+          "the queued vehicle can now take over");
+    Check(network.ReservationOwner(0) == second, "ownership transfers correctly");
+
+    Check(!network.RequestReservation(0xFFFFFFFFu, first),
+          "an unknown intersection cannot be reserved");
+    network.ReleaseReservation(0xFFFFFFFFu);  // must be inert
+    Check(network.ReservationOwner(0) == second,
+          "releasing an unknown vehicle changes nothing");
+    Check(network.FindVehicle(first) != nullptr, "vehicles survive a foreign release");
+}
+
+void TestTrafficKnownDefects() {
+    using namespace ag3d::ai::v22;
+    const ag3d::pcg::RoadGraph graph = BuildTestGraph();
+    TrafficNetwork network(graph);
+
+    // -------------------------------------------------------------------------
+    // FINDING F-01/F-02 -- the public lane/intersection accessors are unguarded.
+    // TrafficNetwork::Lane()/Intersection() and the geometry helpers index
+    // m_lanes/m_intersections with operator[] and are noexcept, so an
+    // out-of-range index is UB / std::terminate. Only valid indices are
+    // exercised here; the defect is recorded, not triggered.
+    // -------------------------------------------------------------------------
+    for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(network.LaneCount());
+         ++i) {
+        Check(&network.Lane(i) != nullptr, "Lane() returns a reference for a valid index");
+        Check(std::isfinite(network.LaneLength(i)), "LaneLength is finite");
+    }
+    Finding(true, "TrafficNetwork::Lane()/Intersection()/LanePoint()/LaneTangent()/"
+                  "LaneRight()/LaneLength()/LaneCurvature()/ProjectOntoLane()/"
+                  "DistanceToLane()/IsIntersectionBody()/LaneCornerLimit()/"
+                  "ChooseSuccessor() index m_lanes/m_intersections with operator[] "
+                  "and no bounds check, while being noexcept (F-01)");
+    Finding(true, "RoadNetwork::FollowLane recomputes the lane length (which "
+                  "linearly re-scans m_lanes) ~100 times per call, so the "
+                  "per-vehicle cost grows with the number of lanes (F-03)");
+
+    // -------------------------------------------------------------------------
+    // FINDING F-04 -- TrafficLane::groupMembers is never populated by Rebuild().
+    // The lane-change trigger in UpdateLaneChange() bails out on
+    // `info.groupMembers.size() < 2`, so a lane change can never start.
+    // -------------------------------------------------------------------------
+    bool anyGroupMembers = false;
+    bool anySharedGroup = false;
+    for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(network.LaneCount());
+         ++i) {
+        if (!network.Lane(i).groupMembers.empty()) {
+            anyGroupMembers = true;
+        }
+        for (std::uint32_t j = i + 1;
+             j < static_cast<std::uint32_t>(network.LaneCount()); ++j) {
+            if (network.Lane(i).fromNode == network.Lane(j).fromNode &&
+                network.Lane(i).toNode == network.Lane(j).toNode &&
+                network.Lane(i).group != kInvalidLane &&
+                network.Lane(i).group == network.Lane(j).group) {
+                anySharedGroup = true;
+            }
+        }
+    }
+    Check(anySharedGroup, "parallel lanes are grouped (m_groups is populated)");
+    Finding(!anyGroupMembers,
+            "TrafficLane::groupMembers is empty after Rebuild() - the lane-change "
+            "trigger in UpdateLaneChange() can never fire (dead feature, F-04)");
+
+    // No lane change can ever start today: after a long run with a slow leader
+    // ahead on a parallel-lane road, no vehicle reports laneChanging.
+    TrafficTuning tuning;
+    tuning.enableLaneChanges = true;
+    tuning.maxSubStepsPerStep = 8;
+    TrafficNetwork jam(graph, tuning, 31337u);
+    const std::uint32_t blocker = jam.AddVehicle(8, 0.0f, 2.0f);
+    const std::uint32_t chaser = jam.AddVehicle(8, 12.0f, 12.0f);
+    Check(blocker != kInvalidVehicle && chaser != kInvalidVehicle,
+          "the jam test vehicles were created");
+    for (int tick = 0; tick < 1800; ++tick) {
+        jam.Step(1.0f / 60.0f);
+    }
+    Finding(!jam.FindVehicle(chaser)->State().laneChanging,
+            "no vehicle ever enters a lane change even when boxed in behind a "
+            "slow leader on a parallel-lane road (groupMembers is never filled, "
+            "F-04)");
+}
+
+} // namespace
+
+int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+
+    TestAIMath();
+    TestTaskFSMStructure();
+    TestTaskFSMIdleCycle();
+    TestTaskFSMPatrol();
+    TestTaskFSMCombat();
+    TestTaskFSMFleeAndDrive();
+    TestTaskFSMDeterminism();
+    TestPerceptionSenses();
+    TestPerceptionMemory();
+    TestRoadNetworkTopology();
+    TestRoadNetworkProjection();
+    TestRoadNetworkLaneFollowing();
+    TestRoadNetworkTrafficLights();
+    TestPopulationSpawnerBasics();
+    TestPopulationSpawnerAnchorsAndRng();
+    TestTrafficNetworkGraph();
+    TestTrafficNetworkSimulation();
+    TestTrafficReservations();
+    TestTrafficKnownDefects();
+
+    std::printf("v22r_b03 AI audit: %d checks run, %d failures, %d findings.\n",
+                g_checks, g_failures, g_findings);
+    if (g_failures != 0) {
+        std::printf("v22r_b03 AI audit: FAILED\n");
+        return 1;
+    }
+    std::printf("v22r_b03 AI audit: PASS\n");
+    return 0;
+}
+

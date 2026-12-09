@@ -424,3 +424,81 @@ void Test_Suspension_header_contracts() {
     s.ApplySuspension();  // stub: must be safe to call
     Check(true, "ApplySuspension stub must be callable");
 }
+
+// [idx 154] src/Renderer/DebugLineBatcher.cpp reviewed. BUGS: (1) AddLine computes
+// `offset = current_vertex_count * vertex_stride` (BYTES) but indexes `DebugVertex* verts`
+// with it, so writes land at byte current_vertex_count*stride*sizeof(DebugVertex) - wrong
+// location and OOB past the buffer after ~max_lines*2/sizeof(DebugVertex) lines
+// (heap corruption). (2) vertex/index buffers are created on D3D12_HEAP_TYPE_DEFAULT but
+// AddLine calls Map() on the DEFAULT-heap buffer, which is invalid (only UPLOAD/READBACK
+// are mappable) - on real drivers Map fails and no line is ever written.
+// (3) uint32 overflow: max_lines*2 and max_vertex_count*vertex_stride can wrap for
+// max_lines > 2^30. (4) Submit passes SizeInBytes=index_stride(4) in the IBV.
+// Test below reproduces the addressing math to pin the contract.
+void Test_DebugLineBatcher_offset_contract() {
+    struct DebugVertexLike { float pos[4]; float color[4]; };  // 32 bytes in this layout
+    constexpr std::uint32_t vertexStride = sizeof(DebugVertexLike);
+    constexpr std::uint32_t maxLines = 1024;
+    const std::uint32_t maxVertexCount = maxLines * 2;
+    const std::uint64_t vbBytes = static_cast<std::uint64_t>(maxVertexCount) * vertexStride;
+    std::vector<DebugVertexLike> buffer(maxVertexCount);
+    // Correct pattern: index in VERTEX units.
+    for (std::uint32_t count = 0; count + 2 <= maxVertexCount; count += 2) {
+        buffer[count].pos[0] = 1.0f;       // verts[count]
+        buffer[count + 1].pos[0] = 2.0f;   // verts[count+1]
+    }
+    Check(buffer[2].pos[0] == 1.0f, "vertex-unit indexing must address the right slots");
+    // Buggy pattern from the source: byte offset used as vertex index.
+    std::uint64_t buggyWriteByte = 0;
+    for (std::uint32_t count = 2; count + 2 <= maxVertexCount; count += 2) {
+        const std::uint32_t offset = count * vertexStride;          // bytes, as in source
+        buggyWriteByte = static_cast<std::uint64_t>(offset) * vertexStride;  // verts[offset]
+        if (buggyWriteByte + sizeof(DebugVertexLike) > vbBytes) {
+            break;
+        }
+    }
+    Check(buggyWriteByte + sizeof(DebugVertexLike) > vbBytes,
+          "byte-offset-as-vertex-index math must go out of bounds (reproduces the OOB)");
+    Check(static_cast<std::uint32_t>(maxLines * 2) == maxVertexCount,
+          "maxLines*2 must not overflow for sane maxLines");
+}
+
+// [idx 168] src/Shaders/ReHumanSkin.hlsl reviewed (dxc SM5.0 vs_5_0/ps_5_0 compile clean,
+// with and without REHUMAN_SKINNED). Observations: blendIndices not clamped to 64 in the
+// skinned path (relies on CPU-side validation that bone count <= 64); PSMain never applies
+// FogColor/FogParams though they are in the Frame cbuffer. Source-scan test below.
+#include <fstream>
+void Test_ReHumanSkin_shader_source_scan() {
+    std::ifstream file("src/Shaders/ReHumanSkin.hlsl");
+    if (!file) {
+        file.open("F:/AG3D/AG3dC++/src/Shaders/ReHumanSkin.hlsl");
+    }
+    Check(file.is_open(), "ReHumanSkin.hlsl should be readable for the source-scan test");
+    if (!file.is_open()) return;
+    std::string source((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    Check(source.find("VSMain") != std::string::npos, "shader must expose VSMain");
+    Check(source.find("PSMain") != std::string::npos, "shader must expose PSMain");
+    Check(source.find("SampleCmpLevelZero") != std::string::npos, "shadow sampling should use comparison sampler");
+    Check(source.find("[unroll]") != std::string::npos, "fixed-bound loops should be unrolled for SM5.0");
+    Check(source.find("BoneMatrices[64]") != std::string::npos, "skinned path should use a 64-bone palette");
+}
+
+// [idx 182] src/Shaders/v22fx/ParticleV2.hlsl reviewed (dxc SM5.0 vs_5_0/ps_5_0 compile clean).
+// Observations: emissive is scaled twice in PSMain (ageLife.w already includes Extra.z,
+// then multiplied by emissive again); billboard corner decode assumes exactly 6 verts per
+// instance (SV_VertexID%6) - must match the CPU-side particle vertex layout.
+#include <fstream>
+void Test_ParticleV2_shader_source_scan() {
+    std::ifstream file("src/Shaders/v22fx/ParticleV2.hlsl");
+    if (!file) {
+        file.open("F:/AG3D/AG3dC++/src/Shaders/v22fx/ParticleV2.hlsl");
+    }
+    Check(file.is_open(), "ParticleV2.hlsl should be readable for the source-scan test");
+    if (!file.is_open()) return;
+    std::string source((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    Check(source.find("VSMain") != std::string::npos, "shader must expose VSMain");
+    Check(source.find("PSMain") != std::string::npos, "shader must expose PSMain");
+    Check(source.find("SV_VertexID") != std::string::npos, "billboard UV decode should use SV_VertexID");
+    Check(source.find("% 6u") != std::string::npos, "corner decode must assume a 6-vertex quad");
+    Check(source.find("HeightFog") != std::string::npos, "particles should apply height fog");
+}

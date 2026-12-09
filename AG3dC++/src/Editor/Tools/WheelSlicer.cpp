@@ -112,9 +112,12 @@ TriangleSliceResult SliceTriangleCylinder(
             // then radial vector must have length = radius.
             // Actually, the intersect point we computed is already inside/outside.
             // We'll just use it as the interpolation point.
-            result.v[inside_count] = intersect;
-            result.i[inside_count] = idx[i];  // use first vertex index as placeholder
-            inside_count++;
+            // Guard: v[3]/i[3] hold at most 3 vertices — never write past them.
+            if (inside_count < 3) {
+                result.v[inside_count] = intersect;
+                result.i[inside_count] = idx[i];  // use first vertex index as placeholder
+                inside_count++;
+            }
         }
     }
 

@@ -246,7 +246,9 @@ void GameplayCamera::UpdateFreeCam(float deltaSeconds, const CameraInput& input)
 }
 
 CameraTransform GameplayCamera::Update(float deltaSeconds, const CameraInput& input) {
-    const float delta = std::max(0.0f, deltaSeconds);
+    // Clamp dt like every other simulator: an unbounded delta makes the spring
+    // sub-stepper spin at 120 Hz for minutes (editor hang).
+    const float delta = std::clamp(deltaSeconds, 0.0f, 0.05f);
     const bool wasInitialized = m_initialized;
 
     if (!m_initialized) {
