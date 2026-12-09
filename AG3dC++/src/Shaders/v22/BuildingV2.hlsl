@@ -46,6 +46,256 @@ Texture2D Albedo    : register(t0);
 Texture2D ShadowMap : register(t1);
 Texture3D<float4> CloudNoiseTexture : register(t3);
 SamplerState LinearSampler          : register(s0);
+
+// --- helpers shared with BuildingPBR.hlsl (copied so this file compiles standalone) ---
+float3 GlassSky(float3 R, float3 L, float3 tint, float skyMix)
+{
+    float3 sky = SkyRadiance(R, L, SunColor.rgb);
+    const float3 skyTint =
+        lerp(float3(0.42f, 0.64f, 0.90f), tint * 2.0f + 0.05f, 0.35f);
+    const float up = saturate(R.y * 0.5f + 0.55f);
+    sky = lerp(sky, skyTint * (0.88f + 0.55f * up), skyMix);
+    return sky;
+}
+
+InteriorSample InteriorMapping(float2 uv, float3 N, float3 V, float3 tint,
+                               float litBias, float detail,
+                               float bayWidth, float floorHeight)
+{
+    const float3 L = normalize(SunDir.xyz);
+    const float groundH = 4.5f;
+    const float bay = max(bayWidth, 1.2f);
+    const float floorH = max(floorHeight, 2.4f);
+
+    // Align the room grid to the real bays and storeys. Podium floors use
+    // the 4.5 m tall ground storey, everything above uses the tower pitch.
+    float gridY;
+    if (uv.y < groundH)
+        gridY = uv.y / groundH;
+    else
+        gridY = 1.0f + (uv.y - groundH) / floorH;
+    const float2 grid = float2(uv.x / bay, gridY);
+    const float2 cell = floor(grid);
+    const float2 cellUV = frac(grid);
+
+    // Per-room stable state.
+    const float h0 = Hash21(cell);
+    const float h1 = Hash21(cell * 1.37f + float2(11.7f, 3.1f));
+    const float h2 = Hash21(cell * 0.71f + float2(5.3f, 21.9f));
+    const float h3 = Hash21(cell * 2.13f + float2(31.4f, 9.7f));
+    const float h4 = Hash21(cell * 3.71f + float2(7.9f, 17.3f));
+    const float h5 = Hash21(cell * 0.53f + float2(43.1f, 2.7f));
+
+    // Facade tangent frame from the true normal, so curved towers work too.
+    const float3 upAxis = float3(0.0f, 1.0f, 0.0f);
+    float3 tangent = cross(upAxis, N);
+    tangent = length(tangent) > 1.0e-4f ? normalize(tangent)
+                                        : float3(1.0f, 0.0f, 0.0f);
+
+    // Ray direction in cell units: x along the bay, y up the storey, z into
+    // the wall. z is clamped so a grazing view never marches to infinity.
+    const float3 viewInto = -V;
+    float3 d = float3(dot(viewInto, tangent) / bay,
+                      dot(viewInto, upAxis) / floorH,
+                      dot(viewInto, -N) / bay);
+    d.z = max(d.z, 0.12f);
+    d = normalize(d);
+
+    // Room depth in cell widths, so a wide bay also gets a deep room.
+    const float depthCells = 0.90f + h2 * 1.50f;
+
+    // First hit of the ray with the five room planes.
+    const float tx = d.x > 0.0f
+                         ? (1.0f - cellUV.x) / max(d.x, 1.0e-4f)
+                         : (d.x < 0.0f ? -cellUV.x / min(d.x, -1.0e-4f)
+                                       : 1.0e6f);
+    const float ty = d.y > 0.0f
+                         ? (1.0f - cellUV.y) / max(d.y, 1.0e-4f)
+                         : (d.y < 0.0f ? -cellUV.y / min(d.y, -1.0e-4f)
+                                       : 1.0e6f);
+    const float tz = depthCells / max(d.z, 1.0e-4f);
+    const float t = min(tx, min(ty, tz));
+    const float3 q = float3(cellUV, 0.0f) + d * t;
+
+    const bool backWall = t >= tz - 1.0e-3f;
+    const bool ceilingWall = !backWall && d.y >= 0.0f && t >= ty - 1.0e-3f;
+    const bool floorWall = !backWall && d.y < 0.0f && t >= ty - 1.0e-3f;
+
+    // Day / night weighting. Lit rooms are subtle under a noon sun and glow
+    // at dusk and night, when the interior light dominates the pane.
+    const float night = saturate(1.0f - smoothstep(-0.05f, 0.22f, L.y));
+    // v22: ground-floor rooms are slightly more likely to be lit at night
+    // (shops stay open), upper floors follow the authored lit fraction.
+    const float lit = saturate((litBias + (grid.y < 1.0f ? 0.12f : 0.0f) - h0) *
+                               3.2f + 0.58f);
+    float litGlow = lit * (0.30f + 0.70f * night);
+    // v22: a rare faulty lamp flickers at night - deterministic per room, so
+    // the pattern is stable frame to frame.
+    const float h6 = Hash21(cell * 4.31f + float2(3.7f, 29.3f));
+    litGlow *= 1.0f - 0.22f * step(0.965f, h6) *
+               (0.5f + 0.5f * sin(Misc.x * 9.0f + h6 * 91.0f)) * night;
+
+    // Room lamp: warm, cool or neutral, with a per-room intensity.
+    const float3 warmLight = float3(1.10f, 0.78f, 0.50f);
+    const float3 coolLight = float3(0.66f, 0.80f, 1.00f);
+    float3 lampCol = lerp(coolLight, warmLight, step(0.5f, h1));
+    lampCol = lerp(lampCol, float3(0.95f, 0.95f, 0.90f),
+                   step(0.76f, h4) * 0.6f);
+    lampCol *= 0.78f + 0.52f * h4;
+
+    // Wall palette: warm plaster, cool grey or terracotta.
+    const float3 wallWarm = float3(0.74f, 0.67f, 0.56f);
+    const float3 wallCool = float3(0.55f, 0.62f, 0.68f);
+    const float3 wallTerra = float3(0.68f, 0.46f, 0.36f);
+    float3 wallCol = h5 < 0.52f
+                         ? wallWarm
+                         : (h5 < 0.84f ? wallCool : wallTerra);
+
+    // Ceiling panel + point light near the back of the room.
+    const float3 lampPos = float3(0.5f, 0.97f, depthCells * 0.55f);
+    const float3 dl = (q - lampPos) * float3(bay, floorH, bay);
+    const float lampAtten = 1.0f / (1.0f + 0.20f * dot(dl, dl));
+    const float3 roomAmbient =
+        float3(0.10f, 0.12f, 0.16f) * (0.45f + 0.55f * night);
+    const float3 roomLight =
+        roomAmbient + lampCol * (0.22f + 1.95f * litGlow) * lampAtten;
+
+    float3 albedo = wallCol;
+    float3 emissive = float3(0.0f, 0.0f, 0.0f);
+
+    if (backWall)
+    {
+        // Painted plaster with a darker wainscot at the bottom.
+        albedo *= lerp(0.80f, 1.0f, smoothstep(0.0f, 0.42f, q.y));
+        // Low cabinet / sofa silhouette.
+        const float fx0 = 0.08f + 0.38f * h3;
+        const float fWidth = 0.24f + 0.32f * h4;
+        if (q.y < 0.20f + 0.18f * h2 && q.x > fx0 &&
+            q.x < fx0 + fWidth)
+            albedo = float3(0.12f, 0.10f, 0.09f) + wallCol * 0.16f;
+        // Wall art / TV.
+        const float px = 0.28f + 0.40f * h1;
+        const float py = 0.46f + 0.18f * h0;
+        if (abs(q.x - px) < 0.17f && abs(q.y - py) < 0.12f)
+        {
+            albedo = lerp(float3(0.08f, 0.07f, 0.06f),
+                          float3(0.36f, 0.20f, 0.28f), h4);
+            if (h3 > 0.60f)
+                emissive += float3(0.25f, 0.44f, 0.78f) *
+                            (0.55f + 0.45f * sin(Misc.x * 1.7f + h5 * 8.0f));
+        }
+        // Curtains gathering at both jambs.
+        const float curtain = smoothstep(0.90f, 1.0f, q.x) +
+                              smoothstep(0.10f, 0.0f, q.x);
+        albedo = lerp(albedo, wallCol * 1.08f, saturate(curtain) * 0.65f);
+    }
+    else if (ceilingWall)
+    {
+        albedo = float3(0.86f, 0.86f, 0.83f);
+        const float2 pc = frac(float2(q.x * 3.0f, q.z * 1.7f) + 0.5f);
+        const float panel = step(0.22f, pc.x) * step(pc.x, 0.78f) *
+                            step(0.28f, pc.y) * step(pc.y, 0.72f);
+        if (litGlow > 0.02f && panel > 0.5f)
+            emissive += lampCol * (0.9f + 2.4f * litGlow);
+        albedo *= 0.74f + 0.26f * panel;
+    }
+    else if (floorWall)
+    {
+        const float wood = step(0.55f, h5);
+        albedo = lerp(float3(0.27f, 0.17f, 0.10f),
+                      float3(0.35f, 0.33f, 0.30f), wood);
+        // Sheen from the ceiling panels.
+        albedo += lampCol * litGlow * 0.22f / (1.0f + 6.0f * q.z);
+    }
+    else
+    {
+        // Side wall / partition; a faint band marks a structural column.
+        albedo = wallCol * 0.72f;
+        if (abs(q.z - depthCells * 0.52f) < 0.035f)
+            albedo *= 1.18f;
+    }
+
+    // Corner contact shadow behind the window and under the ceiling.
+    const float cornerAO =
+        1.0f - 0.32f * (smoothstep(0.90f, 1.0f, q.x) +
+                        smoothstep(0.10f, 0.0f, q.x));
+    const float ceilAO = 1.0f - 0.18f * smoothstep(0.80f, 1.0f, q.y);
+
+    float3 roomColour = (albedo * roomLight + emissive) * cornerAO * ceilAO;
+
+    // Venetian blinds drop from the top of some panes. They sit in front of
+    // the room, so they are applied in pane space, not room space.
+    const float blindMask =
+        step(0.62f, h3) * smoothstep(0.94f, 0.52f, cellUV.y);
+    const float slats = 0.55f + 0.45f * sin(cellUV.y * 150.0f);
+    roomColour *= lerp(1.0f, slats, blindMask * 0.72f);
+
+    // Per-pane glass tint: slightly different hue / density for every pane.
+    float3 paneTint = tint * (0.78f + 0.44f * h4);
+    paneTint = lerp(paneTint, paneTint.gbr, h5 * 0.18f);
+
+    const float NoV = saturate(dot(N, V));
+    const float fresnel = saturate(0.04f + 0.96f * pow(1.0f - NoV, 5.0f));
+    const float3 R = reflect(-V, N);
+    const float3 sky = GlassSky(R, L, tint, 0.52f + 0.18f * h4);
+    const float sunGlint = pow(saturate(dot(R, L)), 320.0f) * 3.2f;
+
+    const float3 darkGlass = float3(0.035f, 0.085f, 0.130f) *
+                             (0.70f + 0.60f * h5);
+    const float3 transmitted = roomColour * (0.55f + 0.90f * paneTint);
+
+    // Ground-floor glazing is drawn over a modelled shop interior: keep the
+    // fake parallax out of the way and show mostly reflection plus a hint of
+    // the room, so the real tiles and counters read through the blend.
+    const bool storefront = uv.y < 4.6f || Extra3.w > 0.5f;
+
+    float3 glass;
+    if (storefront)
+    {
+        glass = darkGlass * 0.55f +
+                sky * (0.16f + 0.70f * fresnel) +
+                transmitted * 0.05f +
+                SunColor.rgb * sunGlint * 0.45f;
+    }
+    else
+    {
+        glass = transmitted * (0.28f + 0.72f * litGlow) +
+                darkGlass * (1.0f - fresnel * 0.70f) +
+                sky * fresnel * (1.20f + 0.40f * h4) +
+                SunColor.rgb * sunGlint;
+    }
+
+    // Mullions: narrow dark anodised aluminium with a sky glint on the core.
+    const float2 fw = max(fwidth(grid), float2(1.0e-4f, 1.0e-4f));
+    const float2 edge = min(cellUV, 1.0f - cellUV);
+    const float aa = clamp(max(fw.x, fw.y) * 1.5f, 0.004f, 0.035f);
+    const float frame = saturate(1.0f - smoothstep(aa * 0.30f,
+                                                   aa * 0.30f + 0.012f,
+                                                   min(edge.x, edge.y)));
+    const float frameCore = saturate(1.0f - smoothstep(
+        aa * 0.10f, aa * 0.10f + 0.005f, min(edge.x, edge.y)));
+    const float3 anodised = float3(0.040f, 0.045f, 0.052f) *
+                            (0.65f + 0.50f * h4);
+    const float3 mullion = anodised +
+                           sky * (0.045f + 0.10f * frameCore) +
+                           float3(0.10f, 0.105f, 0.115f) * frameCore;
+    glass = lerp(glass, mullion, frame * detail);
+    // Dark recess right at the jamb, before the mullion starts.
+    glass *= lerp(0.58f, 1.0f,
+                  smoothstep(0.0f, 0.028f, min(edge.x, edge.y)));
+
+    // Distance and grazing-angle fade to the averaged sky reflection.
+    const float3 smoothGlass =
+        sky * (0.30f + 0.55f * fresnel) + darkGlass * 1.15f;
+    glass = lerp(smoothGlass, glass, saturate(0.35f + detail * 0.65f));
+
+    InteriorSample result;
+    result.colour = max(glass, 0.0f);
+    result.emissive = 0.0f;
+    return result;
+}
+
+
 SamplerComparisonState ShadowSampler : register(s1);
 
 // Vertex input / output (identical to BuildingPBR.hlsl)
