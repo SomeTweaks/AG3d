@@ -1,402 +1,171 @@
-﻿# AG3D v22 Audit — crash root-cause, contracts, dead code, perf, determinism
-
-Scope: read-only audit of `F:\AG3D\AG3dC++\src` (133 files), `F:\AG3D\AG3dC++\ENGINE_DOCS.md`, `CMakeLists.txt`, `tools\`, `docs\`, and `F:\AG3D\Release\editor_crash.txt`. No source file was modified; this document is the only file written.
-
-Crash input (`F:\AG3D\Release\editor_crash.txt`): `0xC0000374` (STATUS_HEAP_CORRUPTION) raised in `RtlFreeHeap` -> `ucrtbase!free_base` -> `std::default_delete<ag3d::editor::Texture2D>::operator()` called from `EditorApp::Impl::Shutdown` (`EditorApp.cpp:2039` in the built binary; current source line `2038`, a 1-line drift). `WinMain` (`EditorMain.cpp:1702`) is just the top of the stack.
-
----
-
-## 1. Crash root-cause analysis
-
-### S1 (definitive, very high confidence): `whiteTexture` has TWO owners — double-free at shutdown
-
-The crash is not an earlier buffer overrun; it is a deterministic double-`delete` of the same `Texture2D`.
-
-Ownership chain:
-
-1. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:1172` — `textureCache` is `unordered_map<string, unique_ptr<Texture2D>>`: **it owns** every texture returned by `CreateTexture`.
-2. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:4211-4216` — `CreateTexture()` first checks `textureCache` and returns `found->second.get()` (a non-owning raw pointer) on a hit.
-3. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:4218` — a fresh `unique_ptr<Texture2D>` is created.
-4. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:4247`, `:4263`, `:4334` — on **every** success/failure path the `unique_ptr` is `std::move`d into `textureCache`. `:4333-4336` then returns the raw pointer to the caller; it is also pushed into `pendingTextures` (non-owning).
-5. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:1170` — `std::unique_ptr<Texture2D> whiteTexture;` is a **second owning pointer**.
-6. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:3398-3401` — `CreateWhiteTexture()` does `whiteTexture.reset(CreateTexture("__white", white, 1, 1));`, wrapping the cache-owned raw pointer in a second `unique_ptr`.
-7. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:1851` — `Impl::Shutdown()` calls `textureCache.clear()`, deleting the `Texture2D` (and its `vector`/`string`/`ComPtr` members).
-8. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:2038` — `whiteTexture.reset();` calls `delete` **again** on the dangling pointer. `default_delete<Texture2D>::operator()` -> `free()` -> heap header already freed -> `0xC0000374`. This exactly matches frame[10]/frame[11] of the log.
-
-Corroborating details:
-- `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:13670-13674` — public `Shutdown()` invokes `Impl::Shutdown()` and then `m_impl.reset()`; the double-free already happens inside `Impl::Shutdown`, so the later destructor is irrelevant.
-- `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:13660-13664` — the **Initialize failure path** has the same bug: if `CreateWhiteTexture()` succeeds (`:1760`) and a later step fails, `m_impl.reset()` destroys `textureCache` (first delete) and `whiteTexture` (second delete). Any partial initialization also crashes.
-- A repo-wide grep for `.reset(<expression>)` found only `:3400`, i.e. `whiteTexture` is the **only** aliased owner in the codebase; all other texture aliases (`foliageAtlas` `:1173`, `grassBladeMaskAtlas` `:1174`, `treeBark*` `:1175-1178`, `grassTexture`/`proceduralTerrainTexture` `:1152-1153`) are plain raw pointers and safe.
-- `F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp:1706-1708` — the existing comment "Wait for all submitted work before EditorApp tears down mapped heaps ... (fixes shutdown heap corruption)" is a misdiagnosis: `g_app.WaitForGpu()` cannot prevent a CPU-side double-`delete`. The comment should be corrected with the fix.
-
-**Concrete fix (minimal, preserves current API):**
-- `EditorApp.cpp:1170`: change to `Texture2D* whiteTexture = nullptr;` (non-owning alias, consistent with the other cached texture aliases).
-- `EditorApp.cpp:3400`: `whiteTexture = CreateTexture("__white", white, 1, 1); return whiteTexture != nullptr;`
-- `EditorApp.cpp:12037`: replace `Texture2D* white = whiteTexture.get();` with `Texture2D* white = whiteTexture;`.
-- `EditorApp.cpp:2038`: replace `whiteTexture.reset();` with `whiteTexture = nullptr;` (no delete) — or delete the line, since `textureCache.clear()` at `:1851` is the single owner.
-
-**Preferred systemic fix:** make `textureCache` the sole owner and ban owning aliases: add a helper that only returns cached raw pointers (`GetOrCreateTexture`), convert all `unique_ptr<Texture2D>` members to raw pointers, and add a debug ownership check/assert that no `unique_ptr` is constructed from a `CreateTexture`/`LoadTexture` return value. Add a regression test (Initialize -> Shutdown, and a forced Initialize-failure path) under ASan/`_CrtSetDbgFlag` to catch double-free and use-after-free.
-
-### S2 (medium): `CreateTexture` mip upload trusts `GetCopyableFootprints` without bounds validation
-
-`F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:4257-4259` obtains `footprints/rows/rowSizes/uploadSize`; `:4304-4315` writes `uploadBytes + footprint.Offset + y*RowPitch` for every mip with no check that `Offset + RowPitch*mipHeight <= uploadSize`. D3D12 normally guarantees this, but a malformed driver/adapter or a future layout change would smash the upload heap and could corrupt adjacent allocator metadata. Fix: validate each footprint (`Offset`, `RowPitch >= mipWidth*4`, end offset) against `uploadSize` before the `memcpy` loop and fail cleanly.
-
-### S3 (low): texture decode size is not validated before `DownscaleRgba`
-
-`F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:1683-1688` copies `sourceWidth*sourceHeight*4` bytes from the caller buffer, and `:1708` indexes it; `:5641-5645` passes `texture.pixels.data()` with only `texture.width`/`height` (checked `:5628-5633`) but **no check that `texture.pixels.size() == width*height*4`**. `LoadTexture` (`:4400`, `:4409`) uses `stbi_load` which is self-consistent, so this is not the observed crash; packed assets could cause OOB reads. Fix: add the size check before `DownscaleRgba`.
-
-### S4 (low, defensive): unchecked frame-index / particle-count writes
-
-- `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:12081-12082` — `memcpy(frameCBMapped[frameIndex], &frame, sizeof(frame));` has no `frameIndex >= kFrameCount` guard, unlike `:8167`, `:9409`, `:9542`. Today `frameIndex` comes from `swapchain->GetCurrentBackBufferIndex()` with `kBackBufferCount = 2` (`EditorMain.cpp:125`, `:610`, `:673`), matching `kFrameCount = 2` (`EditorApp.cpp:100`), so it cannot fire — but add the same guard for safety.
-- `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:13053-13055` — `memcpy(sandParticleVertexMapped[frameIndex], ..., size*sizeof(MeshVertex))` relies on the particle caps at `:8821`, `:8853`, `:8947`, `:8968` rather than an explicit `vertexCount <= kMaxSandParticleVertices` check against the buffer created at `:8591-8592`. Arithmetic shows capacity is sufficient (512*24 + 512*24 = 24576; dust billboards replace rather than add octahedra), but add an assertion/clamp so a future particle source cannot overflow the upload heap.
-- `F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp:1406-1409` — `_snprintf_s(..., _TRUNCATE)` returns `-1` on truncation and the result is added to `written`; with a 4096-byte buffer and the `written < sizeof(buffer)-400` guard no OOB occurs today, but use the non-truncating return convention or recompute `written` explicitly.
-
-Negative findings (searched, no corruption pattern found): no raw `new[]`/`delete[]`, no `malloc/free`, no manual `Release()/AddRef()`, no `memcpy` in `src/PCG`, `src/Renderer`, `src/World`, `src/Environment` or `src/Assets`. All `memcpy` sites in `EditorApp.cpp` (`:506-559`, `:3388`, `:4309`, `:4424`, `:4431`, `:4481`, `:4488`, `:4715`, `:5409`, `:5412`, `:5586`, `:5588`, `:6166`, `:8201`, `:9535`, `:9733`, `:12082`, `:13053`) were inspected; sizes match their destination buffers. `FoliagePhysicsCB` is 1280 bytes by construction (`EditorApp.cpp:209-215`, 64 colliders × 16 B + 30 × 16 B) and its only write (`:8201`) uses `sizeof(constants)`. Map/Unmap pairs are balanced in `Shutdown` (`:1895-1907`, `:1916-1929`, `:2000-2037`). The sand/frame `kFrameCount` loops are correctly bounded.
-
----
-
-## 2. Contract violations
-
-Contracts from `F:\AG3D\AG3dC++\ENGINE_DOCS.md:179-181`.
-
-| Contract | Status | Evidence / issue |
-| --- | --- | --- |
-| Y-up | OK | `BuildingGenerator.h:8` (`Y = 0` street level); `EditorApp.cpp:9832` uses up `(0,1,0,0)`; no Z-up code found. |
-| Left-handed | OK | `EditorApp.cpp:9834` `XMMatrixPerspectiveFovLH`, `:11989` `XMMatrixOrthographicLH`, `:9832` `XMMatrixLookAtLH`; `BuildingGenerator.h:8`. |
-| CW winding (`FrontCounterClockwise=FALSE`) | OK in code, stale doc | `EditorApp.cpp:2790` and `:3132` explicitly set `FALSE`; all other PSOs leave the D3D12 default. Building quads emit `(0,2,1)/(0,3,2)` (`BuildingGenerator.cpp:211-234`) which is CW in screen space with Y-down. OBJ faces keep their CCW input order (`EditorApp.cpp:735-739`), which is correct for D3D12 default front-face. `EditorMain.cpp:5-8` still carries a **v16 build stamp** ("rebuilt 2026-12-07") in a v21/v22 tree — update or remove. |
-| `BuildingVertex` == 48 B | OK | `BuildingGenerator.h:52-58` `static_assert`; cross-checked against `MeshVertex` in `EditorApp.cpp:6158-6159`. |
-| Monotonic tier taper (upper ⊆ lower) | OK code, weak guard | `BuildingGenerator.cpp:1131-1168` clamps every upper footprint to the lower one and repairs degenerate widths to ≥1.5 m. The final invariant check is `assert` (`:1164-1168`), **disabled in Release**; the clamping itself is unconditional, so behavior is correct, but convert the assert into a runtime validation that returns an error for future archetypes. |
-| C++20 | OK | `CMakeLists.txt:4-5` `CMAKE_CXX_STANDARD 20` / required; `std::span` uses are C++20 (`SpatialSpline.h:31`, `ActiveRagdoll.h:151`, `SpatialOctree.h:70`). |
-| D3D12 | OK | `CMakeLists.txt:345` links `d3d12`; renderer is D3D12-only (`src/Renderer/D3D12Device.h:15-29`). |
-| Shader model 5.0 | OK in build, violation in docs | All compiles use `vs_5_0`/`ps_5_0` (`EditorApp.cpp:2540-2601`, `:2606-2627`, `:2971`; `tools/validate_shaders.py:27-79`; `tools/v21_verify.cmd:67-89`). **But** `F:\AG3D\AG3dC++\Website\index.html:200` advertises "Shader Model 6.0+" — contradicts the 5.0 contract and the actual `fxc` targets. Fix the website text to SM5.0. |
-| 33.3 ms/frame (30 FPS) on RDNA 3.5 / Series S | Not demonstrated; partial conflict | No automated 33.3 ms gate exists. Only CPU logs: `EditorMain.cpp:1659-1673` (ui/submit/frame) and `EditorApp.cpp:11560-11578` (RENDER breakdown). `Website/index.html:146` says a vague "30–60 FPS (RDNA 2 / 3.5)". `ReHumanLod.h:31` hard-codes a **16.667 ms** budget and `ReHumanPanel.cpp:382,385` labels results "60 fps budget" — inconsistent with the 33.3 ms Series S target (over-restrictive, not a breach of the budget itself). `ReHumanLod.cpp:36-66` estimates are planning numbers, not measurements (`docs/REHUMAN.md:134-136,211-213`). Recommend a Series S / RDNA 3.5 capture that asserts `frameMs <= 33.3` and parameterize the ReHuman budget per platform. |
-
-Additional note: `EditorApp.cpp:13670-13674` / `:1848-2038` still tears down CPU-owned GPU resources based only on `WaitForGpu()` (EditorMain.cpp:1707), which does not address S1.
-
----
-
-## 3. TODOs / dead code / stubs
-
-- `F:\AG3D\AG3dC++\src\Core\ProjectSerializer\ProjectSerializer.cpp:86-95` — the only `TODO` in `src/`: nine serialization sections (terrain chunks, model refs, interiors, map icons, buildings, road splines, vehicles, missions, audio) are not written. Corresponding parameters are commented out at `:66-74` and `archive.section_count = 0` at `:79`; saved `.agproj` files silently lose all scene content.
-- `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:11599-11604` — full ReHuman pose is computed every frame and discarded (`(void)pose` at `:11603`); skinned rendering is explicitly unwired (`docs/REHUMAN.md:207-210`). Either render it or gate the update behind a flag.
-- `F:\AG3D\AG3dC++\src\PCG\BuildingGenerator.h:37` — `#include <random>` is unused; the generator uses its own `Rng` (`BuildingGenerator.cpp:100-127`).
-- `F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp:5-8` — stale v16 build-stamp comment in a v21+ tree.
-- `F:\AG3D\AG3dC++\src\World\Map\InteractiveWorldMap.cpp.new` — stray backup file in `src/`; not part of the build, should be removed from the source tree.
-- `F:\AG3D\AG3dC++\src\Physics\Ragdoll\ActiveRagdoll.cpp:42-43`, `AI\Population\PopulationSpawner.cpp:110`, `AI\Core\TaskFSM.cpp:134,149,166,193,211` — unnamed/unused parameters; intentional no-ops, but they hide unimplemented behavior (e.g. `dt` is not used by the FSM, timing is driven by `m_substateSeconds` elsewhere).
-- `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:249` (`extra3.w` "unused"), `:6236` `(void)debris;`, `:1589`/`:11613` one-shot static logging flags; `World\Map\InteractiveWorldMap.h:66` (`height_unused`); `Shaders\BuildingPBR.hlsl:50` (`Extra2` unused by default); `Shaders\Terrain.hlsl:41` (FoliageParameters.w unused). Minor reserved-field/stub noise.
-- `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:8506`, `:10122`, `:11506`, `:11531` — `LoadTexture(...)` results discarded; these are deliberate texture prefetches, but undocumented and indistinguishable from dead calls. Add a `PrefetchTexture()` wrapper or a comment.
-- `F:\AG3D\AG3dC++\src\Core\Math\AGMath.h:73` — `ApproxEqual()` is defined but has **zero call sites** in `src/` (see §5).
-
----
-
-## 4. Perf hotspots (frame-budget risks)
-
-Per-frame allocations / repeated work in the 3D path:
-
-1. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:11844-11882` — every frame, for **every** entity, rebuild `world` matrix, `inverseWorld`, and a conservative AABB from 8 transformed corners, even for static entities whose transform never changes. Dirty-flag this per entity; reuse cached bounds.
-2. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:11897` — `LoadTexture((assetRoot / "Textures" / "grass.bmp").string(), 512)` allocates an `fs::path` + `std::string` + key string (`LoadTexture` key concat at `:4393`) every frame. Same pattern per entity at `:12686-12688`. Cache a `Texture2D*` handle at load/resize time.
-3. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:13445-13446` (`std::vector<LineVertex> lines; reserve(512)`), `:12784-12785` (`visibleBuildings.reserve(...)`), `:13509-13510` (`visibleNodes.reserve(...)`) — three heap allocations per frame for scratch containers. Hoist to reusable `Impl` members with `clear()`.
-4. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:13008-13055` — up to ~15k `MeshVertex` push_backs + a ~735 KB `memcpy` per frame for particles; plus `std::sort` of up to 512 dust particles at `:13031-13041` recomputing squared distance in the comparator (comparator called O(n log n) times). Precompute key/distance once, sort indices, and cap drawn dust by screen size.
-5. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:12822-12828` — `UploadBuildingLod()` is called **inside the render loop** on LOD change; it performs procedural mesh generation and D3D12 `CreateCommittedResource` (`CreateMesh`, `:4415-4454`) mid-frame. Pre-warm all LODs off the render path or budget N uploads per frame.
-6. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:7614-7638` — camera-grid crossing rebuilds a ~129×129 sand LOD patch with 5 `SampleTerrainHeight` calls per vertex (~83k samples) and new GPU buffers in one frame; amortize across frames / reuse buffers.
-7. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:11582-11605` — ReHuman `Update()` for every character every frame with the result discarded (also §3).
-8. `F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp:1684-1689` — `std::getenv("AG3D_QUIT_AFTER")` and `std::atol` every frame; cache once at startup. `EditorMain.cpp:1646-1656` and `EditorApp.cpp:11816-11820` issue multiple `steady_clock::now()` calls per frame for profiling; gate behind a debug flag for release.
-9. O(n²) generation-time (not per-frame but visible as hitches): `CityRoadGridGenerator.cpp:1200-1217` (restart-after-erase collinear cleanup), `:155-168` `IsSimplePolygon()` edge-pair intersection, `:180-190` `ContainsPointOrBoundary()` called per candidate. For 4096-point boundaries this is ~16M edge tests. Use a sweep-line/spatial index.
-10. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:8190-8199` — foliage collider loop continues scanning all entities after `count >= kMaxFoliageColliders` (`:8191` uses `continue`); use `break`. Minor.
-
-No measured evidence was available to assert that the 33.3 ms budget is met; see §2.
-
----
-
-## 5. Determinism violations
-
-Rules: `F:\AG3D\AG3dC++\ENGINE_DOCS.md:143-149` (no `rand()`/time in simulation, all RNG via `DeterministicRng` with explicit seeding, `ApproxEqual` for float comparisons, fixed/substepped timestep).
-
-- **No `rand()`, `srand()`, `std::random_device`, `std::mt19937`, `time()`, or `GetTickCount()` anywhere in `src/`.** The only wall-clock calls are `std::chrono::steady_clock` in the editor/UI layer (`EditorMain.cpp:617,626,776,794,1646,1654,1656`; `EditorApp.cpp:11816,11818`) for frame pacing/timing, which `ENGINE_DOCS.md:4` explicitly isolates from simulation — acceptable.
-- **V1 (real): PCG uses a private RNG instead of `DeterministicRng`.** `BuildingGenerator.cpp:100-127` defines `class Rng` (xorshift32) and uses it throughout (`:602-1189`, `:3529-3793`). It maps seed `0` to `0x9e3779b9u` (`:102`), whereas the engine RNG maps `0` to `0x6D2B79F5u` (`AGMath.h:874-875`), so the same seed produces different streams in PCG vs gameplay. Fix: use `ag3d::DeterministicRng` from `Core/Math/AGMath.h` (or alias it in PCG) and keep one zero-seed convention; delete the local class and the unused `<random>` include.
-- **V2 (soft): stateless hash used instead of `DeterministicRng`.** `CityRoadGridGenerator.cpp:67-75` `Hash01(seed ^ salt)` (used at `:813,821,897-1299`) is deterministic and explicitly documented as such, but is a second randomness mechanism. Either accept and document it as a stateless deterministic hash in `ENGINE_DOCS.md`, or express it through `Hash32`/`HashCombine` from `AGMath.h:864-866`.
-- **V3 (maintenance risk): four duplicate `DeterministicRng` classes.** `Core/Math/AGMath.h:872-907`, `AI/AIMath.h:142-166`, `Environment/Atmosphere/AtmosphereMath.h:236-256`, `Gameplay/Weapons/GameplayMath.h:181-205`. All implement the same xorshift32 but with different method sets (`NextRange`/`NextInt` only in AGMath; `NextSignedFloat` only in AI/Gameplay). "The provided DeterministicRng" is ambiguous; future divergence would break cross-module determinism. Consolidate to one definition in `AGMath.h` with the union of helpers and `using` aliases in the domain headers.
-- **V4: `ApproxEqual` is unused.** `AGMath.h:73` defines it; no simulation call site uses it. Direct float comparisons in simulation-side code include `PlayerController.cpp:321` (`input.moveForward != 0.0f`) and `ActiveRagdoll.cpp:71` (`m_tuning.gravity == 0.0f`). These are input/tuning gates rather than computed-result comparisons, but guideline #4 is not being followed. Adopt `ApproxEqual` for computed float predicates or narrow the guideline to explicitly exempt input/config gates.
-- **V5 (minor): timestep precision.** `Physics/Vehicles/VehicleHandling.cpp:11` uses a hard-coded `dt = 0.016f` ("60 FPS") instead of `1.0f/60.0f` (0.016666...), a ~4% period error if used as the simulation step. Replace with the shared fixed step (`ENGINE_DOCS.md:149`).
-- Non-violation worth recording: `EditorApp.cpp:8854`, `:8873-8875`, `:8948` derive particle scatter from accumulated render `time`; this is editor-only visual randomness (`ENGINE_DOCS.md:4` allows it), but it must not be copied into a simulation module.
-
----
-
-### Priority actions
-
-1. Fix the `whiteTexture` double ownership (S1) — this is the crash.
-2. Add a Initialize/Shutdown + forced-failure regression test under ASan.
-3. Correct the misdiagnosis comment at `EditorMain.cpp:1706-1707`.
-4. Consolidate `DeterministicRng` and PCG's `Rng` (V1/V3); fix the SM6.0+ website claim.
-5. Address the top per-frame allocations/hitches (§4) before re-measuring the 33.3 ms target.
-
----
-
-# SECURITY AUDIT — Network / Script / Asset Attack Surface (addendum, 2026-12-09)
-
-## Triage metadata
-
-- **Auditor:** AG3D audit agent (automated, with manual verification of every cited line)
-- **Scope:** `game\network`, `game\security`, `game\script` (script VM + `commands_*.cpp`), plus asset/scene loaders in `AG3dC++\src\Assets` and `AG3dC++\src\Core` (read-only audit).
-- **Build assumption:** RELEASE (`__ASSERT = 0`, `__FINAL`/`DISABLE_TRAPS` configs). In this configuration the following were verified in source:
-  - `Assert(x)`, `Assertf(...)`, `TrapGE/TrapLE`, `RAGE_ASSERT`, `RAGE_ASSERTF`, `FastAssert` → compile to nothing (`post_types.h:103-115`, `trap.h:26-49`, `channel.h:127-133`).
-  - `AssertVerify(x)` → `(x)` — the condition is evaluated but failure is **not** a trap (`post_types.h:110`). Code of the form `if (AssertVerify(cond)) { ... }` keeps working; code that calls `AssertVerify(cond);` as a statement silently continues on failure.
-  - `gnetAssertf(...)` (non-`__ASSERT`) prints a stack trace and **continues execution** (`netchannel.h:41-47`) — it is a log line, not a guard.
-  - `gnetVerify(x)` / `gnetVerifyf(...)` → `(Likely(cond) || ...)` — condition evaluated, no trap if false (`netchannel.h:33,36,41-53`). Bare `if (gnetVerify(...))` is a real check; bare `gnetVerify(...);` is not.
-  - `gnetAssert`/`gnetAssertf` used as guards in `if (gnetAssertf(...))` are NOT guards in release.
-- **Release behavior of `DEV_ONLY(...)` is empty.** `scrProgram::operator[]` bounds-check is `DEV_ONLY(TrapGE(...))` → no check at all (`program.h:69-75`).
-- **Trust model:** the network peer (remote player in a session, and the Social Club / cloud backend) is *untrusted*. `.sco`/`.agsc` scripts, glTF/GLB/OBJ assets, and `.agproj` files are *semi-trusted* (ship with game; mod/UGC pipelines can supply them). Local files are trusted only for integrity of the install, not against a compromised peer or a malicious UGC author.
-- **This file:** the harness for this audit restricts writes to `AG3dC++/docs/AUDIT_v22.md`. The requested path `SECURITY_AUDIT_v22.md` could not be created, so this addendum was appended here instead. Nothing in the pre-existing content above was modified or removed.
-- **No source files were modified.** Line numbers were captured 2026-12-09 against the working tree; generated/stripped binaries may drift.
-
-## Ranked findings (release build)
-
-| # | Sev | Area | Finding | Where |
-|---|-----|------|---------|-------|
-| F-01 | **CRITICAL** | Script VM | Native-dispatch and pc are unchecked: OOB opcode read + arbitrary native fn-pointer call from a forged `.sco` | `thread.cpp:1002,1011,1097,1155,1324,1333,1435,1599`; `program.h:69-75,158` |
-| F-02 | **HIGH** | Network / LZ4 | Player-card stat blob: no size validation before decompress; `LZ4_decompress_fast` with no source bound; parse loop reads unvalidated | `PlayerCardDataParserHelper.cpp:71-107,405,410-433` |
-| F-03 | **HIGH** | Format strings | Format-string-as-data across script/audio/AI/network code (untrusted strings reach `formatf(dst, src)` with no size and no `"%s"`) | `commands_datafile.cpp:1189,1310,1390,1499`; `NetworkVoiceSession.cpp:75`; `scriptaudioentity.cpp:6489,6498,6664,6673`; `ambientaudioentity.cpp:4621,4643`; `MovieClipText.cpp:230`; `VehicleDebugInfo.cpp:170,414,416,438,440,463,465`; `commands_network.cpp:357-360` |
-| F-04 | **HIGH** | Asset loader | GLB/glTF: uncaught `json::parse`, unchecked `bufferViews[...]` indices, unbounded `reserve(count)`, unvalidated componentType/offsets | `tiny_gltf.cpp:73,248-326` |
-| F-05 | **HIGH** | Asset loader | OBJ importer: unchecked face indices (negative/huge wrap); AGMAT loader `resize((size_t)count)` from untrusted int | `ModelImporter.cpp:52,147-148` |
-| F-06 | **MEDIUM-HIGH** | Path traversal / fixed buffer | UGC/cloud paths: `..` never filtered; `formatf` into 64-byte `m_szCloudPath`; server-controlled `m_szLocalPath` used to build local paths | `UserContentManager.cpp:2705-2734,3888,3567,2899-2903`; `CloudManager.cpp:1308,1329` (`CloudManager.h:325-326`); `SocialClubFeed.cpp:746` |
-| F-07 | **MEDIUM** | Transport security | Plaintext HTTP for auth/registration/telemetry endpoints | `HttpUpload.cpp:1013,1015,2503,2506`; `savegame_queued_operations.cpp:5400` |
-| F-08 | **MEDIUM** | JSON parser | `RsonReader::ValidateJson` recursion has **no depth cap** → stack exhaustion on hostile UGC/cloud JSON | `rson.cpp:2105-2500`; called from `commands_datafile.cpp:1253,1290,1445,1479` |
-| F-09 | **MEDIUM** | Bitbuffer | `numBytes << 3` int overflow; `CanReadBits` accepts negative bit counts | `bitbuffer.cpp:169,275,296,384,390,427,603,609,751,759`; `bitbuffer.h:445-450` |
-| F-10 | **MEDIUM** | Release-semantics | Bare `AssertVerify(x);` as a guard — silently continues on failure in release (e.g. chat message parse) | `NetworkTextChat.cpp:390` (+ class audit, §F-10) |
-| F-11 | **MEDIUM** | RNG | Time-seeded PRNG / `rand()` for network-visible values (predictable) | `NetworkTelemetry.cpp:2448,6024,6109,6130`; `NetworkObjectMgr.cpp:286`; `NetworkPlayerMgr.cpp:671` |
-| F-12 | **MEDIUM** | Anti-tamper | CRC32/Jenkins-style hashes for DLL/asset allow-lists and "verification"; hardcoded HMAC salts — all forgeable/extractable | `ragesechashutility.h:14-24`; `dllnamecheckplugin.cpp:221`; `NetworkAssetVerifier.cpp` (all CRC checks); `livep2pkeys.cpp` (all `sm_P2pKeySalt*`) |
-| F-13 | **MEDIUM** | Script authenticity | `.sco`/`.agsc` are unsigned; combined with F-01, running untrusted script = RCE. Signing/verification missing | script load path (`script.cpp`/`program.cpp`), `NetworkAssetVerifier.cpp` |
-| F-14 | **MEDIUM** | LZ4 (cache) | `netCatalogCache` uses same `LZ4_decompress_fast` without source bound; `psoSize` from cache (encrypted with embedded AES key → not a trust boundary) | `Catalog.cpp:2297-2300,2554` |
-| F-15 | **LOW** | Settings | `std::stoi/stof` uncaught in `.agproj` parsing → unhandled exception/crash on malformed file; raw POD `memcpy` of `EngineSettings` (padding/UB) | `EngineSettings.cpp:246-291`; `ProjectSerializer.cpp:589-610` |
-| F-16 | **LOW** | Hygiene | Debug-only vsprintf into 256-byte stack buffer + double-format (`VehicleDebugInfo.cpp`), `commands_network.cpp` unbounded `vsprintf` (currently constant formats only) | `VehicleDebugInfo.cpp:414,438,463`; `commands_network.cpp:357-373` |
-| F-17 | **LOW** | Determinism | Wall-clock seeds for replicated-visible sampling; `atMap` hash-order dependence; quantized floats otherwise deterministic | `NetworkTelemetry.cpp` (above), `NetworkPlayerMgr.cpp:671` |
-| F-18 | **INFO** | Defense-in-depth gaps | `.sco` encryption is obfuscation (key in binary, `aes.h`); chat/feed XML from cloud accepted without signature; CSPRNG not used for nonces | `aes.h`, `SocialClubFeed.cpp` (cloud XML), `livep2pkeys.cpp` |
-
-Verified **not** findings (checked, release semantics included):
-- `netArrayManager::GetArrayHandler` — `handlerType` is bounds-checked in release (`netarraymgr.cpp:677-679,858,939,1520`; condition evaluated, not just asserted).
-- `CScriptedGameEvent` `m_SizeOfData` — guard `0 < x && x <= 432` (`MAX_SCRIPTED_EVENT_DATA_SIZE = 54*sizeof(scrValue)`, `EventNetwork.h:33`) is evaluated in release (`NetworkEventTypes.cpp:10095,10107,10170,10194`); `SIZEOF_DATA` is a compile-time constant. Not remotely triggerable as written.
-- `commands_netshopping.cpp:516-518` — `formatf(dst, sizeof(dst), ...)` is size-bounded. Not a bug.
-- `RsonWriter` depth cap (32) *is* enforced in release (`rson.cpp:132,162,201` — the `else m_Error = true` branch runs). Only the **reader** (`JsonValidator`) lacks the cap.
-- `SceneSerializer.cpp` — good: size caps, `std::isfinite` checks, `Remaining()` strictness. Use as the reference pattern (see F-15 note re: ProjectSerializer).
-- `LoadArchive` (`ProjectSerializer.cpp:445-510`) — bounds-checked (count vs file size, section table vs payload, `entry.offset/size` vs payload). Payload size is capped by actual file size. Not the hole; F-15 is about content, not bounds.
-- `NetworkTextChat` chat message `SerUns(...,32)` sizes are fixed; no remote overflow found in the copy paths that use `SerStr`/`SerArray` with fixed bounds.
-
-## Detailed findings
-
-### F-01 (CRITICAL) — Script VM: unchecked dispatch, unchecked pc (RCE-class)
-**Location:** `Othersource\src\dev_ng\rage\script\src\script\thread.cpp`, `...\script\program.h`
-**Attack:** An attacker who can get a crafted `.sco` loaded (mod tool, leaked script, UGC/mission pipeline, or a compromised asset server) controls the bytecode stream. There is no signature check on scripts (see F-13).
-
-1. `thread.cpp:1002` — `AssertMsg(pc>=0, ...)` is **compiled out** in release; the dispatch loop at `:1011` executes `u8 opcode = opcodes[pc++]` with no bounds check at all.
-2. `opcodes[pc]` → `scrProgram::operator[]` — the only bound check is `DEV_ONLY(TrapGE(index,OpcodeSize))` → `DEV_ONLY()` is empty in release (`program.h:69-75`). OOB `pc` reads arbitrary memory as opcodes/operands.
-3. `thread.cpp:1155` — `scrCmd cmd = (scrCmd)opcodes.Natives[imm]` where `imm` is built from two script-controlled bytes: `imm = (LoadImm8 << 8) | LoadImm8` → range `0..65535`. `opcodes.Natives` has only `GetNativeSize()` (`program.h:158`) entries; **there is no check** `imm < NativeSize` anywhere on this path. The result is called as a function pointer (`scrCmd`). A forged script with `imm` out of range calls an arbitrary (or attacker-chosen) pointer → code execution.
-4. `pc` is freely steered by script: `OP_J` `pc += LoadImmS16` (`:1097`), `OP_CALL` `pc = LoadImm24` (`:1326-1329`), `OP_CALLINDIRECT` `pc = Popi()` (`:1335-1341`, only a null check), `OP_LEAVE` `pc = Popi()` with only `scrAssertf` (`:1435-1437`), `OP_SWITCH` `pc += target` from script-controlled 16-bit immediates (`:1599-1613`). None are bounded in release.
-5. Secondary: `OP_TEXT_LABEL_ASSIGN_STRING` `:1624-1642` copies `while (*src && --maxCopy) *dest++ = *src++;` — dest bound comes from a script immediate; if the destination buffer is smaller, this is a linear overflow into adjacent script-heap data.
-
-**Impact:** RCE in any context that loads untrusted scripts; at minimum deterministic client crash. This is the single most dangerous finding in this audit.
-**Fix:** (a) `if (imm >= opcodes.GetNativeSize()) return Fault(pc, "Native index out of range", THREAD_SCRIPT_ERROR);` before the call; (b) clamp/validate `pc` every iteration (`pc < 0 || pc >= GetOpcodeSize()` → Fault); (c) make `scrProgram::operator[]` bounds-check unconditionally in release (or at least `#if !defined(NDEBUG) || defined(SCR_PARANOID)`); (d) sign/authenticate scripts (F-13); (e) validate `OP_SWITCH` target `pc` against `[0, GetOpcodeSize())`.
-
-### F-02 (HIGH) — Player-card stat blob: decompress with no source bound (network-reachable)
-**Location:** `game\network\Live\PlayerCardDataParserHelper.cpp` — entry chain: `NetworkSession.cpp:15526-15533` (`MsgPlayerCardSync`) → `NetworkSession.cpp:15533 ReceivePlayerCardData` → `PlayerCardDataManager.cpp:1205/3593 StatsResultsGetBufferResults` → `PlayerCardDataParserHelper::GetBufferResults`.
-
-Release-impact details:
-- `:71-75` — `memcpy(&compressionType, inBuffer, 1)` and `memcpy(&uncompressedBufferSize, inBuffer+1, 2)` happen **before any check that `inbufferSize >= HEADER_SIZE` (3)**. A 0- or 1-byte packet reads out of bounds; if `inbufferSize < 3`, `inbufferSize - PlayerCardDataParserHelper::HEADER_SIZE` (line `:94`) underflows (u32) to ~4 GB → passed to `z_stream::avail_in` / as `sourcesize` → massive OOB read.
-- `:77` — `gnetAssertf(uncompressedBufferSize < MAX_UMCOMPRESSED_SIZE, ...)` does **not** stop execution in release (log-and-continue). `uncompressedBufferSize` (u16, attacker-controlled) is used as the allocation size (`:79/:82`) and the parse bound (`:103`).
-- `:405` — `LZ4_decompress_fast(src, dest, destinationSize)` is given **no source-size bound**. LZ4 fast-mode reads the input until it produces `destinationSize` bytes; a crafted blob keeps it reading past `inBuffer + inbufferSize` → heap OOB read (info leak / crash). The correct API is `LZ4_decompress_safe(src, dest, inbufferSize - HEADER_SIZE, destinationSize)`.
-- `:437` — on `returnValue <= 0` the function returns false, but the zlib branch ignores `avail_out` overflow semantics and returns success even if the stream did not produce a complete buffer; `GetBufferResults` then parses whatever garbage is in `bufferdata`.
-- `:103-186` — parse loop indexes `bufferdata + parsedbufferSize` with `sizeof(int|float|s64)` increments guarded only by `parsedbufferSize < uncompressedBufferSize`. Because `bufferdata` was allocated `uncompressedBufferSize` bytes, these reads stay in-bounds **only if** the allocation size equals the declared size — but the decompressed payload may be shorter, leaving attacker-chosen zeros/stale data parsed as stats (integrity issue, not memory safety, once allocation is fixed). If LZ4 writes *fewer* bytes than `uncompressedBufferSize`, the loop still reads `uncompressedBufferSize` bytes — in-bounds of the allocation, out-of-bounds of valid data.
-
-**Fix:** require `inbufferSize >= HEADER_SIZE` (reject otherwise); cap `uncompressedBufferSize` against both `MAX_UMCOMPRESSED_SIZE` and `inbufferSize * (LZ4_MAX_DECOMPRESSED_SIZE ratio)`; use `LZ4_decompress_safe`; derive the parse bound from the **actual** decompressed byte count; reject trailing-garbage stat entries (require `parsedbufferSize == decompressedSize` at the end); propagate hard errors instead of `gnetAssertf`.
-**Note:** the same `LZ4_decompress_fast(src, dst, dstSize)` pattern exists in `game\network\Shop\Catalog.cpp:2297-2300` (called at `:2554`); see F-14.
-
-### F-03 (HIGH) — Format-string-as-data family
-All of the following pass a **runtime, remotely-influenced or script-controlled string** as the *format* argument to a size-less `formatf`/`vsprintf`. `formatf(dst, fmt, ...)` with no size cannot know `dst` capacity; every one of these is an unbounded copy plus full format-specifier injection (`%s`/`%n`-class reads/writes — at minimum info-leak/crash, potentially worse where `dst` is a fixed member/stack array):
-
-| Site | Destination buffer | Source (attacker control) |
-|---|---|---|
-| `game\script\commands_datafile.cpp:1189, 1310, 1390, 1499` | `szName[RLUGC_MAX_CONTENT_NAME_CHARS]` | `szDisplayName` — script/UGC display name (CreateUGC/UpdateUGC commands) |
-| `game\network\Sessions\NetworkVoiceSession.cpp:75` | `m_szGamerTag[RL_MAX_NAME_BUF_SIZE]` | `szName` (voice-session participant name from the wire) |
-| `game\audio\scriptaudioentity.cpp:6489, 6498, 6664, 6673` | `m_ScriptSounds[i].SoundSetTriggeredName` / `SoundTriggeredName` | `soundSetName` / `soundName` — script strings |
-| `game\audio\ambience\ambientaudioentity.cpp:4621, 4643` | `contextString`, `g_WallaSpeechSettingsContext` | `partialContextName` — script/audio context string |
-| `game\frontend\MovieClipText.cpp:230` | `imageCharBuffer` | `parserResults.m_convertedTagNameBuffer` (parsed UI markup) |
-| `game\ai\debug\types\VehicleDebugInfo.cpp:170` | `personalOwnerName` | `GetPersonalVehicleOwnerName(...)` (network player name) |
-| `game\ai\debug\types\VehicleDebugInfo.cpp:414,438,463` | `TextBuffer[256]` via `vsprintf` | `szRejectionReason` / `szUpdateReason` varargs path |
-| `game\ai\debug\types\VehicleDebugInfo.cpp:416,440,465` | `m_szRejectionReason` / `m_szUpdateReason` | double-format: `TextBuffer` may contain `%` from the reason string |
-| `game\network\Cloud\CloudManager.cpp:1329` | `CloudRequestNode::m_szCloudPath` (**64 bytes**, `CloudManager.h:325-326`, `MAX_CLOUD_PATH`) | `szCloudFilePath` (caller-supplied cloud path; can embed server-provided content names) |
-
-`commands_network.cpp:357-373` — `vsprintf(BufferForNetworkLogOutput, logText, args)` into a static `netLog::MAX_LOG_STRING` buffer. Today every call site passes a constant format (only one site passes an argument, an `%d`), so this is latent, not live; still fix with `vsnprintf` + explicit size.
-
-**Fix:** replace every `formatf(dst, src)` with `formatf(dst, sizeof(dst), "%s", src)` (and audit `formatf` overloads to make the no-size form impossible for non-literal formats); route `VehicleDebugInfo` through the sized overload; consider deleting the 3-arg unsized overload entirely.
-
-### F-04 (HIGH) — GLB/glTF loader accepts malformed assets (crash / OOB)
-`AG3dC++\vendor\tinygltf\tiny_gltf.cpp` (and `tiny_gltf.h` struct layouts):
-
-1. `:73` — `nlohmann::json::parse(jsonStr)` with no try/catch. Malformed JSON throws; the exception propagates through the asset-loading path → unhandled → terminate/DoS. (Attacker supplies asset via mod/UGC/extracted archive.)
-2. `:248,275,299,319` — `gltf.bufferViews[X.bufferView]` where `X.bufferView` is `int`, defaults to `-1` (see `tiny_gltf.h` `GltfAccessor::bufferView = -1`), and is never validated. `vector::operator[]` with `-1` or `>= size` is UB → OOB read. Same pattern at `:249,276,300,320` with `gltf.buffers[view.buffer]` (`GltfBufferView::buffer` likewise unvalidated).
-3. `:258,280,304,323` — `vector::reserve(accessor.count)` with `count` straight from JSON (attacker sets `count = 0x7FFFFFFF`) → ~24 GB allocation request → `std::bad_alloc`/`length_error` or actual OOM. `count` is never checked against the referenced buffer-view byte length.
-4. No `componentType` validation (assumed float `5126`); accessor `byteOffset`/`byteStride` are added to buffer offsets without checking against the containing `bufferView.byteLength`/`buffer.data` size (element reads are individually bounds-checked at some sites, e.g. `offset + 12 <= buffer.data.size()`, but `byteStride` multiplication and alignment are not, and misaligned/OOB float assembly is possible).
-5. `ReadVec3/ReadVec4` on absent/short arrays throw `std::out_of_range` uncaught.
-6. `LoadGLB` trusts `magic` via `reinterpret_cast<const uint32_t*>` (unaligned-read UB, benign on x86 but UB formally); `totalLength == fileSize` is checked (good).
-
-**Fix:** wrap the whole load in try/catch(`std::exception`); validate every index (`bufferView`, `buffer`, `accessor`) against the corresponding vector size and reject `<0`; require `accessor.count` ≤ (`bufferView.byteLength - byteOffset) / (componentSize * componentCount)`; cap totals (e.g. 2M elements); validate `componentType ∈ {5120..5126}` and `type ∈ {SCALAR..MAT4}`; check `byteOffset + stride*(count-1) + elemSize <= byteLength`; catch `std::out_of_range` from vector accessors.
-**Impact:** crash/DoS of any client/tool importing a hostile GLB; potential heap OOB read in case 2. Not silent RCE (no write primitive identified), but a hard memory-safety defect in a content path that mods can reach.
-
-### F-05 (HIGH) — OBJ/AGMAT importer memory-safety defects
-`AG3dC++\src\Assets\ModelImporter.cpp`:
-1. `:52` — `mesh.indices.push_back(vi[i] - 1);` with `vi[i]` straight from `strtol`-family parsing. `vi[i] == 0` → `0xFFFFFFFF` (wraps); huge indices → OOB in the consumer (vertex buffer build / GPU). No `vi[i] >= 1 && vi[i] <= vertexCount` check at all.
-2. `:52` region — only the `f %d %d %d` (position-only) face grammar is parsed; `f v/vt v/vt v/vt` never matches, so textured faces are silently dropped (correctness), and partial matches can construct ragged index triples.
-3. `LoadAGMAT` (`:140-148`): `int count; f >> count; outCtx.subMaterials.resize(static_cast<std::size_t>(count));` — a negative `count` converts to a huge `size_t` → `std::bad_alloc`/`length_error` (crash); no sanity cap, no per-field bounds checks on the following per-material reads (name length, float count) against the remaining file size.
-4. `.agmat` (and `.agproj`) inputs are not validated beyond magic/version; no size cap before allocation (`ProjectSerializer` is the exception — see F-15 note).
-
-**Fix:** clamp/validate every index (`0 <= idx && idx < vertexCount`) before storing; parse `v/vt(/vn)` forms properly; reject `count < 0 || count > kMaxMaterials`; wrap all parse loops in a checked cursor; catch `std::bad_alloc`/`std::out_of_range` at the API boundary and report failure.
-
-### F-06 (MEDIUM-HIGH) — Path traversal & oversized fixed-buffer copies in cloud/UGC paths
-1. `game\network\Cloud\UserContentManager.cpp:2705-2734` — `GetAbsPathFromRelPath` concatenates `szRelPath` (server-supplied relative path for member files) into `/members/<service>/<id>/<relpath>` with **no normalization and no `..` filtering**. A malicious/compromised cloud response containing `../../..` sequences escapes the intended member namespace (impact depends on the virtual file system backing `common:/`, but the routine provides zero containment).
-2. `UserContentManager.cpp:3888` — `snprintf(szFileName, kMAX_PATH, "common:/data/ugc/%s.ugc", m_DataRequests[nIndex].m_szLocalPath)` — `m_szLocalPath` originates from server-side UGC metadata (`GetContentId()` path). `snprintf` bounds the write, but `..` is preserved → file written outside `common:/data/ugc/` if the VFS resolves dot segments. Same pattern at `:2899, :2903, :3567, :3571, :3613, :3789, :3963, :4047` (all `snprintf(... "common:/data/ugc/%s" ..., serverString)`).
-3. `game\network\Cloud\CloudManager.cpp:1329` + `CloudManager.h:325-326` — `formatf(pNode->m_szCloudPath, szCloudFilePath)` into `char m_szCloudPath[64]` with no size → any cloud path > 63 chars corrupts the adjacent `CloudRequestNode` fields (heap/member corruption, controlled content from the path string). Also note `CloudManager.cpp:2490/:2646` use `formatf` with correct explicit args but the same unbounded-length shape; audit every call in this file for destination size vs. source length. `:1308` `formatf(szFullMemberPath, "secure/%s/%s", ...)` — same issue into `char szFullMemberPath[RAGE_MAX_PATH]` if `szMemberPath`/`szCloudFilePath` are long.
-4. `game\network\SocialClubServices\SocialClubFeed.cpp:746` — `formatf(buffer, "../all/non_final/feed_gta5_%s%s.json", ...)` — embeds `../` into the path template itself; ships in the binary even if the `TEST_FAKE_FEED` branch is rarely taken.
-
-**Fix:** one sanitizer used by all call sites: reject any relative path containing `..`, leading `/`, drive letters, or `\`; normalize and verify the final path stays under the intended root (`_fullpath`/`PathCchCanonicalize` + prefix check); use bounded copies everywhere (`snprintf` with explicit size / sized `formatf` overload); treat every server-supplied path component as hostile.
-
-### F-07 (MEDIUM) — Plaintext HTTP for authentication and content endpoints
-- `game\SaveLoad\savegame_queued_operations.cpp:5400` — `formatf(m_StagingUrl, "http://global.llp.lldns.net:8080/post/raw")` (photo/screenshot upload staging; filename commented out at :5399).
-- `game\control\replay\HttpUpload\HttpUpload.cpp:1013` — `http://mls.rockstargames.com:443/auth` — **HTTP on port 443**, i.e., the "TLS port" served in cleartext; `:1015` port 7777 variant. Line 1016 shows the same endpoint as a hard-coded IP was the default at some point.
-- `game\control\replay\HttpUpload\HttpUpload.cpp:2503,2506` — `http://stage-rockstarsociety.gamespy.com/rockstarwebservices/GTAIVPC/registercdkey.aspx` and production `http://socialclub.rockstargames.com/rockstarwebservices/GTAIVPC/registercdkey.aspx` — **CD-key registration over cleartext HTTP** (CD key = the game's activation secret).
-- (Also `REGISTER_CD_KEY` flow is legacy but still compiled in.)
-
-**Impact:** passive/active MITM can capture CD keys and registration tokens, and swap responses. Combined with F-12 (CRC-based integrity), nothing detects tampering on this path.
-**Fix:** HTTPS-only; delete the plaintext stage endpoints; if the backend cannot do TLS, at least HMAC-sign the payloads with a per-session key established via TLS bootstrap — do not ship CD keys over HTTP.
-
-### F-08 (MEDIUM) — JSON validator recursion is unbounded (stack exhaustion)
-`Othersource\src\dev_ng\rage\base\src\data\rson.cpp:2105-2500` — `JsonValidator` (used by `RsonReader::ValidateJson`, `:2487`) is a classic recursive-descent parser (`ValidateDocument → ValidateObject → ValidateValue → ValidateObject …`) with **no depth counter anywhere** (the only `m_Depth` members belong to `RsonWriter`, `:108-286`). `ValidateJson` is called on attacker-influenceable JSON: `commands_datafile.cpp:1253,1290,1445,1479` (UGC mission/header JSON from cloud storage), and on any other cloud feed using this validator.
-
-A payload of ~10–50k nested `[` (a few KB of JSON) exhausts the stack → crash. Because `ValidateJson` is called before use, the process dies at validation time; repeated validity probing can also be used as a cheap remote DoS.
-
-**Note:** the writer side *is* capped (32) — the read side was forgotten.
-**Fix:** add `m_Depth` to `JsonValidator`, increment in `ValidateObject`/`ValidateArray`, refuse `> 32` (same as the writer); convert recursion to an explicit stack or cap input size before validating (e.g. reject `> 1–4 MB` for feeds). Replace `int bufSize` signedness: `ValidateJson(const char*, int)` — callers pass `nDataSize` (often `u32`); a length > INT_MAX wraps negative → `m_End < m_Current` → every read "succeeds" at position 0 and validation passes vacuously or loops; make the parameter `int64_t`/`size_t` and validate `> 0`.
-
-### F-09 (MEDIUM) — `datBitBuffer` bit-count arithmetic overflows
-`Othersource\src\dev_ng\rage\base\src\data\bitbuffer.cpp` — `numBytes << 3` with `int numBytes`:
-`:169, :275, :296, :384, :390, :427, :603, :609, :751, :759` (and `m_BufSize << 3` at `:1003, :1334`).
-
-`CanReadBits(numBits)` (`bitbuffer.h:445-450`) computes `m_CursorPos + numBits <= GetBitLength()` in **signed int** — if `numBytes >= 2^28`, `numBytes << 3` wraps negative, the bound passes, and the subsequent `CopyBits` runs with a negative/huge count (heap OOB read/write). The sibling `ReadBits` already guards with `/*AssertVerify*/(CanReadBits(...))` — but that check itself is what is broken here.
-
-Exposure today is limited: most call sites pass compile-time sizes, and the one wire-controlled size path (`CScriptedGameEvent::m_SizeOfData`, `NetworkEventTypes.cpp:10106-10111`) is bounded by `SIZEOF_DATA = 54*8 = 432` bytes because the `0 < m_SizeOfData <= SIZEOF_DATA` predicates are still evaluated in release (see "Verified not findings"). `SerialiseDataBlock` with a **mixed** fixed-capacity + variable `numBits` argument would be the dangerous case; none was found that is both attacker-sized and reaches `nBytes<<3` — so treat this as a latent correctness/hardening defect, not an active exploit chain.
-
-**Fix:** make bit-count math `int64_t`/`uint32_t` with explicit range checks; reject `numBytes < 0` and `numBytes > (INT32_MAX >> 3)` in `CanRead/WriteBytes`/`Read/WriteBytes`/`SkipBytes`/`Peek/PokeBits`; add a fuzz harness over `datBitBuffer` (it is the single most-exposed parser in the netcode).
-
-### F-10 (MEDIUM) — AssertVerify-as-statement silently passes in release
-Pattern: `AssertVerify(x);` used as an assertion whose failure should abort the operation. In release it expands to `(x)` and the statement is discarded; the code continues with the failed precondition.
-
-Concrete instance: `NetworkTextChat.cpp:390` — `AssertVerify(msg.Import(messageData.m_MessageData, messageData.m_MessageDataSize));` followed immediately by `pNetPlayer->SetRemoteTextChatFlags(msg.m_TextChatFlags);` (`:401`) and use of `msg.m_TextChatType` etc. If `Import` fails (truncated/garbage peer packet — fully peer-controlled), the handler proceeds with uninitialized/garbage flag fields and applies them to the player (slot flags, radio flags — gameplay-affecting, and in the worst case used later as indices).
-
-Audit needed for the same pattern across: `NetworkSession.cpp` (all `AssertVerify(*.Import(...))` sites), `NetworkObjectMgr.cpp`, `NetworkPlayerMgr.cpp`, `NetworkObject*.cpp`, `game\network\**`. Rule: any `AssertVerify` whose caller does **not** test the result must be rewritten as `if (!AssertVerify(cond)) { /* recover or return */ }` or switched to a hard check (`if (!(cond)) { log; return; }`).
-
-**Related:** `gnetAssertf(...)` in `PlayerCardDataParserHelper.cpp:77,83` — log-and-continue in release (already covered in F-02). Same class.
-
-### F-11 (MEDIUM) — Predictable randomness for network-visible values
-- `NetworkTelemetry.cpp:2448,6024,6109,6130` — `mthRandom rand((int)fwTimer::GetSystemTimeInMilliseconds());` used for telemetry sampling decisions.
-- `NetworkObjectMgr.cpp:286` — same time-seeded `mthRandom` for object-creation related sampling.
-- `NetworkPlayerMgr.cpp:671` — `rand()` used to build a random-looking handle/id (`handle += num_chars[rand() % ...]`).
-
-Millisecond-resolution time is predictable to any peer and to anyone who can observe two samples. These uses are low impact individually (telemetry sampling, handles), but the pattern guarantees that any future security-relevant use of the same RNG is predictable (session ids, nonces, spawn indices). **Fix:** route all randomness through a CSPRNG (e.g. `rand_s`/`BCryptGenRandom`/`RtlGenRandom` or the platform entropy source) or at least a properly seeded `std::mt19937_64` seeded from OS entropy; never seed from wall clock for network-visible values.
-
-### F-12 (MEDIUM) — Integrity checks are non-cryptographic; "signed" content is not
-- `game\security\ragesechashutility.h:14-24` — `crcHashString` is a Jenkins/CRC-style 32-bit hash with fixed basis `0x04c11db7`. Length-extension and trivial collisions are straightforward; not usable as an authenticity check.
-- `dllnamecheckplugin.cpp:221` — `u32 hash = crcHashString(filename); ... if (hash == m_hash)` — DLL allow-listing by 32-bit CRC; an attacker ships a DLL whose name collides (or patches `m_hash`) → allow-list bypass. (Also note line 209-224 neighborhood: fixed `char modName[MAX_PATH+1]` with no visible length check — verify bounds at the copy site.)
-- `NetworkAssetVerifier.cpp` — all integrity decisions are CRC32 (`GenerateFileCRC`, `m_StaticCRC`, `m_EnvironmentCRC`, tunables CRCs…). This detects corruption, **not** tampering: any modified asset/tunable can be re-CRC'd by the attacker.
-- `livep2pkeys.cpp` — per-platform HMAC "secret" salts are hardcoded in the binary (`sm_P2pKeySaltPs4/Xb1/...`). Anyone with the binary extracts them; they provide obfuscation, not key secrecy. Same for the AES savegame key used by the catalog cache (F-14) and any `aes.h`-based "encryption" of `.sco`.
-- `SocialClubFeed.cpp` / cloud XML/JSON (see F-18) — parsed without signature verification; TLS (on the server side) is the only barrier, and F-07 shows that barrier is absent for some endpoints.
-
-**Fix:** Authenticode/sign tool verification for DLLs; HMAC-SHA256/ Ed25519 manifests for assets (with keys in a HSM/KMS or per-title asymmetric signing); treat hardcoded symmetric keys as public; enforce TLS with pinning for all Live services; document which checks are anti-tamper-detective vs preventive.
-
-### F-13 (MEDIUM) — Scripts are unsigned; combined with F-01 this is the RCE chain
-`.sco`/`.agsc` programs are loaded without any signature or hash allow-list step that this audit could find in the script loader path (the integrity tooling is CRC-based and offline — see F-12). "Encryption" of scripts (AES with a key in the binary, `aes.h`) is obfuscation only. Any mod/UGC pipeline that lets a player supply or substitute a script hands the attacker F-01 on a plate.
-
-**Fix:** sign scripts at build time; verify an ed25519/ECDSA signature over (magic || version || code || string heap) before `scrProgram::Init`; keep the verify in the engine, not in the mod SDK; revoke on key rotation. At minimum, hash-allowlist scripts shipped in the title and refuse to load unsigned ones outside dev builds.
-
-### F-14 (MEDIUM) — `netCatalogCache` uses the same unbounded LZ4 pattern
-`game\network\Shop\Catalog.cpp:2297-2300`: `LZ4_decompress_fast(lz4data, dest, destinationSize)` with no source-length argument; called at `:2554` with `psoSize` read from the cached blob. The cache is AES-encrypted, but the key is embedded (`AES_KEY_ID_SAVEGAME`), so a crafted/replaced cache file is attacker input. `destinationSize` derives from file contents; the LZ4 fast decoder will read past the end of the compressed buffer attempting to fill it.
-
-**Fix:** `LZ4_decompress_safe(src, dest, srcSize, destCapacity)`; validate the decompressed size against `MAX_UMCOMPRESSED_SIZE`-equivalent cap before allocation; on any failure, discard the cache file and rebuild (fail-closed, never fail-open into parsing).
-
-### F-15 (LOW) — Settings/archive deserialization is brittle
-- `EngineSettings.cpp` (~`:246-291`) — every value is parsed with `std::stoi`/`std::stof` with **no try/catch**. A hand-edited or corrupted `.agproj` (or any writer with a bug) throws `std::invalid_argument`/`std::out_of_range` unwinding out of the config-load path → process terminate (no game-level error path). Also no range validation: negative/zero `cascade_count`, `fps`, `shadows.max_distance`, NaN `dof_fstop`, etc. flow straight into the renderer.
-- `ProjectSerializer.cpp:589-610` — `EngineSettings` is (de)serialized as a raw `memcpy` of the POD struct. This embeds compiler padding into the file format, is not endian/word-size stable, and silently tolerates struct layout drift between builds (a stale `.agproj` is "valid" but garbage). Bounds of the section data are checked (good), semantic sanity is not.
-- Contrast: `SceneSerializer.cpp` does this right (capped sizes, `isfinite`, strict remaining-bytes) and should be the template.
-
-**Fix:** wrap the whole settings parse in try/catch(`std::exception`) → fall back to defaults + log; validate ranges per key (min/max tables); serialize settings field-by-field with explicit types/versioning (like `SceneSerializer`), not `memcpy` of the struct.
-
-### F-16 (LOW) — Debug/diagnostic format-string and overflow leftovers
-- `VehicleDebugInfo.cpp:414,438,463` — `vsprintf(TextBuffer, ...)` into `char TextBuffer[256]` — unbounded; callers currently pass modest strings, but one long gamertag/reason overflows the stack slot.
-- `VehicleDebugInfo.cpp:416,440,465` — `formatf(m_szRejectionReason, TextBuffer)` — double formatting: `%` in the formatted text is reinterpreted (see F-03).
-- `commands_network.cpp:357-373` — `vsprintf(BufferForNetworkLogOutput, logText, args)`; today all call sites pass constant formats (verified), so latent only; still replace with `vsnprintf` + explicit size and audit on every new call site.
-- `NetworkDebug.cpp` / `NetworkBandwidthManager.cpp` (not fully re-verified line-by-line) — same `vsprintf` shape appears in net-debug logging; same fix.
-
-### F-17 (LOW / informational) — Determinism hazards that can bite networked games
-Not memory safety, but they break replay/lockstep and make desyncs undebuggable:
-- Time-seeded randomness in gameplay-adjacent paths (see F-11) — two clients launched in the same millisecond diverge in sampled behavior.
-- Wall-clock (`fwTimer::GetSystemTimeInMilliseconds()`) used in retransmit/telemetry paths — fine for telemetry, wrong if ever used for lockstep decisions.
-- Replication quantizes floats (deterministic across x87/SSE as long as no x87 and `-ffast-math`-style contraction) — keep `/fp:precise` semantics in networked math; one fused-multiply-add difference between client and host = permanent drift.
-- `atMap`/hash-map iteration order is not specified across runs (hash seed) — never serialize or act on unordered iteration of replicated entities without a stable sort (by net object id) first.
-- Action: document the determinism contract; add a lockstep hash check (state hash per N frames) to detect drift early.
-
-### F-18 (INFO) — Content authenticity chain is absent end-to-end
-- `.sco`/`.agsc`: unsigned (F-13). Encryption (`aes.h`, key in binary) = obfuscation.
-- `.agproj` / `.agsc` / `.agpak` (if applicable): no signature; loader trusts structural validity only.
-- Cloud XML/JSON (feeds, UGC metadata): parsed, never signature-verified (`SocialClubFeed.cpp`, `commands_datafile.cpp`); integrity depends entirely on TLS — which F-07 shows is not universal.
-- `livep2pkeys.cpp` salts: extractable from any shipped binary.
-- CRC-based "verification" (F-12) detects corruption, not tampering.
-
-Net: an attacker who controls any one of {asset, script, cloud response, update channel} is indistinguishable from the game itself after the respective check passes. Defense-in-depth requires real signatures (ed25519) verified at load time, with the public key pinned in the binary, and TLS 1.2+ with cert pinning on every service call.
-
----
-
-## Triage / remediation order
-
-**P0 (ship-blockers, remote memory safety):**
-1. F-01 — script VM bounds (pc + native index). Small, mechanical, highest payoff.
-2. F-02 — LZ4/zlib input bounds in player-card path (+ F-14 same pattern).
-3. F-04 — GLB/glTF parse hardening (try/catch + index/size validation).
-4. F-03 — mechanical replacement of every unsized `formatf(dst, src)` with sized `formatf(dst, sizeof dst, "%s", src)`; delete the unsized overload so this cannot regress.
-5. F-07 — HTTPS everywhere; drop plaintext endpoints.
-
-**P1 (exploit-adjacent / robustness):**
-6. F-08 — add depth cap to `JsonValidator`.
-7. F-06 — path sanitizer for UGC/cloud paths + size-bounded copies.
-8. F-05 — OBJ/AGMAT bounds checks.
-9. F-10 — eliminate bare `AssertVerify` statements (grep `\bAssertVerify\(` not followed by `if`).
-10. F-12/F-13 — start the signing work (even a single ed25519 detached signature for `.sco` closes the worst case).
-
-**P2 (hardening/hygiene):** F-09 (int64 bit math + fuzz `datBitBuffer`), F-11 (CSPRNG), F-15, F-16.
-
-**F-17/F-18** — roadmap items; document and schedule.
-
-## Suggested verification for the fixes
-- Unit: fuzz `datBitBuffer` (LLVM libFuzzer target, harness = `ReadBits/CopyBits/SkipBits` with random `numBits`), fuzz `JsonValidator` with deep nesting, fuzz GLB loader with truncated/mutated accessors, fuzz `CScriptedGameEvent::Handle` with random `m_SizeOfData`.
-- Integration: send a `MsgPlayerCardSync` with (a) `inbufferSize < 3`, (b) `uncompressedBufferSize = 0xFFFF` with short input, (c) valid header + trailing garbage; assert clean rejection each time.
-- Script VM: load a `.sco` whose first instruction is `OP_NATIVE` with `imm = 0xFFFF`; assert the thread faults with `THREAD_SCRIPT_ERROR` instead of calling through an OOB pointer.
-- ASan/UBSan build of the asset import path; fuzz OBJ/AGMAT.
-
-## Scope and limitations
-- The 257 KB `NetworkSession.cpp` and the full `Commands_*` surface were not line-audited; sampling found the issues above, not proof of absence.
-- Release-build semantics were assumed throughout (RELEASE/`__FINAL`). Debug behavior differs by design (asserts fire).
-- Several network flows depend on server behavior outside this repo (Social Club services); where the server is the trust root, findings are marked accordingly.
-- `.dll`/plugin loading and the Windows-service side (gamesforwindowslive-derived components) were not disassembled — source-level audit only.
-- Findings may shift by a line or two against the exact shipping binaries; all cited paths/lines were read from the current working tree on 2026-12-09.
-- No dynamic testing was performed; every finding is a static-analysis result with a concrete, arguable exploit narrative except where labeled "latent"/"hardening".
-
----
-
-## 10-line summary
-
-1. The worst defect is in the script VM: the bytecode interpreter never bounds-checks `pc`, and `OP_NATIVE` indexes the native-function table with an unvalidated 16-bit immediate — a forged `.sco` yields an out-of-bounds function-pointer call (RCE-class), invisible in release builds because every guard is `DEV_ONLY`/`Assert` (thread.cpp:1002,1011,1155).
-2. The network parser for player-card stat blobs decompresses attacker data with `LZ4_decompress_fast` and no source-size bound, after reading the header before checking it — remote heap OOB (PlayerCardDataParserHelper.cpp:71-107,405).
-3. Untrusted strings (UGC names, gamer tags, script strings, owner names) are used as printf format strings throughout script/audio/AI/network code — classic format-string writes (F-03).
-4. The GLB loader is one bad JSON away from a crash or OOB: uncaught parse exceptions, unvalidated bufferView/accessor indices, and unbounded `reserve()` on attacker-controlled counts (F-04).
-5. The OBJ/AGMAT importer wraps/wraps-too indices and resizes vectors from unvalidated file integers (F-05).
-6. UGC/cloud file paths are concatenated without `..` filtering and into fixed 64-byte buffers (F-06); several production endpoints still speak plain HTTP, including the CD-key registration endpoint (F-07).
-7. The JSON validator used on UGC data has no recursion limit — stack-exhaustion DoS (F-08).
-8. Integrity checks are CRC32 and Jenkins-style hashes; scripts and assets are unsigned — anti-tamper detects corruption, never tampering (F-12, F-13, F-18).
-9. Release builds strip every assert: verified that `AssertVerify`/`gnetAssertf`/`TrapGE` are logged-or-ignored in release, so all "this can't happen" assumptions in netcode and the VM are void; bare `AssertVerify` statements must be eradicated (F-10).
-10. Fix order: F-01, F-02, F-03, F-04, F-07 (P0) → F-05/F-06/F-08/F-09/F-10/F-12/F-13 (P1); add fuzzers for the VM, bit buffer, JSON and asset loaders to keep them from regressing.
+// AG3D v22 Audio Audit Report
+
+## File Reviewed: F:\AG3D\AG3dC++\v22c_audio_tests.cpp
+
+### Overview
+This is the audio V22 deterministic test suite, covering the procedural audio core (AudioV22.h/.cpp). Tests verify deterministic golden output, filter stability, envelope monotonicity, occlusion effects, harmonic stack stability, gunshot component determinism, block-size invariants, and NaN/inf prevention after many blocks.
+
+### Findings: Correctness & Logic
+- TestOscillatorDeterministic: Two oscillators with identical tuning are compared sample-by-sample. The test correctly checks that NextSample() produces bit-identical output across instantiations. This is appropriate for a deterministic audio engine.
+- TestAdsrAttackMonotonic: Verifies that during the attack stage, the envelope level is non-decreasing (within epsilon). Also checks that the stage transitions to Decay or Sustain after attack completes. The epsilon of 1.0e-5f is reasonable for float comparisons.
+- TestBiquadFilterStability: Tests low-pass and high-pass/filter frequency extremes (10Hz and 20kHz) to ensure output remains finite. This is good coverage for filter stability edge cases.
+- TestOcclusionReducesRms: Compares RMS energy with occlusion=0 (open) vs occlusion=1 (fully occluded). The check rmsOccluded <= rmsOpen + 1.0e-3f correctly expects occlusion to reduce or maintain energy. However, the epsilon should perhaps be tighter since we expect occlusion to strictly reduce energy.
+- TestHarmonicStackStability: Basic finiteness check on harmonic stack output. Limited scope but appropriate as a smoke test.
+- TestGunshotComponentDeterminism: Verifies that individual gunshot components (bandpass filter, lowpass filter, oscillator, envelope) produce finite samples. Note: the test uses bandFilter.Process(0.0f) with argument 0.0f - should verify this is the correct input semantics.
+- TestBlockSizeInvariants: Tests Step() with 256, 512, and 1024 block sizes. Correctly expects finite output even when voices are inactive (output should be silence/zero). This is important for API robustness.
+- TestNoNaNInfManyBlocks: Runs 100 blocks and checks for NaN/inf. Also verifies that activeVoices remains 0 and framesRendered counter works. Good stress test for long-running engine usage.
+
+### Findings: Edge Cases & OOB
+- All container accesses use bounds-checked iteration (i < size()).
+- No obvious out-of-bounds access patterns.
+- kBlockSamples used but not defined in this file - must be defined elsewhere (likely in AudioV22.h or a shared header). Need to verify this constant exists.
+- The bandFilter.Process(0.0f) call in TestGunshotComponentDeterminism uses 0.0f as input - should verify this is the correct input semantics (possibly the test is just checking stability, not actual gunshot rendering).
+
+### Findings: Determinism
+- Multiple deterministic tests (oscillator golden output, ADSR monotonic, block size invariants).
+- Uses fixed seeds (0xDEAD10DEu, 0xCAFEBABEu) for reproducibility.
+- FNV-1a hash helper included but not apparently used in this file - may be used in other test files or removed.
+
+### Findings: Contracts & Compliance
+- Y-up LH CW: Not applicable (audio code).
+- 48-byte BuildingVertex: Not applicable.
+- Tier taper: Not applicable.
+- The audio code is self-contained and doesn't conflict with the engine's graphics/contracts requirements.
+
+### Potential Issues
+1. kBlockSamples undefined in this file: Must verify this constant is properly defined in a header included by this test. If missing, the tests would fail to compile.
+2. bandFilter.Process(0.0f) semantics: The test comment says 'we'll just test the filter' but passes 0.0f as input. Should verify this is the correct input or if the test should use a proper input signal.
+3. Occlusion test epsilon: The + 1.0e-3f margin in rmsOccluded <= rmsOpen + 1.0e-3f seems loose. If occlusion truly reduces energy, this should pass, but the loose epsilon might mask a bug where occlusion actually increases energy.
+
+### Summary
+The audio test suite provides good coverage for the V22 audio core's determinism, stability, and edge cases. The tests are well-structured and follow the engine's testing conventions (Check/Near pattern, g_failures counter, main() returning failure count).
+\# AG3D v22 Audit Report - OpenWorldProject.cpp
+
+## File Reviewed: F:\AG3D\AG3dC++\OpenWorldProject.cpp
+
+### Overview
+This file provides project serialization (Save/Load) for the OpenWorld project format. It validates project data, writes/reads a structured text format with version-aware parsing, and ensures data integrity across file rounds.
+
+### Findings: Correctness & Logic
+- **IsValid function**: Validates project data including camera parameters (pitch clamped to [-1.5, 1.5] radians, moveSpeed > 0, lookSensitivity > 0), terrain grid cells (1-1024), and terrain cell size (> 0). The validation logic is correct and comprehensive.
+- **SaveOpenWorldProject**: Validates project data before writing, checks various bounds (placedModels > 100000, foliageInstances > 10000, waterSources > 4096, terrainVertices > 1025*1025). Writes project file in a structured text format with version header 'AG3D_WORLD 8'. The version-dependent writing strategy ensures backward compatibility.
+- **LoadOpenWorldProject**: Reads project file with version-aware parsing. Validates magic number 'AG3D_WORLD' and version (1-8). Calls IsValid() after loading. Checks for trailing data after EOF using ile >> std::ws and ile.eof(). The version-dependent field parsing is well-done, with clear guards (ersion >= 2, >= 3, etc.) for new features.
+- **Data validation**: All float values checked with std::isfinite(), all range checks are appropriate and prevent invalid data from being stored or loaded.
+
+### Findings: Edge Cases & OOB
+- File I/O operations check for success after opening/closing (if (!file), if (!file.flush() etc.).
+- Vector sizes checked against maximums before iteration, preventing out-of-bounds access during deserialization.
+- Version guards (ersion >= 2, >= 3, ..., >= 8) ensure backward compatibility - older file formats still load correctly without requiring all new fields.
+- Trailing data check after ile >> std::ws and ile.eof() prevents reading past end of file or picking up garbage data.
+- All float values verified with std::isfinite() before use in both save and load paths.
+
+### Findings: Determinism
+- Not directly relevant (file I/O serialization), but the versioned format ensures reproducible load/save across engine versions.
+- The fixed format version (8) and clear upgrade path (v1 through v8) supports long-term data stability.
+
+### Findings: Contracts & Compliance
+- **Y-up LH CW**: Camera pitch clamping (-1.5 to 1.5 radians ≈ -86° to +86°) respects the left-handed coordinate system's elevation limits and prevents camera flipping.
+- **48-byte BuildingVertex**: Not applicable.
+- **Tier taper**: Not applicable.
+
+### Potential Issues
+1. **Version dependency complexity**: The extensive version guards (>=1, >=3, >=4, >=5, >=6, >=7, >=8) make the code complex and harder to maintain. There's a risk of missing a version case if new fields are added without updating all guards consistently.
+2. **std::numeric_limits<float>::max_digits10 used for output precision**: This is good for round-trip fidelity, but should be verified that the load side can parse this many digits correctly without lossage.
+3. **Water source size validation**: The check order !std::isfinite(source.size.x) || source.size.x <= 0.0f correctly handles NaN (isfinite returns false) and negative/zero sizes, but the short-circuit evaluation means NaN triggers isfinite check first.
+4. **Terrain vertex count with hasTerrain=false**: The check correctly forces terrainVertexCount to be 0 when hasTerrain is false, but the reverse check (hasTerrain true but vertex count mismatched) is also properly validated.
+
+### Summary
+The OpenWorldProject.cpp provides solid project serialization/deserialization with good validation, version-aware parsing, and proper error handling. The code is well-structured and follows the engine's conventions. The versioned format (v1-v8) provides backward compatibility while supporting incremental feature addition.
+# AG3D v22 Audit Report - v22m_props_tests.cpp\n\n## File Reviewed: F:\AG3D\AG3dC++\v22m_props_tests.cpp\n\n### Overview\nThis file provides the V22 prop library test suite, covering deterministic street prop placement, spacing, clearance from lane centrelines, count bounds, catalog coverage, and intersection light placement.\n\n### Findings: Correctness & Logic\n- TestDeterminism: Verifies that running GenerateStreetProps twice with the same seed and same roads/intersections produces the same number of props and identical prop data (position, yaw, type, scale). The PropsEqual helper compares position (x,z), yaw, scale, and type. This is a good determinism test consistent with the engine determinism guidelines.\n- TestSpacingTolerance: Places props along a straight spline and checks that no two props are closer than 1.0m (using squared distance comparison with epsilon). Also checks for NaN positions. The spacing check distSq < 1.0f * 1.0f - 1e-4f applies the epsilon to squared distance rather than actual distance, which is slightly loose but functional - props at exactly 1.0m distance pass the check.\n- TestClearance: Places props along a spline with maxLateralOffset = 5.0f and checks that props respect catalog clearance values and do not exceed maxLateralOffset. Accesses PropCatalog[static_cast<std::size_t>(p.type)] - this requires the catalog to be properly initialized and sized for all 13 prop types.\n- TestBoundedCount: Generates a dense city grid (8x8 streets crossing in both directions = 128 segments) and verifies prop count does not exceed 4096. This is a good stress test for the bounds.\n- TestCatalogCoverage: Simply accesses PropCatalog[i] for i=0..12 (13 prop types), relying on a static_assert in the header to guarantee the catalog size matches the enum. This is effectively a compile-time check also verified at runtime.\n- TestIntersectionLights: Creates a single intersection and checks that GenerateStreetProps places TrafficLight props near the intersection centre (within 5.0f of x=50.0f). Expects at least 2 traffic lights.\n\n### Findings: Edge Cases & OOB\n- PropCatalog[static_cast<std::size_t>(p.type)] out-of-bounds risk: In TestClearance and TestIntersectionLights, the code accesses PropCatalog at index p.type. If CityStreetPropType enum has 13 values (0-12), and PropCatalog has exactly 13 entries, this is safe. But if there is a mismatch, this is an OOB read. The TestCatalogCoverage only checks that we can access all 13 indices, but does not validate the catalog was properly initialized.\n- TestSpacingTolerance spacing check: The check distSq < 1.0f * 1.0f - 1e-4f means props closer than sqrt(1.0 - 0.0001) approx 0.99995m are flagged as too close. The intent seems to be no closer than 1.0m, but the epsilon is applied to the squared distance, not the actual distance. This is slightly loose but probably acceptable.\n- TestIntersectionLights light count: Expects lightCount >= 2 but the test only places one intersection with one segment. The placement logic might place lights at both ends of the segment or at the intersection itself. The 5.0f tolerance might or might not capture enough lights depending on the placement algorithm.\n- Catalog access without initialization check: const auto& entry = ag3d::pcg::v22c::PropCatalog[i] in TestCatalogCoverage accesses the catalog without checking if it is properly initialized. If the catalog is empty/default-constructed, this could reference invalid data.\n\n### Findings: Determinism\n- Multiple deterministic tests (same seed -> same props).\n- Uses fixed seeds (42, 123, 456, 777, 888).\n- The determinism relies on the PCG system being seed-driven, which is consistent with the engine determinism guidelines.\n\n### Findings: Contracts & Compliance\n- Y-up LH CW: Not directly applicable (PCG placement code).\n- 48-byte BuildingVertex: Not applicable.\n- Tier taper: Not applicable.\n\n### Summary\nThe prop library tests provide good coverage for determinism, spacing, clearance, count bounds, and catalog coverage. The tests are well-structured and follow the engine testing conventions. Some edge case risks exist around PropCatalog access bounds and the spacing check epsilon, but these are likely within acceptable tolerances for a v22 feature.### Findings: WheelSlicer.cpp\n\n## File Reviewed: F:\AG3D\AG3dC++\src\Editor\Tools\WheelSlicer.cpp\n\n### Overview\nThis file provides vehicle mesh slicing by cylindrical wheel volumes, essential for the vehicle pipeline. It classifies mesh vertices against 4 cylinders (wheels) and partitions the mesh into wheel and chassis components.\n\n### Findings: Correctness & Logic\n- ClassifyPointCylinder: Classifies a point as inside (1), on surface (0), or outside (-1) a cylinder slice. The function translates the point into cylinder local space, finds the closest point on the cylinder axis, and checks radial distance. The classification uses std::abs(radial_len - r) < 1.0e-4f for on-surface detection - this epsilon is reasonable for floating-point comparison.\n- SliceTriangleCylinder: Slices a triangle against a cylinder. Logic: all 3 inside = keep whole triangle, 0 inside = return empty, 1 or 2 inside = compute edge intersections. The intersection computation uses t = 0.5f (midpoint) as an approximation, with a comment acknowledging that a proper quadratic solver would be better. This is a known accuracy limitation.\n- SliceVehicleByCylinders: Main function slicing a vehicle mesh by 4 cylinders (wheels). Two-pass approach: first pass classifies each vertex against all 4 cylinders (first matching wheel wins), second pass collects vertices per wheel, computes pivot (average position) and radius (max distance from pivot), and collects same-wheel triangles. Chassis triangles are those where no vertex is inside any cylinder. Suspension attachment points are computed as the centre of the lowest vertices of each wheel.\n\n### Findings: Edge Cases & OOB\n- Index validation: if (i0 >= vertex_count || i1 >= vertex_count || i2 >= vertex_count) checks are present in multiple places, preventing OOB access to mesh_vertices and mesh_indices.\n- std::numeric_limits<uint32_t>::max() used as sentinel for the chassis index map, checked before use - good pattern.\n- vertex_wheel vector initialized to -1 (chassis), comparisons with >= 0 and < 0 are consistent throughout.\n- No division by zero: pivot computation has check if (wheel_vert_indices.empty()) continue; before dividing.\n- The t = 0.5f midpoint intersection approximation is the most significant known limitation. The comment explicitly says Better: use the actual intersection formula. This could lead to incorrect wheel/chassis boundaries, especially for triangles at grazing angles or far from the cylinder axis.\n- The first-pass vertex classification logic (lines 173-200) is confusing and potentially buggy with nested if/break statements that dont properly classify all vertices for all cylinders. The simplified second pass (lines 222-230) that follows seems more robust, but the transition is confusing.\n- Chassis vertex deduplication using 1.0e-4f distance threshold may not scale well for all vehicle sizes - too small for large vehicles, too large for small ones.\n- Wheel radius computation: two-pass approach (first running max during pivot accumulation, then recomputed from scratch) may give slightly different results due to pivot changing between passes.\n- Assumption of Y-up in suspension attachment point: p.y < min_y assumes Y-up, consistent with engine convention but could be incorrect for meshes using different coordinate conventions.\n\n### Findings: Determinism\n- Not directly relevant (editor tooling code). Classification functions are pure functions of input positions and cylinder parameters.\n- Uses no randomness or time-based functions.\n\n### Findings: Contracts & Compliance\n- Y-up LH CW: Code assumes Y-up (axis_norm = {0.0f, 1.0f, 0.0f} default up, finding lowest y for suspension points). Consistent with engine Y-up convention.\n- 48-byte BuildingVertex: Not applicable.\n- Tier taper: Not applicable.\n\n### Summary\nThe WheelSlicer.cpp provides vehicle mesh slicing by cylindrical wheel volumes, essential for the vehicle pipeline. The core classification logic is sound, but several approximations and potential bugs exist: the t = 0.5f midpoint intersection approximation is the most significant known limitation, the first-pass vertex classification logic is confusing and potentially buggy, chassis vertex deduplication using a fixed distance threshold may not scale well, and the code would benefit from implementing the proper quadratic intersection formula and simplifying the vertex assignment logic.### Findings: CameraEffects.h\n### Overview\nThis header file provides the camera shake and collision pull-in system definitions. It defines tuning structs, collision interfaces, camera transform state, and the main CameraEffects class for applying shake and collision resolution.\n\n### Findings: Correctness & Logic\n- CameraShakeTuning: Tuning parameters for camera shake. traumaDecayPerSecond = 0.9f (90% decay per second), frequency = 12.0f (Hz), position/rotation amplitudes, and noiseSeed = 0x51ED270Bu for deterministic noise. The fixed seed supports deterministic shake generation.\n- CameraCollisionTuning: Collision probe tuning. probePadding = 0.35f, minimumDistance = 0.6f, pullInRate = 22.0f, recoverRate = 4.0f, enabled = true. These values seem reasonable for a camera pull-in system.\n- CameraEffectsTuning: Combined tuning struct combining shake and collision parameters.\n- CameraRayHit: Result structure with hit flag, distance, point, and normal. The normal defaults to (0,0,1) for horizontal surfaces when no hit is registered.\n- ICameraCollisionProvider: Pure virtual interface for collision dependency inversion. Raycast(origin, direction, maxDistance) -> CameraRayHit. This is a clean design that isolates platform-specific collision logic.\n- AabbCollisionProvider: Concrete implementation using std::vector<CameraAabb> and std::vector<CameraSphere>. Has AddBox, AddBoxMinMax, AddSphere methods and Raycast override. The vector members can be modified via the Add* methods.\n- CameraTransform: POD-like struct with position (default {0,0,-5}), forward {0,0,1}, right {1,0,0}, up {0,1,0}, pivot, Euler angles (yaw/pitch/roll), fovDegrees {60}, nearClip {0.1}, farClip {1000}. Defaults are reasonable for a gameplay camera.\n- CameraEffects class: m_trauma decays at traumaDecayPerSecond per second, m_seed fixed for deterministic noise, m_noise (PerlinNoise) for shake generation, m_elapsed for timing, m_collisionDistance for collision tracking, m_hasCollisionSample to ensure single collision sample per frame.\n- EvaluateShake: Private method generating shake offsets given time and channel offsets. Details in .cpp file.\n### Findings: Edge Cases & OOB\n- No explicit OOB risks in the header: all data structures have sensible defaults and no unbounded containers without size checks.\n- PerlinNoise determinism: m_noise member determinism depends on the PerlinNoise implementation. If it uses random numbers or time-based functions, shake wont be deterministic. The seed member suggests intent for determinism, but the .cpp implementation needs verification.\n- Trauma decay model: traumaDecayPerSecond = 0.9f is a per-second decay rate. The per-frame decay model in .cpp needs to handle the math correctly - using pow(0.9f, deltaSeconds) or similar. If using linear decay (1.0f - 0.9f * deltaSeconds), this could become negative for deltaSeconds > 1/0.9 approx 1.11s.\n- m_hasCollisionSample flag: ensures collision is sampled once per frame, but semantics of per frame vs per Apply call need to be clear. Multiple Apply calls per frame might not re-sample collision.\n- Default CameraTransform farClip = 1000.0f might be too small for some scenes, but is a reasonable default.\n- minimumDistance = 0.6f in collision tuning prevents camera from getting closer than 0.6 units, which could be too restrictive for some configurations.\n- CameraRayHit normal defaults to {0,0,1} assuming horizontal surface. If the actual hit surface has a different orientation, the normal would need to be updated by the .cpp implementation.\n### Findings: Determinism\n- Fixed seed (0x51ED270Bu) supports deterministic noise generation, depending on PerlinNoise implementation.\n- Trauma decay is time-based; determinism depends on fixed time steps and correct per-frame decay computation.\n- Collision system is interface-based; determinism depends on the implementing provider.\n- No randomness or time-dependent functions in the header itself.\n### Findings: Contracts & Compliance\n- Y-up LH CW: Consistent with engine Y-up convention. CameraTransform up={0,1,0}, shake amplitudes for pitch/yaw/roll, collision AABBs/spheres in Y-up space.\n- 48-byte BuildingVertex: Not applicable.\n- Tier taper: Not applicable.\n### Summary\nCameraEffects.h provides well-designed data structures and an interface-based collision system for camera shake and pull-in. The header has no obvious bugs or OOB risks. Key determinism dependencies exist in the .cpp implementation: PerlinNoise behavior, trauma decay model, and collision resolution logic. The interface-based design (ICameraCollisionProvider) is a clean pattern that isolates platform-specific code.\n### Findings: InteractiveWorldMap.cpp
+
+### Overview
+This file provides interactive world map functionality for managing map icons. It includes add/remove/find/get operations, interior preset generation, and binary save/load of icon data.
+
+### Findings: Correctness and Logic
+- AddIcon: Checks if an icon with the same id already exists before adding. If duplicate id found, returns early without adding. Then pushes the new icon to the end of m_icons. Prevents duplicate icons based on id.
+- RemoveIcon: Uses erase-remove idiom with lambda comparing icon ids. Erases all icons with the matching id (not just the first one). The singular function name suggests removing one, but implementation removes all matching.
+- GetIcons: Returns const reference to m_icons. Safe since it is const.
+- FindIcon: Returns pointer to icon with matching id, or nullptr if not found. Classic search pattern.
+- ApplyPreset: Generates an InteriorZone from a preset type. Switch statement with 6 preset types (Shop, Warehouse, Garage, Office, Safehouse, default). Each preset has dimensions {width, height=0.0f, depth}. The default case returns {10.0f, 0.0f, 10.0f}.
+- SaveMap: Binary writes icon count (uint32_t), then for each icon: label length (uint32_t), label bytes, type (uint32_t), id (uint32_t), position (Vector3), rotation (float). Uses std::ofstream in binary mode.
+- LoadMap: Binary reads back the same format. Resizes m_icons to count, then reads each field. The label is read by first reading the length, resizing the string, then reading the characters.
+### Findings: Edge Cases and OOB
+- AddIcon duplicate check: existing.id == icon.id comparison. If icons are meant to have unique ids, this prevents duplicates. But two icons with same id but different other fields would be treated as duplicate.
+- RemoveIcon erases ALL matching ids: The erase-remove idiom removes all icons with the matching id, not just the first one. If the intent was to remove only the first matching icon, this is a bug.
+- Binary Save/Load format: No version number included. If the MapIcon struct layout changes, old files wont load correctly or will load with garbage data. Legacy compatibility risk.
+- No corruption validation in LoadMap: Binary read assumes the file format is correct. If the file is truncated or has extra data, reads could fail or read garbage. No magic number or format header validation.
+- Label as variable-length field: Label length read from file with no maximum length check. A maliciously large label length could cause excessive memory allocation.
+- The y=0.0f in preset dimensions: All interior preset dimensions have y=0.0f. If the map system uses y for elevation/height, this should be verified against design intent.
+### Findings: Determinism
+- Icon operations are deterministic given the same state.
+- The binary Save/Load format is deterministic - same data produces same file.
+- The icon ordering in m_icons depends on insertion order (push_back), so round-trip save/load preserves order.
+### Findings: Contracts and Compliance
+- Y-up LH CW: Consistent with engine conventions. Position Vector3 has x, y, z components. Preset dimensions have y=0.0f, suggesting 2D placement in xz plane. Consistent with a world map overlaying the ground plane.
+- 48-byte BuildingVertex: Not applicable.
+- Tier taper: Not applicable.
+### Summary
+InteractiveWorldMap.cpp provides icon management and binary save/load for the interactive world map. The core operations (add, remove, find, get) are straightforward and correct. The binary Save/Load format is functional but lacks versioning and error handling. The ApplyPreset dimensions have y=0.0f for all presets, which should be verified against design intent. The RemoveIcon removing all matching ids could be intentional or a bug.
+### Findings: Weapon.h
+
+### Overview
+This header file provides the weapon gameplay state definitions and interface. It defines weapon states, recoil patterns, spread cones, weapon tuning, input state, shot data, and the Weapon class for weapon firing logic.
+
+### Findings: Correctness and Logic
+- WeaponState enum: Uses underlying type std::uint8_t with three states: Ready, Reloading, Empty. Clean enum design with implicit int values 0, 1, 2.
+- RecoilPoint: Simple struct with pitch/yaw degrees in float. Default {0.0f, 0.0f}.
+- RecoilPattern: Has vector of RecoveryPoint, recoveryDegreesPerSecond (18.0f default), pitchScale and yawScale (1.0f default). Sample method takes shotIndex and returns RecoilPoint. Pattern repeats after last point (circular sampling).
+- SpreadCone: Comprehensive spread parameters: hipDegrees {1.2f}, aimDegrees {0.2f}, movementPenaltyDegrees {2.0f}, movementSpeedForMaxPenalty {8.0f}, crouchScale {0.65f}, perShotDegrees {0.12f}, maxDegrees {6.0f}, recoveryDegreesPerSecond {8.0f}. Covers hip firing, aiming, movement penalties, crouch adjustment, per-shot accumulation, maximum spread cap, and recovery rate.
+- WeaponTuning: All plain data fields for editor/ImGui exposure. RoundsPerMinute {600.0f}, damage {24.0f}, muzzleVelocity {850.0f}, gravityScale {1.0f}, dragCoefficient {0.0f}, maxRange {500.0f}, magazineCapacity {30}, startingReserveAmmo {210}, pelletsPerShot {1}, automatic {true}, autoReloadOnEmpty {true}, reloadSeconds {2.0f}, emptyReloadSeconds {2.5f}, projectileRadius {0.01f}, projectileMass {0.01f}, spread {SpreadCone}, recoil {RecoilPattern}. All fields have sensible defaults.
+- WeaponInput: triggerHeld/triggerPressed/reloadPressed/aimBlend/movementSpeed/crouched. Input state for weapon updating.
+- WeaponShot: origin, direction {0,0,1}, spreadDegrees, damage, muzzleVelocity, range, gravityScale {1.0f}, dragCoefficient {0.0f}, projectileRadius {0.01f}, projectileMass {0.01f}, randomSeed {0}. The randomSeed allows reproducible spread computation.
+- WeaponTickResult: state {Ready}, shotsFired {0}, roundsInMagazine {0}, reserveAmmo {0}, reloadStarted {false}, reloadCompleted {false}, spreadDegrees {0.0f}, viewRecoil {RecoilPoint{}}, shots {WeaponShot vector}. All fields have defaults.
+- Weapon class final: Cannot be inherited from. State variables initialized to sensible defaults.
+### Findings: Edge Cases and OOB
+- WeaponState enum bounds: 3 values (0,1,2). Using static_cast or implicit conversion to int is safe within [0,2].
+- recoilIndex increment: m_recoilIndex is std::size_t, incremented each shot. Could wrap around size_t max in theory, but practically wont happen.
+- Spread accumulation: m_currentSpread accumulates perShotDegrees per shot and recovers at recoveryDegreesPerSecond. No explicit cap check beyond maxDegrees {6.0f} in SpreadCone, but weapon logic should clamp spread to maxDegrees.
+- RecoilPattern::Sample with empty points: If RecoilPattern.points is empty, the Sample method (defined in .cpp) would likely have a divide-by-zero or empty vector access issue. The header declares the method but does not document the empty-case behavior.
+- Semi-automatic fire logic: The presence of both automatic tuning field and m_semiAutoLatch suggests complex fire mode logic. The interplay between automatic fire and semi-automatic needs verification in .cpp.
+- m_fireCooldown and RPM: The fire cooldown is derived from roundsPerMinute {600.0f} = 10 rounds per second. The relationship between m_fireCooldown decrement and RPM tuning needs verification.
+- Spread recovery and deltaSeconds: The m_currentSpread recovery at recoveryDegreesPerSecond depends on .cpp implementation. Incorrect decay formula could affect determinism.
+- ProjectileRadius and mass {0.01f, 0.01f}: Very small values (1cm radius, 10g mass). Should be verified against projectile simulation code.
+- No virtual destructor: Since Weapon is final, this is fine. But removing final without adding virtual destructor would be a bug.
+### Findings: Determinism
+- Weapon system uses randomSeed per shot for reproducible spread.
+- Recoil patterns are deterministic given the shot index.
+- Spread recovery is time-based; determinism depends on fixed time steps.
+### Findings: Contracts and Compliance
+- Y-up LH CW: Consistent with engine LH coordinate system. Pitch/yaw degrees for recoil/spread, Vector3 direction {0,0,1} for forward. LH coordinate convention.
+- 48-byte BuildingVertex: Not applicable.
+- Tier taper: Not applicable.
+### Summary
+Weapon.h provides well-designed weapon gameplay state definitions and interface. The data structures are comprehensive with sensible defaults and cover all aspects of weapon behavior (spread, recoil, fire rate, magazine, etc.). The final class specifier and plain-data tuning support the engine deterministic, editor-friendly design. Key implementation details in .cpp need verification: RecoilPattern::Sample empty-case, fire mode logic, fire rate matching RPM, spread recovery model, and projectile parameters.
+### Findings: ReHumanGroom.h
+
+### Overview
+This header file provides the grooming system data structures for ReHuman hair and facial hair. It defines hair guides, groomed parts, and the main Groom structure with generation and validation methods.
+
+### Findings: Correctness and Logic
+- ReHumanHairGuide: Struct with std::vector<Vector3> points, std::vector<float> widths, color {0.08f, 0.06f, 0.045f, 1.0f}, rootNormal {0,1,0}, facial flag. Default color is brownish, rootNormal defaults to upward (Y-up). The facial flag distinguishes hair guides from eyebrow/eyelash guides.
+- ReHumanGroomPart: Has name, material (ReHumanMaterialSlot::Hair default), vertices (ReHumanVertex vector), indices (uint32_t vector). Part-based grooming structure.
+- ReHumanGroom: Main grooming structure with guides (vector<ReHumanHairGuide>), parts (vector<ReHumanGroomPart>), and counters (guideCount, cardCount, strandCountEstimate, all uint32_t default 0). Clear(): noexcept clears all vectors. Generate(): takes ReHumanDescriptor, ReHumanSkeleton, and LodLevel (default Hero). AppendToMesh(): appends groomed cards to a ReHumanMesh. Validate(): checks groom structure integrity and returns optional error string.
+
+### Findings: Edge Cases and OOB
+- Validate with nullptr error: If error is nullptr, validation errors are silently discarded. This could mask issues if callers do not pass a valid error string pointer.
+- The Generate method: Takes ReHumanDescriptor and ReHumanSkeleton by non-const reference. No dimension checks visible in the header; actual validation in .cpp implementation.
+- Default counts are 0: guideCount, cardCount, strandCountEstimate all default to 0. If Generate is never called, the groom is empty.
+- The rootNormal {0,1,0}: Assumes Y-up direction, consistent with engine Y-up convention.
+
+### Findings: Determinism
+- Not directly relevant (grooming is artist-driven), but the Generate method takes explicit inputs (descriptor, skeleton, lod) that determine the output.
+- The guide/part counts are output values determined by the descriptor parameters.
+- No randomness or time-based functions in the header.
+
+### Findings: Contracts and Compliance
+- Y-up LH CW: Consistent with engine Y-up convention. rootNormal {0,1,0} is Y-up. The ReHuman system follows the engine coordinate system.
+- 48-byte BuildingVertex: Not applicable.
+- Tier taper: Not applicable.
+
+### Summary
+ReHumanGroom.h provides the grooming system data structures for ReHuman hair and facial hair. The design separates guide strands from card-based parts, with LOD-aware counting. The header has no obvious bugs or OOB risks. Key implementation dependencies exist in the .cpp file: the Generate pipeline, Validate logic, and the Clear method implementation.

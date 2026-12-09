@@ -20,6 +20,11 @@ namespace {
 
 [[nodiscard]] float Absf(float v) noexcept { return v < 0.0f ? -v : v; }
 
+template <typename T>
+[[nodiscard]] constexpr T ClampValue(T value, T low, T high) noexcept {
+    return value < low ? low : (value > high ? high : value);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -71,7 +76,7 @@ TrafficVehicle::TrafficVehicle(std::uint32_t id,
     const TrafficLane& info = m_network->m_lanes[lane];
     m_state.laneNumber = info.laneNumber;
     m_laneNumber = info.laneNumber;
-    m_state.distanceAlong = clamp(distanceAlong, 0.0f, info.length);
+    m_state.distanceAlong = ClampValue(distanceAlong, 0.0f, info.length);
     if (cruiseSpeed < 0.0f) {
         cruiseSpeed =
             m_network->Tuning().defaultSpeedLimit * (0.70f + 0.30f * m_rng.NextFloat01());
@@ -273,8 +278,8 @@ void TrafficNetwork::Rebuild() {
         }
         lane.maxCurvature = maxCurvature;
 
-        const int typeIndex = static_cast<int>(spline.roadType);
-        const std::size_t limitIndex = static_cast<std::size_t>(clamp(
+        const int typeIndex = static_cast<int>(lane.roadType);
+        const std::size_t limitIndex = static_cast<std::size_t>(ClampValue(
             typeIndex, 0, static_cast<int>(m_tuning.roadTypeSpeedLimits.size()) - 1));
         lane.typeSpeedLimit = m_tuning.roadTypeSpeedLimits[limitIndex];
     }
@@ -389,7 +394,7 @@ Vector3 TrafficNetwork::LanePoint(std::uint32_t lane, float distance) const noex
     if (info.points.size() == 1 || info.length <= kTrafficEpsilon) {
         return info.points.front();
     }
-    const float d = clamp(distance, 0.0f, info.length);
+    const float d = ClampValue(distance, 0.0f, info.length);
     const auto it = std::upper_bound(info.cumulative.begin(), info.cumulative.end(), d);
     std::size_t segment = 0;
     if (it != info.cumulative.begin()) {
@@ -409,7 +414,7 @@ Vector3 TrafficNetwork::LaneTangent(std::uint32_t lane, float distance) const no
     if (info.tangents.size() == 1) {
         return info.tangents.front();
     }
-    const float d = clamp(distance, 0.0f, info.length);
+    const float d = ClampValue(distance, 0.0f, info.length);
     const auto it = std::upper_bound(info.cumulative.begin(), info.cumulative.end(), d);
     std::size_t segment = 0;
     if (it != info.cumulative.begin()) {
@@ -435,7 +440,7 @@ float TrafficNetwork::LaneCurvature(std::uint32_t lane, float distance) const no
     if (info.curvatures.size() < 2 || info.length <= kTrafficEpsilon) {
         return 0.0f;
     }
-    const float d = clamp(distance, 0.0f, info.length);
+    const float d = ClampValue(distance, 0.0f, info.length);
     const auto it = std::upper_bound(info.cumulative.begin(), info.cumulative.end(), d);
     std::size_t segment = 0;
     if (it != info.cumulative.begin()) {
@@ -444,7 +449,8 @@ float TrafficNetwork::LaneCurvature(std::uint32_t lane, float distance) const no
     segment = std::min(segment, info.curvatures.size() - 2);
     const float span = info.cumulative[segment + 1] - info.cumulative[segment];
     const float t = span > kTrafficEpsilon ? (d - info.cumulative[segment]) / span : 0.0f;
-    return Lerp(info.curvatures[segment], info.curvatures[segment + 1], t);
+    return info.curvatures[segment] +
+           (info.curvatures[segment + 1] - info.curvatures[segment]) * t;
 }
 
 float TrafficNetwork::ProjectOntoLane(std::uint32_t lane,
@@ -467,7 +473,7 @@ float TrafficNetwork::ProjectOntoLane(std::uint32_t lane,
         const float lengthSq = LengthSquared(ab);
         float t = 0.0f;
         if (lengthSq > kTrafficEpsilon) {
-            t = clamp(Dot(point - a, ab) / lengthSq, 0.0f, 1.0f);
+            t = ClampValue(Dot(point - a, ab) / lengthSq, 0.0f, 1.0f);
         }
         const Vector3 closest = a + ab * t;
         const Vector3 delta = point - closest;
@@ -502,7 +508,7 @@ float TrafficNetwork::DistanceToLane(std::uint32_t lane, const Vector3& point) c
         const float lengthSq = LengthSquared(ab);
         float t = 0.0f;
         if (lengthSq > kTrafficEpsilon) {
-            t = clamp(Dot(point - a, ab) / lengthSq, 0.0f, 1.0f);
+            t = ClampValue(Dot(point - a, ab) / lengthSq, 0.0f, 1.0f);
         }
         best = std::min(best, Length(point - (a + ab * t)));
     }
@@ -603,7 +609,7 @@ void TrafficNetwork::UpdateReservations() {
                 continue;  // stale request
             }
             m_intersectionOwner[i] = vehicleId;
-            vehicle->m_ownedIntersection = i;
+            vehicle->m_ownedIntersection = static_cast<std::uint32_t>(i);
             vehicle->m_reservationRequest = kInvalidLane;
             vehicle->m_state.hasReservation = true;
             break;
@@ -815,7 +821,7 @@ void TrafficNetwork::UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo&
             const TrafficLane& source = m_lanes[state.lane];
             const TrafficLane& target = m_lanes[state.targetLane];
             const float fraction = source.length > kTrafficEpsilon
-                                       ? clamp(state.distanceAlong / source.length, 0.0f, 1.0f)
+                                       ? ClampValue(state.distanceAlong / source.length, 0.0f, 1.0f)
                                        : 0.0f;
             state.lane = state.targetLane;
             state.distanceAlong = fraction * target.length;
@@ -827,7 +833,7 @@ void TrafficNetwork::UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo&
             // Re-anchor the lateral controller on the new centre line.
             float arc = 0.0f;
             const float signedOffset = ProjectOntoLane(state.lane, state.position, &arc);
-            state.distanceAlong = clamp(arc, 0.0f, target.length);
+            state.distanceAlong = ClampValue(arc, 0.0f, target.length);
             vehicle.m_lateralOffset = signedOffset;
             vehicle.m_lateralRate = 0.0f;
         }
@@ -849,7 +855,7 @@ void TrafficNetwork::UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo&
     }
     const float distanceToEnd = info.length - state.distanceAlong;
     const float fraction = info.length > kTrafficEpsilon
-                               ? clamp(state.distanceAlong / info.length, 0.0f, 1.0f)
+                               ? ClampValue(state.distanceAlong / info.length, 0.0f, 1.0f)
                                : 0.0f;
     for (std::uint32_t candidate : info.groupMembers) {
         if (candidate == state.lane) {
@@ -863,7 +869,7 @@ void TrafficNetwork::UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo&
         if (separation < m_tuning.laneChangeMinSeparation) {
             continue;  // the lanes are not really separated, nothing to gain
         }
-        const float duration = clamp(separation / 2.5f, m_tuning.laneChangeMinDuration,
+        const float duration = ClampValue(separation / 2.5f, m_tuning.laneChangeMinDuration,
                                      m_tuning.laneChangeMaxDuration);
         if (distanceToEnd < duration * std::max(1.0f, state.speed) + 5.0f) {
             continue;  // not enough room before the junction
@@ -916,7 +922,7 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
                 leader.valid &&
                 leader.gap < std::max(0.0f, distanceToEnd - m_tuning.intersectionStopOffset);
             if (!blockedByLeader) {
-                RequestReservation(wanted, vehicle.m_id);
+                (void)RequestReservation(wanted, vehicle.m_id);
             }
         }
         if (vehicle.m_ownedIntersection != wanted) {
@@ -957,7 +963,7 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
             acceleration = std::min(acceleration, (stopSpeed - state.speed) / deltaSeconds);
         }
     }
-    acceleration = clamp(acceleration, -m_tuning.emergencyDeceleration, m_tuning.acceleration);
+    acceleration = ClampValue(acceleration, -m_tuning.emergencyDeceleration, m_tuning.acceleration);
     state.acceleration = acceleration;
     state.speed = std::max(0.0f, state.speed + acceleration * deltaSeconds);
     state.speed = std::min(state.speed, info.speedLimit);
@@ -1029,9 +1035,8 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     float commandedOffset = 0.0f;
     if (state.laneChanging && state.targetLane < m_lanes.size()) {
         const TrafficLane& source = m_lanes[state.lane];
-        const TrafficLane& target = m_lanes[state.targetLane];
         const float fraction = source.length > kTrafficEpsilon
-                                   ? clamp(state.distanceAlong / source.length, 0.0f, 1.0f)
+                                   ? ClampValue(state.distanceAlong / source.length, 0.0f, 1.0f)
                                    : 0.0f;
         commandedOffset =
             LaneSeparation(state.lane, state.targetLane, fraction) *
@@ -1042,10 +1047,10 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         m_tuning.lateralDamping * vehicle.m_lateralRate + vehicle.m_camber -
         m_tuning.centrifugalResidual * state.speed * state.speed * curvature;
     vehicle.m_lateralRate +=
-        clamp(lateralAcceleration, -m_tuning.maxLateralAcceleration,
+        ClampValue(lateralAcceleration, -m_tuning.maxLateralAcceleration,
               m_tuning.maxLateralAcceleration) * deltaSeconds;
     vehicle.m_lateralOffset += vehicle.m_lateralRate * deltaSeconds;
-    vehicle.m_lateralOffset = clamp(vehicle.m_lateralOffset, -4.0f, 4.0f);
+    vehicle.m_lateralOffset = ClampValue(vehicle.m_lateralOffset, -4.0f, 4.0f);
 
     state.position = LanePoint(state.lane, state.distanceAlong) +
                      right * (vehicle.m_lateralOffset - commandedOffset);
