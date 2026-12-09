@@ -828,3 +828,193 @@ void TestAgmatLoader() {
         }
     }
 }
+// -----------------------------------------------------------------------------
+// E01-S8/S9/S10: GLB importer
+// -----------------------------------------------------------------------------
+void WriteGlb(const std::filesystem::path& path, const std::string& json) {
+    std::vector<std::uint8_t> bytes;
+    auto push32 = [&bytes](std::uint32_t value) {
+        for (int i = 0; i < 4; ++i) {
+            bytes.push_back(static_cast<std::uint8_t>((value >> (8 * i)) & 0xFFu));
+        }
+    };
+    push32(0x46546C67u);  // 'glTF'
+    push32(2u);           // version
+    push32(0u);           // totalLength, patched below
+    std::string padded = json;
+    while (padded.size() % 4 != 0) {
+        padded.push_back(' ');
+    }
+    push32(static_cast<std::uint32_t>(padded.size()));
+    push32(0x4E4F534Au);  // 'JSON'
+    bytes.insert(bytes.end(), padded.begin(), padded.end());
+    const std::uint32_t total = static_cast<std::uint32_t>(bytes.size());
+    for (int i = 0; i < 4; ++i) {
+        bytes[8 + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>((total >> (8 * i)) & 0xFFu);
+    }
+    WriteFileBytes(path, bytes);
+}
+
+void TestGlbImporter() {
+    using namespace ag3d::assets;
+
+    // A well-formed GLB with no meshes must load (and convert to nothing).
+    {
+        const auto path = TempPath("e01_empty.glb");
+        WriteGlb(path, "{\"asset\":{\"version\":\"2.0\"},\"meshes\":[]}");
+        GltfModel model;
+        bool threw = false;
+        try {
+            Require(LoadGLB(path.string(), model));
+        } catch (const std::exception&) {
+            threw = true;
+        }
+        std::filesystem::remove(path);
+        if (threw) {
+            OpenBug("E01-S8", "LoadGLB lets nlohmann::json::parse throw out of the asset path.");
+        }
+        ModelData data;
+        Require(!ConvertGLBToModelData(model, data));
+    }
+
+    // Malformed JSON must be rejected, not terminate the process.
+    for (const char* json :
+         {"{\"asset\":{\"version\":\"2.0\"}",       // unterminated object
+          "not json at all",                        // garbage
+          "{\"accessors\":[[[[]]]}",                // wrong types
+          "{\"buffers\":{\"not\":\"an array\"}}"}) {
+        const auto path = TempPath("e01_malformed.glb");
+        WriteGlb(path, json);
+        GltfModel model;
+        bool threw = false;
+        try {
+            static_cast<void>(LoadGLB(path.string(), model));
+        } catch (const std::exception&) {
+            threw = true;
+        }
+        std::filesystem::remove(path);
+        if (threw) {
+            OpenBug("E01-S8",
+                    "LoadGLB does not wrap nlohmann::json::parse in try/catch (tiny_gltf.cpp:73): "
+                    "a malformed JSON chunk throws std::parse_error out of the loader. "
+                    "Fix: try/catch(std::exception) and return false.");
+            break;
+        }
+    }
+
+    // Truncated GLB headers must be rejected.
+    {
+        const auto path = TempPath("e01_short.glb");
+        WriteFileBytes(path, {0x67, 0x6C, 0x54, 0x46});
+        GltfModel model;
+        Require(!LoadGLB(path.string(), model));
+        std::filesystem::remove(path);
+    }
+
+    // Text .gltf is routed to the binary loader and always fails.
+    {
+        const auto path = TempPath("e01_text.gltf");
+        WriteTextFile(path, "{\"asset\":{\"version\":\"2.0\"},\"meshes\":[]}");
+        ModelData data;
+        const bool ok = ag3d::assets::ImportModel(path.string(), data);
+        std::filesystem::remove(path);
+        if (!ok) {
+            OpenBug("E01-S10",
+                    "ImportModel dispatches .gltf (JSON text) to the GLB binary loader, so "
+                    "texture-bearing glTF files are silently unsupported. "
+                    "Fix: implement the .gltf text path (or reject the extension explicitly).");
+        }
+    }
+
+    // E01-S9 / E01-S10 note: bufferView index and count validation is only present on the
+    // POSITION path (tiny_gltf.cpp:246); NORMAL/TEXCOORD/index paths index
+    // gltf.bufferViews[...] unchecked, and every path does reserve(accessor.count)
+    // without an upper bound. These are reproduced by the documented recipe in
+    // docs/REVIEW_v22_e01.md (executing them here would itself be UB).
+}
+
+// -----------------------------------------------------------------------------
+// E01-S11/S12: InteractiveWorldMap persistence
+// -----------------------------------------------------------------------------
+void TestWorldMapPersistence() {
+    using namespace ag3d;
+
+    InteractiveWorldMap map;
+    MapIcon icon{};
+    icon.type = MapIconType::Building;
+    icon.id = "icon_1";
+    icon.label = "Depot";
+    icon.position = {10.0f, 0.0f, 20.0f};
+    icon.rotation = 0.25f;
+    map.AddIcon(icon);
+
+    const auto path = TempPath("e01_map.bin");
+    Require(map.SaveMap(path.string()));
+    const std::vector<std::uint8_t> bytes = ReadFileBytes(path);
+
+    // Required on-disk layout:
+    //   u32 count | u32 labelLen | label bytes | u32 type | u32 idLen | id bytes
+    //   | Vector3 position | float rotation
+    // The current writer emits sizeof(std::string) raw object bytes for `id`
+    // (a heap pointer, i.e. an address-space leak) instead of a length-prefixed id.
+    const std::size_t required = 4u                             // count
+                                + 4u + icon.label.size()         // label
+                                + 4u                             // MapIconType
+                                + 4u + icon.id.size()            // id
+                                + sizeof(Vector3)                // position
+                                + sizeof(float);                 // rotation
+    const std::size_t current = 4u + 4u + icon.label.size() + sizeof(MapIconType)
+                              + sizeof(std::string) + sizeof(Vector3) + sizeof(float);
+    Require(bytes.size() == current);   // pins today's (broken) writer
+    if (bytes.size() != required) {
+        OpenBug("E01-S11",
+                "SaveMap writes the std::string OBJECT for MapIcon::id (heap pointer + size "
+                "leak into the file) and LoadMap reads sizeof(std::string) raw bytes back into "
+                "the string: loading a saved map corrupts the std::string control block and "
+                "crashes on destruction. Fix: write u32 length + bytes, read the same way.");
+    }
+
+    std::filesystem::remove(path);
+}
+
+// -----------------------------------------------------------------------------
+int main(int argc, char** argv) {
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--strict") == 0) {
+            g_strict = true;
+        }
+    }
+    std::printf("v22r_e01_tests: loader/serializer hardening%s\n",
+                g_strict ? " (STRICT: open findings fail)" : "");
+
+    std::printf("[1] AGSC scene serializer: malformed input, truncation, count caps\n");
+    TestSceneSerializerRejectsMalformed();
+    std::printf("[2] AGPAK package / mesh / texture blobs\n");
+    TestAssetPackageRejectsMalformed();
+    std::printf("[3] .agproj archive: bounds, round-trip, payload determinism\n");
+    TestProjectSerializerArchive();
+    std::printf("[4] settings .ini parser\n");
+    TestEngineSettingsLoader();
+    std::printf("[5] OBJ importer\n");
+    TestObjImporter();
+    std::printf("[6] .agmat sidecar\n");
+    TestAgmatLoader();
+    std::printf("[7] GLB importer\n");
+    TestGlbImporter();
+    std::printf("[8] world-map persistence\n");
+    TestWorldMapPersistence();
+
+    std::printf("\nchecks=%d  open findings=%d\n", g_checks, g_open);
+    if (g_open == 0) {
+        std::printf("RESULT: ALL TESTS PASSED\n");
+        return 0;
+    }
+    if (g_strict) {
+        std::printf("RESULT: FAILED (open findings enforced)\n");
+        return 1;
+    }
+    std::printf("RESULT: HARD REGRESSIONS PASSED (%d open findings documented; "
+                "re-run with --strict to enforce)\n",
+                g_open);
+    return 0;
+}

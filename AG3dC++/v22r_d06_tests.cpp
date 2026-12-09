@@ -153,7 +153,9 @@ ag3d::core::SceneDocument MakeScene() {
     document.water.level = 0.25f;
     document.water.sizeX = 100.0f;
     document.water.sizeZ = 120.0f;
-    document.water.paint.assign(4, {0.1f, 0.2f, 0.3f, 1.0f});
+    // Water paint is either empty or a full 128x128 texture
+    // (SceneSerializer.cpp:265-266).
+    document.water.paint.assign(128u * 128u, {0.1f, 0.2f, 0.3f, 1.0f});
 
     document.cameraPosition = {1.0f, 2.0f, 3.0f};
     document.cameraYaw = -2.52f;
@@ -232,9 +234,10 @@ void TestSceneRoundTrip() {
     Check(loaded.terrain.heightmap.size() == 81, "round trip: heightmap size");
     CheckNear(loaded.terrain.heightmap[80], 20.0f, 1e-4f, "round trip: heightmap tail");
     Check(loaded.terrain.splatmap.size() == 256u * 256u, "round trip: splatmap size");
+    std::printf("     splatmap loaded=%zu heightmap=%zu waterPaint=%zu\n", loaded.terrain.splatmap.size(), loaded.terrain.heightmap.size(), loaded.water.paint.size());
     Check(loaded.water.exists, "round trip: water exists");
     CheckNear(loaded.water.level, 0.25f, 1e-5f, "round trip: water level");
-    Check(loaded.water.paint.size() == 4, "round trip: water paint size");
+    Check(loaded.water.paint.size() == 128u * 128u, "round trip: water paint size");
     CheckNear(loaded.cameraPosition[1], 2.0f, 1e-5f, "round trip: camera Y");
     Check(loaded.entities.size() == 1, "round trip: entity count");
     if (loaded.entities.size() == 1) {

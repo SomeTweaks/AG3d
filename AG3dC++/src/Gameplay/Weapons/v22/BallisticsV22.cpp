@@ -305,7 +305,7 @@ void BallisticSim::Integrate(std::uint32_t id, BallisticProjectile& projectile, 
             projectile.traveledDistance += Distance(projectile.previousPosition, entryPoint);
             projectile.insideMaterial = true;
             projectile.ageSeconds = static_cast<float>(m_tick - projectile.spawnTick) * dt;
-            ResolveImpact(id, projectile, endSample);
+            ResolveImpact(id, projectile, hitSample);
             return;
         }
     }

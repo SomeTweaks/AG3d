@@ -21,12 +21,11 @@
 #include "src/Core/SceneSerializer.cpp"
 #include "OpenWorldProject.cpp"
 // C14-M6 (confirmed): src/Assets/ModelImporter.h:3 includes
-"../../Core/Math/AGMath.h", which resolves to AG3dC++/Core/Math/AGMath.h -
-a path that does not exist in the repo. The module cannot compile in-tree
-(it is not referenced by CMakeLists.txt either). Its tests are opt-in:
+// "../../Core/Math/AGMath.h", which resolves to AG3dC++/Core/Math/AGMath.h -
+// a path that does not exist in the repo. The module cannot compile in-tree
+// (it is not referenced by CMakeLists.txt either). Its tests are opt-in:
 #if defined(AG3D_C14_ENABLE_MODELIMPORTER)
 #include "src/Assets/ModelImporter.cpp"
-#include "ModelHierarchy.cpp"
 #endif // AG3D_C14_ENABLE_MODELIMPORTER
 #include "textureManager.h"
 

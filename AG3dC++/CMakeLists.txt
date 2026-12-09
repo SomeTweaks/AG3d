@@ -392,6 +392,11 @@ if(BUILD_TESTING)
     target_link_libraries(v22k_nav_tests PRIVATE NavV22 CityRoadGridGenerator)
     add_test(NAME v22k_nav_tests COMMAND v22k_nav_tests)
 
+    add_executable(v22r_f04_tests v22r_f04_tests.cpp)
+    target_include_directories(v22r_f04_tests PRIVATE src)
+    target_link_libraries(v22r_f04_tests PRIVATE TerrainSystem WorldStreaming NavV22 ProceduralFoliage InteractiveWorldMap)
+    add_test(NAME v22r_f04_tests COMMAND v22r_f04_tests)
+
     add_executable(v22g_presets_tests v22g_presets_tests.cpp)
     target_include_directories(v22g_presets_tests PRIVATE src)
     target_link_libraries(v22g_presets_tests PRIVATE SettingsV22)

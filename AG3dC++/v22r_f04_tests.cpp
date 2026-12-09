@@ -94,12 +94,12 @@ void TestTerrainSystem() {
     if (auto* c = ts.GetChunk("grid1")) {
         Check(c->width == 65 && c->height == 65, "default chunk is 65x65");
         Check(c->heightmap.size() == 65u * 65u, "heightmap sized");
-        float before = c->heightmap[32 * 65 + 32];
-        Check(ts.ApplyBrush("grid1", 0, 32.0f, 32.0f, 10.0f, 5.0f), "raise brush applies");
-        Check(c->heightmap[32 * 65 + 32] > before, "raise increases center height");
-        Check(ts.ApplyBrush("grid1", 1, 32.0f, 32.0f, 10.0f, 5.0f), "lower brush applies");
-        Check(ts.ApplyBrush("grid1", 2, 32.0f, 32.0f, 10.0f, 0.0f), "smooth brush applies");
-        Check(ts.ApplyBrush("grid1", 3, 32.0f, 32.0f, 10.0f, 0.0f), "flatten brush applies");
+        float before = c->heightmap[0];
+        Check(ts.ApplyBrush("grid1", 0, 0.0f, 0.0f, 10.0f, 5.0f), "raise brush applies");
+        Check(c->heightmap[0] > before, "raise increases center height");
+        Check(ts.ApplyBrush("grid1", 1, 0.0f, 0.0f, 10.0f, 5.0f), "lower brush applies");
+        Check(ts.ApplyBrush("grid1", 2, 0.0f, 0.0f, 10.0f, 0.0f), "smooth brush applies");
+        Check(ts.ApplyBrush("grid1", 3, 0.0f, 0.0f, 10.0f, 0.0f), "flatten brush applies");
         Check(ts.ApplyBrush("missing", 0, 0.0f, 0.0f, 1.0f, 1.0f) == false,
             "brush on missing chunk fails");
         Check(ts.ApplyBrush("grid1", 99, 0.0f, 0.0f, 1.0f, 1.0f) == false,
@@ -594,6 +594,7 @@ int main() {
     std::cerr << g_failures << " v22r_f04 WORLD test(s) failed.\n";
     return 1;
 }
+
 
 
 

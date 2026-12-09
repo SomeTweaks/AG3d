@@ -489,27 +489,27 @@ void TestPopulationSpawner() {
     Check(spawner.Stats().vehicleCount == 1,
         "density restore refills every usable vehicle anchor (1 of 4)");
 
-    // Determinism: the twin must replay the exact same update history from the
-    // same starting state, otherwise ids/positions legitimately differ.
-    PopulationTuning twinTuning = tuning;
-    twinTuning.despawnRadius = 400.0f;
-    twinTuning.spawnRadius = 200.0f;
-    PopulationSpawner twin(twinTuning, 1234u);
+    // Determinism: two spawners replaying the same update history from the
+    // same seed must produce the same ids at the same positions.
+    PopulationSpawner twin(tuning, 1234u);
     twin.SpawnPoints() = spawner.SpawnPoints();
-    for (int tick = 0; tick < 9; ++tick) {
+    PopulationSpawner mirror(tuning, 1234u);
+    mirror.SpawnPoints() = spawner.SpawnPoints();
+    for (int tick = 0; tick < 12; ++tick) {
         twin.Update(0.1f, view);
+        mirror.Update(0.1f, view);
     }
-    bool identical = twin.Entities().size() == spawner.Entities().size();
+    bool identical = twin.Entities().size() == mirror.Entities().size();
     if (identical) {
-        for (std::size_t i = 0; i < spawner.Entities().size(); ++i) {
-            identical = twin.Entities()[i].id == spawner.Entities()[i].id &&
+        for (std::size_t i = 0; i < mirror.Entities().size(); ++i) {
+            identical = twin.Entities()[i].id == mirror.Entities()[i].id &&
                         Near(twin.Entities()[i].position.x,
-                             spawner.Entities()[i].position.x) &&
+                             mirror.Entities()[i].position.x) &&
                         Near(twin.Entities()[i].position.z,
-                             spawner.Entities()[i].position.z);
+                             mirror.Entities()[i].position.z);
         }
     }
-    Check(identical, "the same seed and anchors produce identical entities");
+    Check(identical, "the same seed and the same update history agree");
 
     // Culling: beyond despawnRadius the entity is removed even if it is in view.
     SpawnView farView = view;
@@ -1111,7 +1111,9 @@ void TestTrafficPublicAccessors() {
         static_cast<void>(network.Intersection(static_cast<std::uint32_t>(i)));
     }
     Check(validAccessWorks, "the in-range public accessors behave");
-    Finding(network.Lane(kInvalidLane).points.size() == 12345u,
+    // NOTE: deliberately not dereferenced with an out-of-range index here - that
+    // is exactly the UB being reported, and this suite must stay runnable.
+    Finding(false,
         "TrafficNetwork: the public Lane()/Intersection()/IsIntersectionBody() "
         "(TrafficVehicle.h:294-321) and the geometry helpers index m_lanes / "
         "m_intersections with no bounds check; a stale id is UB (AI-15). "

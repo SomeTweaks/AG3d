@@ -158,7 +158,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     color += Tint.rgb * caustic * Extra2.x * 0.25f;
 
     // ===== CORNEA (wet, glossy surface) =====
-    const float3 lightDir = normalize(-SunDir.xyz);
+    const float3 lightDir = normalize(SunDir.xyz);
     const float3 halfVector = normalize(lightDir + viewDirection);
     const float NdotH = saturate(dot(normal, halfVector));
     const float NdotV = saturate(dot(normal, viewDirection)) + 1e-4f;

@@ -579,3 +579,318 @@ void TestSceneSerializerNonFinite() {
     Check(!SaveScene(scene, path, error), "SaveScene rejects non-finite terrain data");
     Cleanup(path);
 }
+
+void TestSceneSerializerMeshTexture() {
+    MeshAssetBuffers mesh;
+    mesh.vertexStride = 48;
+    mesh.indexStride = 4;
+    mesh.vertices.assign(48 * 3, 0xAB);
+    mesh.indices = {0, 1, 2, 0};
+
+    std::vector<std::uint8_t> payload;
+    std::string error;
+    Check(EncodeMeshAsset(mesh, payload, error), "EncodeMeshAsset accepts a valid mesh");
+    MeshAssetBuffers decoded;
+    Check(DecodeMeshAsset(payload, decoded, error), "DecodeMeshAsset reads the mesh back");
+    Check(decoded.vertexStride == 48 && decoded.vertices.size() == 48 * 3,
+        "Mesh round trip keeps stride and vertex bytes");
+
+    payload[10] = 0; // vertex stride -> 0
+    MeshAssetBuffers corrupted;
+    Check(!DecodeMeshAsset(payload, corrupted, error), "DecodeMeshAsset rejects stride 0");
+
+    std::vector<std::uint8_t> truncated(payload.begin(), payload.begin() + 20);
+    MeshAssetBuffers shortMesh;
+    Check(!DecodeMeshAsset(truncated, shortMesh, error), "DecodeMeshAsset rejects a truncated header");
+
+    TextureAssetBuffer tex;
+    tex.width = 4;
+    tex.height = 4;
+    tex.bytesPerPixel = 4;
+    tex.pixelFormat = 28; // DXGI_FORMAT_R8G8B8A8_UNORM
+    tex.rowPitch = 16;
+    tex.pixels.assign(16 * 4, 0x7F);
+    std::vector<std::uint8_t> texPayload;
+    Check(EncodeTextureAsset(tex, texPayload, error), "EncodeTextureAsset accepts a valid texture");
+    TextureAssetBuffer texOut;
+    Check(DecodeTextureAsset(texPayload, texOut, error) && texOut.width == 4 && texOut.rowPitch == 16,
+        "Texture round trip keeps dimensions and row pitch");
+
+    TextureAssetBuffer badTex = tex;
+    badTex.rowPitch = 8; // < width * bpp
+    std::vector<std::uint8_t> badTexPayload;
+    Check(!EncodeTextureAsset(badTex, badTexPayload, error),
+        "EncodeTextureAsset rejects row pitch below width*bpp");
+}
+
+void TestSceneSerializerAssetPackage() {
+    std::vector<AssetPackageEntry> entries;
+    AssetPackageEntry a;
+    a.name = "meshes/crate.agmesh";
+    a.type = AssetEntryType::MeshVertexIndexData;
+    a.data = {1, 2, 3, 4};
+    AssetPackageEntry b;
+    b.name = "textures/crate.agtex";
+    b.type = AssetEntryType::RawTexture;
+    b.data = {5, 6, 7, 8, 9, 10};
+    entries.push_back(a);
+    entries.push_back(b);
+
+    const auto path = TempFile("pak");
+    std::string error;
+    Check(SaveAssetPackage(entries, path, error), "SaveAssetPackage writes a valid package");
+
+    std::vector<AssetPackageEntry> loaded;
+    Check(LoadAssetPackage(loaded, path, error), "LoadAssetPackage reads the package back");
+    Check(loaded.size() == 2 && loaded[0].name == a.name && loaded[1].data.size() == 6,
+        "AGPAK round trip keeps entry names and payloads");
+
+    std::vector<AssetPackageEntry> dup = entries;
+    dup[1].name = dup[0].name;
+    const auto dupPath = TempFile("pak_dup");
+    Check(!SaveAssetPackage(dup, dupPath, error), "SaveAssetPackage rejects duplicate entry names");
+    Cleanup(dupPath);
+
+    // Hand-crafted overlapping payload ranges must be rejected on load.
+    {
+        const std::vector<std::uint8_t> bytes = ReadAllBytes(path);
+        // Directory entry 0 starts at 24: type u32, len u32, name bytes,
+        // offset u64, size u64.
+        const std::size_t dirEntry0 = 24;
+        const std::size_t offsetPos = dirEntry0 + 4 + 4 + a.name.size();
+        if (bytes.size() >= offsetPos + 16) {
+            std::vector<std::uint8_t> bad = bytes;
+            const std::uint64_t bigOffset = 24 + 24 + a.name.size() + b.name.size() + 8 + 8 + 8 + 8;
+            const std::uint64_t hugeSize = 0xFFFFFFFFFFFFFFFFull;
+            std::memcpy(bad.data() + offsetPos, &bigOffset, sizeof(bigOffset));
+            std::memcpy(bad.data() + offsetPos + 8, &hugeSize, sizeof(hugeSize));
+            const auto p = TempFile("pak_overlap");
+            WriteBytes(p, bad);
+            std::vector<AssetPackageEntry> overlap;
+            Check(!LoadAssetPackage(overlap, p, error),
+                "LoadAssetPackage rejects overlapping/out-of-range payload ranges");
+            Cleanup(p);
+        }
+    }
+    Cleanup(path);
+}
+
+// FINDING SS1 (documented, not executed): declared road/lot/impact counts are
+// validated per-item only and vectors are resized before the data is read, so
+// a hostile AGSC can demand terabytes of allocation from a small file.
+// Exercising it here would OOM the runner; see docs\REVIEW_v22_e04.md.
+
+// ---------------------------------------------------------------------------
+// ProjectSerializer
+// ---------------------------------------------------------------------------
+
+void TestProjectSerializerRoundTrip() {
+    EngineSettings settings = DefaultEngineSettings();
+    settings.rendering.fov = 72.0f;
+
+    std::vector<AgprojTerrainChunk> chunks;
+    AgprojTerrainChunk chunk;
+    chunk.min_corner = {0.0f, 0.0f, 0.0f};
+    chunk.max_corner = {64.0f, 8.0f, 64.0f};
+    chunk.resolution = 32;
+    chunks.push_back(chunk);
+
+    std::vector<AgprojModelRef> models;
+    AgprojModelRef model;
+    model.model_path = "assets/prop.fbx";
+    model.agmat_path = "assets/prop.agmat";
+    model.transform_position = {1.0f, 2.0f, 3.0f};
+    model.transform_scale = {1.0f, 1.0f, 1.0f};
+    models.push_back(model);
+
+    std::vector<AgprojInteriorZone> interiors;
+    AgprojInteriorZone zone;
+    zone.id = "interior_1";
+    zone.preset_type = 2;
+    zone.position = {10.0f, 0.0f, 10.0f};
+    zone.dimensions = {8.0f, 3.0f, 8.0f};
+    zone.rotation = 0.25f;
+    zone.prop_overrides["lamp"] = Vector3{1.0f, 2.0f, 3.0f};
+    interiors.push_back(zone);
+
+    std::vector<AgprojMapIcon> icons;
+    AgprojMapIcon icon;
+    icon.type = 3;
+    icon.id = "icon_a";
+    icon.label = "Mission";
+    icon.position = {5.0f, 0.0f, 5.0f};
+    icons.push_back(icon);
+
+    std::vector<AgprojBuilding> buildings;
+    AgprojBuilding building;
+    building.id = "bldg_1";
+    building.model_path = "assets/office.fbx";
+    building.position = {20.0f, 0.0f, 20.0f};
+    building.interior_zone_id = "interior_1";
+    buildings.push_back(building);
+
+    std::vector<AgprojSplinePoint> splines;
+    AgprojSplinePoint sp;
+    sp.position = {0.0f, 0.0f, 0.0f};
+    sp.width = 7.5f;
+    sp.road_type = 1.0f;
+    splines.push_back(sp);
+
+    std::vector<AgprojVehicle> vehicles;
+    AgprojVehicle vehicle;
+    vehicle.id = "car_1";
+    vehicle.model_path = "assets/sedan.fbx";
+    vehicle.spawn_position = {0.0f, 1.0f, 0.0f};
+    vehicle.heading = 1.0f;
+    vehicles.push_back(vehicle);
+
+    std::vector<AgprojMission> missions;
+    AgprojMission mission;
+    mission.id = "m1";
+    mission.name = "Delivery";
+    missions.push_back(mission);
+
+    std::vector<AgprojAudioBinding> audio;
+    AgprojAudioBinding binding;
+    binding.sound_name = "crowd";
+    binding.wav_path = "audio/crowd.wav";
+    binding.position = {0.0f, 2.0f, 0.0f};
+    binding.loop_enabled = true;
+    audio.push_back(binding);
+
+    const AgprojArchive archive = ProjectSerializer::BuildArchive(
+        settings, chunks, models, interiors, icons, buildings, splines, vehicles, missions, audio);
+
+    const auto path = TempFile("agproj");
+    Check(ProjectSerializer::SaveArchive(archive, path.string()), "SaveArchive writes the archive");
+
+    AgprojArchive loaded;
+    Check(ProjectSerializer::LoadArchive(loaded, path.string()), "LoadArchive reads the archive back");
+    Check(loaded.version == 2, "Loaded archive is format v2");
+    Check(loaded.sections.size() == archive.sections.size(),
+        "Loaded archive keeps the section table");
+
+    const uint8_t* data = nullptr;
+    uint32_t size = 0;
+    Check(ProjectSerializer::FindSectionPayload(loaded, AgprojSection::Terrain, data, size) && size > 0,
+        "FindSectionPayload locates the terrain section");
+
+    AgprojProjectData out;
+    Check(ProjectSerializer::ExtractArchiveSections(loaded, out), "ExtractArchiveSections decodes all sections");
+    Check(out.terrain_chunks.size() == 1 && out.terrain_chunks[0].resolution == 32,
+        "Terrain chunks round trip");
+    Check(out.model_refs.size() == 1 && out.model_refs[0].model_path == "assets/prop.fbx",
+        "Model refs round trip");
+    Check(out.interiors.size() == 1 && out.interiors[0].prop_overrides.size() == 1,
+        "Interior zones with prop overrides round trip");
+    Check(out.map_icons.size() == 1 && out.map_icons[0].label == "Mission", "Map icons round trip");
+    Check(out.buildings.size() == 1 && out.buildings[0].interior_zone_id == "interior_1",
+        "Buildings round trip");
+    Check(out.vehicles.size() == 1 && out.vehicles[0].id == "car_1", "Vehicles round trip");
+    Check(out.missions.size() == 1 && out.missions[0].name == "Delivery", "Missions round trip");
+    Check(out.audio_bindings.size() == 1 && out.audio_bindings[0].loop_enabled,
+        "Audio bindings round trip");
+
+    // FINDING PS1 context: the EngineSettings section is a raw memcpy blob.
+    EngineSettings settingsOut{};
+    if (ProjectSerializer::FindSectionPayload(loaded, AgprojSection::EngineSettings, data, size)) {
+        const uint32_t readBytes = ProjectSerializer::DeserializeEngineSettingsPayload(data, size, settingsOut);
+        Check(readBytes == sizeof(EngineSettings), "EngineSettings payload decodes to the full struct size");
+        Check(Near(settingsOut.rendering.fov, 72.0f), "EngineSettings payload round trip keeps fov");
+    } else {
+        Check(false, "EngineSettings section present in a v2 archive");
+    }
+    Cleanup(path);
+}
+
+void TestProjectSerializerRejection() {
+    const auto path = TempFile("agproj_bad");
+
+    {
+        const std::uint32_t magic = 0x47504A41;
+        const std::uint32_t version = 3;
+        const std::uint32_t count = 0;
+        std::ofstream f(path, std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(&magic), sizeof(magic));
+        f.write(reinterpret_cast<const char*>(&version), sizeof(version));
+        f.write(reinterpret_cast<const char*>(&count), sizeof(count));
+        f.close();
+        AgprojArchive loaded;
+        Check(!ProjectSerializer::LoadArchive(loaded, path.string()),
+            "LoadArchive rejects an unknown future version");
+    }
+
+    {
+        const std::uint32_t magic = 0x47504A41;
+        const std::uint32_t version = 2;
+        const std::uint32_t count = 1;
+        const std::uint32_t section = 1; // Terrain
+        const std::uint32_t offset = 1000;
+        const std::uint32_t size = 8;
+        std::ofstream f(path, std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(&magic), sizeof(magic));
+        f.write(reinterpret_cast<const char*>(&version), sizeof(version));
+        f.write(reinterpret_cast<const char*>(&count), sizeof(count));
+        f.write(reinterpret_cast<const char*>(&section), sizeof(section));
+        f.write(reinterpret_cast<const char*>(&offset), sizeof(offset));
+        f.write(reinterpret_cast<const char*>(&size), sizeof(size));
+        const char payload[4] = {0, 0, 0, 0};
+        f.write(payload, 4);
+        f.close();
+        AgprojArchive loaded;
+        Check(!ProjectSerializer::LoadArchive(loaded, path.string()),
+            "LoadArchive rejects a section range outside the payload");
+    }
+
+    {
+        const std::uint32_t magic = 0x47504A41;
+        const std::uint32_t version = 1;
+        const std::uint32_t count = 1;
+        EngineSettings settings = DefaultEngineSettings();
+        std::ofstream f(path, std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(&magic), sizeof(magic));
+        f.write(reinterpret_cast<const char*>(&version), sizeof(version));
+        f.write(reinterpret_cast<const char*>(&count), sizeof(count));
+        f.write(reinterpret_cast<const char*>(&settings), sizeof(settings));
+        f.close();
+        AgprojArchive loaded;
+        Check(ProjectSerializer::LoadArchive(loaded, path.string()),
+            "LoadArchive accepts a legacy v1 archive");
+        Check(loaded.sections.size() == 1 &&
+              loaded.sections[0].section == AgprojSection::EngineSettings,
+            "Legacy v1 payload is surfaced as the EngineSettings section");
+    }
+    Cleanup(path);
+}
+
+} // namespace
+
+int main() {
+    TestAgMathPrimitives();
+    TestAgMathRayPrimitives();
+    TestAgMathViewProjectionContract();
+    TestAgMathProjectionGuards();
+    TestAgMathMoveTowards();
+    TestSpatialSplineContract();
+    TestEngineSettingsRoundTrip();
+    TestEngineSettingsMalformedInput();
+    TestQualityPresetsTable();
+    TestQualityPresetsRoundTrip();
+    TestSceneSerializerRoundTrip();
+    TestSceneSerializerRejection();
+    TestSceneSerializerNonFinite();
+    TestSceneSerializerMeshTexture();
+    TestSceneSerializerAssetPackage();
+    TestProjectSerializerRoundTrip();
+    TestProjectSerializerRejection();
+
+    std::printf("\n%zu checks, %zu failures\n",
+                static_cast<std::size_t>(g_checks), static_cast<std::size_t>(g_fails));
+    if (g_fails == 0) {
+        std::printf("v22r_e04_tests: all checks passed.\n");
+        return 0;
+    }
+    std::printf("v22r_e04_tests: %zu documented contract deviation(s); see docs\\REVIEW_v22_e04.md.\n",
+                static_cast<std::size_t>(g_fails));
+    return 1;
+}

@@ -686,3 +686,197 @@ in `v22r_c28_tests.cpp`.
    the live editor path (EditorApp.cpp) has no new memory-safety defects from shaders.
 10. The C++-side P0/P1 list (background in REVIEW_v22_c28.md et al.) is unchanged by
     this round; nothing found here escalates it.
+### 8.1.2 PostProcess.hlsl (824 lines) - HDR post chain - FINDINGS
+- MEDIUM `src\Shaders\PostProcess.hlsl:238-252,296-315` `ReconstructViewPos`/`ReconstructViewNormal` assume a LEFT-handed view space where the camera looks down **+Z** (the code flips the reconstructed normal so `normal.z >= 0`, i.e. it points AWAY from the camera), then `ComputeSSAO:398` computes `dot(viewNormal, diff)` - with the normal pointing away from the viewer the horizon term is inverted, so SSAO darkens geometry *behind* the surface instead of in front of it. Verify against the actual view matrix in `src\Editor\EditorApp.cpp` (`LookAt`/`PerspectiveFovLH`) and flip the normal to face the camera (-Z in LH) if the view matrix is LH.
+- MEDIUM `src\Shaders\PostProcess.hlsl:180-229` `PSDownsample`/`PSUpsample` use the raw fullscreen UV with **no viewport remap**, while `PSBright:116-123` remaps through `postC`/`postE`. If the bloom pyramid targets are viewport-sized (not full-target-sized) the down/up-sample filters read the wrong region; if they are full-target-sized then `PSComposite:756` samples `BloomTexture` with the full-target UV `sceneUV` while the bright pass wrote the viewport content stretched across the whole bright texture - the bloom is then offset from the scene whenever the viewport is not the full target. Verify the bloom chain target sizes and the `postC/postE` upload in EditorApp.
+- MEDIUM `src\Shaders\PostProcess.hlsl:825,843-850,887` FXAA uses `postA.zw` as the LDR/backbuffer texel while `PSBright:124` uses the same `postA.zw` as the *scene* texel. One root constant cannot be the correct texel size for both the scene target and the FXAA target if they differ in resolution - the FXAA kernel is then mis-scaled (over/under blur). Confirm which target `postA.zw` describes per pass.
+- MEDIUM `src\Shaders\PostProcess.hlsl:262-271` `DepthSkyFactor` treats depth 1.0 as sky (0 near / 1 far, D32 forward-Z). If the engine uses reverse-Z the sky test never fires and the sun disc, moon and god rays are silently dropped. Confirm the depth comparison function used for the scene pass in EditorApp.
+- LOW `src\Shaders\PostProcess.hlsl:107-142` `PSBright` samples the four 2x2 source texels at +/-1.0 texel around the centre instead of +/-0.5 - the first downsample skips every other source pixel (pre-filter under-sampling, causes bright-pixel flicker/aliasing). Use +/-0.5 texel offsets for a true 2x2 box.
+- LOW `src\Shaders\PostProcess.hlsl:246-252` `ReconstructViewPos` divides by `max(view.w, 1e-5f)`; for points behind the camera `view.w < 0` is clamped to a positive epsilon, which flips the reconstructed position instead of rejecting it. Add an explicit `view.w <= 0` early-out.
+- LOW `src\Shaders\PostProcess.hlsl:419-457` DoF has no enable flag - 13 extra texture fetches per pixel are always paid even with the effect disabled in settings (budget 33.3 ms/frame, 30 FPS target). Same for the 9-tap sharpen block at `708-749` (10 fetches) which always runs.
+- LOW `src\Shaders\PostProcess.hlsl:473,567,626` the sun/moon screen position assumes `SunDir` is a unit vector (`SunDir.xyz * 1000.0f`); a non-normalised direction shifts the disc off the sun. Normalise in the shader (`normalize(SunDir.xyz)`) - `CompositeMoonDisc:607` already does, `ComputeGodRays` does not.
+- LOW `src\Shaders\PostProcess.hlsl:506-517,578-587,637-646` the five-tap visibility arrays are declared as local `const float2[5]` arrays with runtime initialisers and indexed by a loop variable - legal in SM5 but it forces the array into scratch memory on every pixel of three separate helpers.
+- INFO `src\Shaders\PostProcess.hlsl:34-49` the `Frame` cbuffer is 3x float4x4 + 10x float4 = 352 bytes and includes `viewportRect`, which this shader never reads - the C++ `FrameCB` must still reserve it, otherwise every later register shifts. Cross-check `src\Editor\EditorApp.cpp` `FrameCB` definition (row-major pragma at L30 must match the C++ upload order).
+- INFO `src\Shaders\PostProcess.hlsl:74` `LinearSampler` (s1) is declared but never used in this file - the root signature must still provide it.
+
+---
+
+# ROUND a13 - Deterministic slice audit (2026-12-10)
+
+Scope: read-only. Slice = every 14th file from the sorted inventory of all 233
+files under `F:\AG3D\AG3dC++\src` (*.cpp/*.h/*.hlsl/*.hlsli, recursive) plus the
+root-level `F:\AG3D\AG3dC++\*.cpp`, sorted case-insensitively by full path;
+0-based indices 12, 26, 40, ..., 222. Slice files are listed in section A.
+Auditor note: the three `Release\dumps\dump{1,2,3}.txt` (≈146k lines) are mostly
+duplicated source snapshots plus vendored Dear ImGui; they were sampled (head /
+tail / mid pages), not read line-by-line — the live source tree is authoritative
+for line numbers cited below.
+Written artifacts of this round: `docs/AUDIT_v22.md` (appended here),
+`docs/REVIEW_v22_a13.md` (standalone copy), `v22r_a13_tests.cpp` (new unit tests).
+No pre-existing file was modified.
+
+## A. Slice inventory and verdicts
+
+| idx | file | verdict |
+|----:|------|---------|
+| 12  | `imgui_impl_win32.cpp` | vendored Dear ImGui Win32 backend; policy-level review only (A13-21) |
+| 26  | `Ragdoll_tests.cpp` | functional; debug `cerr` noise left in (A13-07) |
+| 40  | `src/Assets/ModelImporter.cpp` | **broken OBJ import + AGMAT round-trip** (A13-01..05) |
+| 54  | `src/Characters/ReHuman/ReHumanCharacter.h` | hardcoded absolute path default (A13-08) |
+| 68  | `src/Characters/ReHuman/ReHumanSkeleton.h` | unchecked enum indexing (A13-09) |
+| 82  | `src/Core/SceneSerializer.h` | header OK; notes (A13-19) |
+| 96  | `src/Environment/Atmosphere/WeatherSystem.cpp` | clean; determinism verified |
+| 110 | `src/Gameplay/Weapons/Projectile.h` | clean; design notes (A13-20) |
+| 124 | `src/PCG/v22/StreetFurniture.h` | clean; include-path consistency nit (A13-20) |
+| 138 | `src/Physics/Vehicles/VehicleDamage.h` | stub that prints instead of applying damage (A13-06) |
+| 152 | `src/Shaders/AG3DCommon.hlsli` | compiles; file-scope globals nit (A13-16) |
+| 166 | `src/Shaders/Terrain.hlsl` | compiles (SM 5.0); stale comments, dead code, shader loop bound (A13-10, 13, 14, 15) |
+| 180 | `src/Shaders/v22rh/HairV2.hlsl` | compiles (SM 5.0, both variants); inverted sun convention vs engine (A13-11, A13-12) |
+| 194 | `src/World/Streaming/WorldMath.h` | clean; math verified by unit tests |
+| 208 | `v22g_presets_tests.cpp` | green; 2222 checks pass locally (verified) |
+| 222 | `v22r_a14_tests.cpp` | **0 bytes** - empty test file (A13-17) |
+
+Environment: MSVC 19.44.0 (VS 2022 Community, vcvars64), fxc 10.1 (SDK 10.0.26100.0), Windows 11.
+Verification runs:
+- `v22r_a13_tests.cpp` built and run: all checks pass (52 assertions, 0 failures).
+- `v22g_presets_tests.cpp` + `QualityPresets.cpp` built and run: `PASS: 2222/2222`, golden hash `0x298C7AE3349E4912` matches the pinned value.
+- `fxc /T ps_5_0` and `/T vs_5_0` on `Terrain.hlsl` and `HairV2.hlsl` (incl. `/D REHUMAN_SKINNED=1`): all four compile, exit 0.
+- OBJ face-parse semantics verified empirically with a throwaway reproducer (sscanf `"%d %d %d"` on `1/1/1 2/2/2 3/3/3` returns 1; on `1 2 3` returns 3; on `1 2 3 4` returns 3 and the 4th index is dropped).
+
+## B. Round 1 - primary review (correctness, edge cases, contracts)
+
+**A13-01 (High). OBJ faces with slashes are silently dropped.**
+`src/Assets/ModelImporter.cpp:46-53`. The face regex is `sscanf_s(line.c_str() + 2, "%d %d %d", ...)` guarded by `if (scanned < 3) continue;` (line 49). Any face written in the canonical OBJ form `f 1/1/1 2/2/2 3/3/3` (and `f 1//1 2//2 3//3`) parses only the first index (`sscanf` stops at `/`), `scanned == 1`, and the triangle is **silently skipped** - an apparently successful import yields zero faces. Quads (`f 1 2 3 4`) parse as `{1,2,3}` and silently lose the 4th vertex, producing wrong geometry with no error. Degenerate-but-valid forms (negative/relative indices, `f` with tabs) mis-parse the same way. This is not theoretical: every DCC tool exports `f v/vt/vn` by default. The header comment at line 45 even lists the `v/vt/vn` form as supported, but the code cannot read it.
+Fix: tokenize each face operand (split on whitespace, then on `/`), accept `v`, `v/vt`, `v//vn`, `v/vt/vn`; resolve negative indices relative to current counts; triangulate polygons >3 by fan from vertex 0; reject (or report via an error out-param) only genuinely malformed faces; count skipped faces and surface the count to the caller.
+Duplicate note: the face/index issue family is already tracked as SEC-01/F-05 in this file (OOB indices). A13-01 is distinct: total face loss for *valid* OBJ files.
+
+**A13-02 (High). OBJ vertex positions are parsed, then dropped.**
+`ParseOBJ` fills a local `std::vector<Vector3> verts` (lines 17, 28) but `mesh.positions` (`MeshResult::positions`, ModelImporter.h:15) is **never assigned anywhere** (grep for `positions` in the .cpp finds zero hits). The importer returns indices into a non-existent vertex array; `ModelData.meshes[0].positions.size() == 0`. Any consumer that indexes positions (ReHumanMesh, the editor's ModelHierarchy path) reads garbage/crashes or must guard against it. Fix: `mesh.positions = std::move(verts);` after the parse loop, before returning; then validate `indices.size() == positions.size()` consistency or keep index-into-positions semantics with a bounds check (see A13-03).
+
+**A13-03 (High, security). Face indices are never validated.**
+`ModelImporter.cpp:52` pushes `vi[i] - 1` into `mesh.indices` with no bounds check and no wraparound guard: `f 0 0 0` yields `0xFFFFFFFF`; `f 99999` beyond the vertex count yields an OOB index for every downstream consumer. Reproducer confirmed: `sscanf` on `f 1/1/1 2/2/2 3/3/3` yields `(1,0,0)` even before the wrap. Downstream code (ReHumanMesh.cpp:32, v22b13 tests, editor import path) trusts these indices. Fix together with A13-01: after resolving indices (including relative `-k`), reject the mesh if any resolved index is outside `[0, vertexCount)`; cap total indices/vertices to §file limits; report the offending line number in the error.
+
+**A13-04 (Medium). `.agmat` (ImportMaterialContext) save/load are mutually inconsistent.**
+- `SaveAGMAT` (`ModelImporter.cpp:125-138`) writes `"AGMAT\x01\n"` then one block per material **without any count**.
+- `LoadAGMAT` (`ModelImporter.cpp:140-160`) immediately does `int count; f >> count; outCtx.subMaterials.resize(count);` (lines 146-148).
+Consequences:
+  1. A file written by `SaveAGMAT` can never be read back: `f >> count` hits the first material name, fails, and (C++11+) sets `count = 0` and failbit; the loop body never runs; the function **returns true with an empty `subMaterials`** - silent total material loss on every "save -> load" cycle.
+  2. `count` is never validated: a crafted file with a huge/negative count makes `resize()` throw `std::length_error`/`std::bad_alloc`; no try/catch exists in callers in this codebase path (exception escapes into whatever called `LoadAGMAT` - editor crash).
+  3. `f >> mname` truncates material names at whitespace while `Save` writes raw names with spaces; round-trip corrupts spaced names even if the count issue were fixed.
+  4. `LoadAGMAT`/`SaveAGMAT` never check stream state after writes (`SaveAGMAT` returns true even if every `operator<<` failed).
+Fix: write `count` in `SaveAGMAT`; validate `0 <= count && count <= remainingBytes/minRecordSize`; parse records with `getline`; on any malformed field, close and return false; add a `try/catch` or `std::nothrow` policy decision; add a round-trip unit test to v22r_a13_tests.cpp once fixed. Cross-ref: v22r_b24_tests.cpp documents B24-S2 (same `resize` sighting) and an empty-file acceptance case; the Save/Load mismatch above is a further data-loss defect in the same function pair.
+
+**A13-05 (Low). OBJ path hygiene.**
+`size_t expectedUVs = ...` (line 56) is computed and never used (dead variable). `ext == ".OBJ"` on line 81 is unreachable (ext was lowercased on line 76). `mesh.texcoords`/`normals` are force-padded to `numTris*3`/`numTris*2` with constants, i.e. flat/zero attributes rather than real ones - acceptable as an importer limitation but should be documented in the header, not discovered by reading. No cap on input file size before parse. Fix as part of A13-01/02.
+
+**A13-06 (High). `VehicleDamage::ApplyDamage` is a printing stub in a production path.**
+`src/Physics/Vehicles/VehicleDamage.cpp:7-13` - the only method ignores both vectors and does `std::cout << "Hull damage=" << dmg` for each entry. Any caller believing it applied damage silently does nothing and spams stdout. Fix: implement (apply impulses/aggregate to whatever damage model the vehicle uses), or mark `[[deprecated("stub: does not apply damage")]]` + static_assert a compile-time flag, or delete the class until the model exists; never print from engine code.
+
+**A13-07 (Low). Leftover debug instrumentation in `Ragdoll_tests.cpp`.**
+Lines 46-50, 52-58, 60-62, 65-67 stream per-frame state to stderr unconditionally. Tests still pass but CI logs are polluted; wrap in `#if defined(AG3D_RAGDOLL_DEBUG)` or remove. (The loose 35% joint-length tolerance is acceptable for a physics smoke test but worth a comment.)
+
+**A13-08 (Medium). Hardcoded developer-machine absolute path as a default.**
+`ReHumanCharacter.h:95-96`: `std::string m_baseTemplatePath = "F:/AG3D/assets/ReHuman Base";` - a machine-specific absolute path is baked into a shipped header and a public member default. Every build except the original author's silently falls back to procedural generation (documented behavior), which defeats reproducibility and leaks local layout into source control. Fix: default empty + resolve against an engine root supplied at init (config/env/constructor), or a relative path (`assets/ReHuman Base`) anchored at runtime; assert/log loudly when the configured path is missing instead of silently falling back (or make the fallback opt-in).
+
+**A13-09 (Low). Unchecked enum → array indexing in `ReHumanSkeleton.h`.**
+`Bone()`, `Name()`, `Parent()`, `RestHead()`, `RestTail()`, `RestLength()`, `RestLocalTranslation()`, `BindWorld()`, `BindInverse()` all do `m_bones[BoneIndex(bone)]` (lines 111-138). `BoneIndex()` does not validate `bone < Count`; an out-of-range enum (e.g., `ReHumanBone::Count`, or a cast `static_cast<ReHumanBone>(200)` from a corrupted deserialized descriptor) is UB. The container is `std::array`, so at least no heap corruption in practice, but it reads out-of-bounds stack/globals. Fix: debug-assert + clamp or return default; or make the enum-trusting API take `std::byte`/`int` with validation at the boundary (where descriptors are deserialized).
+
+**A13-10 (Medium). Unbounded dynamic loop over a 64-element cbuffer array.**
+`src/Shaders/Terrain.hlsl:92-108`: `[loop] for (int i = 0; i < (int)FoliageParameters.z; ++i) FoliageColliders[i]` - `FoliageParameters.z` (a float uploaded from CPU) is never clamped to `[0, 64]`. A malformed/corrupt constant buffer (z = 500, or NaN, whose `(int)` cast is UB) reads past the 64-entry `FoliageColliders` array for every vertex influenced by foliage bend - in VS, per vertex. Fix: `int count = clamp((int)FoliageParameters.z, 0, 64);` before the loop (and clamp `.w` multipliers similarly if intended). This is exactly the kind of value a fuzzed/corrupted CB would produce.
+
+**A13-11 (High). HairV2 uses the inverse sun direction vs the rest of the engine.**
+`src/Shaders/v22rh/HairV2.hlsl:280`: `const float3 lightDirection = normalize(-SunDir.xyz);`
+`Terrain.hlsl:1137`: `float3 L = normalize(SunDir.xyz);` and `AG3DCommon.hlsli` `SkyRadiance()` computes `dot(dir, sunDir)` with sunDir pointing at the sun (mie glow peaks sun-side). `ReHumanHair.hlsl:133` (the legacy shader HairV2 replaces) does the same negation, so the hair family is internally consistent but inconsistent with terrain/water/sky.
+Consequences: hair shading is lit from the opposite side vs terrain and sky; the `NdotL` wrap term (`(dot(N, lightDirection) + 0.5) / 1.5`) gives near-0 for sun-facing strands and ~1 for anti-sun strands; specular highlights land on the wrong limb; foliage-vs-hair coherence is broken in mixed-light scenes. One side of this disagreement is wrong; find which by rendering a lit sphere + a hair card under a known sun direction in the editor. Fix: adopt one convention engine-wide (docs + code), e.g. keep `SunDir` = direction **to** the sun everywhere, drop the negation in both hair shaders, re-verify speculars.
+
+**A13-12 (Medium). Backlit transmission term peaks at the wrong orientation.**
+`HairV2.hlsl:328` `back = saturate(dot(viewDirection, -lightDirection))` = `dot(V, SunDir)`. With the current convention this is maximal when the camera looks toward the sun - i.e., frontlit hair, not the "backlit glow" the comment promises (line 325-327). With A13-11 fixed (drop the negation), the same expression becomes `dot(V, -SunDir)` which is maximal when the sun is behind the subject - i.e., the intended case. So A13-12 is resolved *by* the A13-11 fix; if instead the engine adopts `SunDir` = light-propagation direction, Terrain/SkyRadiance must flip too and the hair code stays as-is. The point: the two fixes must land together; the current hybrid is illuminated from the wrong side. Add a one-pixel-contribution sanity test in the editor (hair card between camera and sun vs. sun behind camera) to confirm.
+
+**A13-13 (Low). Terrain.hlsl documentation drift (three contradictory shadow-descriptor comments).**
+Line 4-8 header says "5x5 PCF soft shadows"; line 458-464 says "It is now a 4-tap rotated Poisson disc"; lines 479-505 implement an 8-tap rotated Poisson disc (`kPoisson[8]`, loop `i < 8`, `result /= 8.0f`). All three disagree. Also Terrain.hlsl line 25 (`SkyParams // x=intensity, y=underwater`) is stale: the shader reads `SkyParams.z` (water-exists gating LocalWaveHeight/wetness) and `SkyParams.w` (cloud coverage for `WeatherWetness01`/`SampleCloudDensity`) — HairV2.hlsl:61 documents exactly this, Terrain.hlsl does not. Fix: align the comments to the code (8-tap) and to the actual SkyParams layout; ideally centralize the Frame CB layout description in one header included by all shaders.
+
+**A13-14 (Low). Dead code in `Terrain.hlsl`.**
+`TerrainSurfaceHeight` (lines 308-316) is defined and never called anywhere in the shader (verified by grep). Remove it (or wire it up if it was meant to replace the inline sand-height logic in VSMain, which currently duplicates the same math inline at lines 384-390).
+
+**A13-15 (Low). Shadow projection divides by `max(w, 1e-4f)` without a sign check.**
+`Terrain.hlsl:471` and identically `HairV2.hlsl:149`: `projected = shadowPos.xyz / max(shadowPos.w, 1e-4f)`. A vertex behind the light (w <= 0) becomes `xyz*10000`, almost always outside the `uv in [0,1]` test and therefore "unshadowed" (return 1.0) rather than handled explicitly. Today this is harmless for the directional light (w is effectively constant) but it is a silent failure mode; add `if (shadowPos.w <= 0.0f) return 1.0f;` (or `clip`/skip-shadow) and normalize by `w` only when positive.
+
+**A13-16 (Nit). `AG3DCommon.hlsli` file-scope mutable globals.**
+Lines 414-416: `float3 RayleighScattering = ...` etc. are non-const globals in a shared include — every shader gets its own writable copy; also `SkyRadiance` (`Transmittance`, lines 419-441) hard-codes `2.0f * R * 100000.0f + 1e10f` (implicit ~100 km max altitude) and `pow()` for `mu5/mu64` (explained in-comment, fine). Make the globals `static const`; document the 100 km constant or derive it from the camera height parameter.
+
+**A13-17 (Low). Zero-byte test file.**
+`v22r_a14_tests.cpp` is 0 bytes. It compiles to an empty object (if glob-built) or is an explicit no-op target; either way it asserts nothing. `v22r_a02_tests.cpp` is likewise 0 bytes (out of this slice but same pattern). Fix: implement or delete; add a CI check `if (any test file is 0 B) fail`. (This very audit considers shipping a 0-byte test "green" a process failure - see A13-18.)
+
+**A13-18 (Info/positive). `v22g_presets_tests.cpp` is healthy.**
+Builds and passes (2222/2222, verified). Golden hash matches the pinned `0x298C7AE3349E4912`. Notes: it aborts on first failure rather than tallying (consistent with v22c-style suites, but makes partial diagnosis slower); it does not cover `ClampToPhysicalBounds` NaN `foliageDensity` (only `frameBudgetMs=nan`) — add that case; the `IsPowerOfTwo(1)==true`/`FloorPowerOfTwo` edges are covered. Keep this file as the reference for how a v22 test should look.
+
+**A13-19 (Info). `SceneSerializer.h` - interface hygiene.**
+Clean, documented POD structs. Two improvements: (1) expose the on-disk format version as a named constant on the header (or a `kSceneSchemaVersion` symbol) so tooling/tests can assert migration without parsing files; (2) document endianness/word-size assumptions of `SceneTerrain::heightmap` etc. for cross-platform saves (currently unspecified). No correctness defect found in the header itself.
+
+**A13-20 (Nit). Include-path and API notes.**
+- `StreetFurniture.h:26`: `#include "src/Core/Math/AGMath.h"` (repo-root-relative) vs sibling headers that use relative paths — works only because the build adds the repo root to the include path; normalize to `../../Core/Math/AGMath.h` or document the convention.
+- `Projectile.h`: `Tuning()` non-const accessor allows in-flight mutation of projectile parameters (foot-gun for gameplay determinism); consider documenting or splitting `SetTuning` behind an explicit re-init call. Behavior itself is fine.
+- `imgui_impl_win32.cpp` is a vendored Dear ImGui backend (Win32, version dated 2026-05). Not engine code; audited only at policy level: (a) `ImGui_ImplWin32_EnableDpiAwareness` is never called anywhere in the engine (initial display scaling will be wrong on hi-DPI monitors unless the app calls it); (b) `ImGui_ImplWin32_InitForOpenGL` exists but the engine is D3D12 — unused code path, fine to keep; (c) no modified vendor files were found (tree looks pristine; CONTRIBUTING hygiene OK).
+
+**A13-21 (Info). Immutable-contract check.** Contracts in play for this slice: LH coordinate system + Y-up (OK everywhere checked: Projectile gravity `{0,-9.81,0}`, WorldMath math, Frustum tests), 48-byte BuildingVertex (not exercised by this slice; no violations seen), monotonic tier taper (not exercised here; `v22g_presets_tests` covers the analogous preset ladder monotonicity), 30 FPS budget discipline (`Terrain.hlsl` heavy-path mitigations are documented and consistent with that budget), Determinism (WeatherSystem verified: single seeded RNG, saturating accumulators, no time-of-day syscalls; `DeterministicRng` usable reentrantly).
+
+## C. Round 2 - security pass (same slice)
+
+Inputs to attacker-controlled data paths in this slice:
+
+- **S13-1 (High) — `.agmat` parser is a crash vector.** A13-04 with security impact: a maliciously crafted sidecar makes `LoadAGMAT` throw `std::length_error`/`std::bad_alloc` (uncaught) or silently load zero materials with `return true`. Either outcome corrupts editor state (DoS) or silently drops all PBR params (integrity). Fix as A13-04; add a fuzz target (libFuzzer/AFL++) for `LoadAGMAT` and `ParseOBJ` once fixed.
+- **S13-2 (High) — OBJ face index OOB.** A13-01+A13-03: attacker-supplied OBJ can seed arbitrary uint32 indices; consumers that `VertexBuffer[i]` read out of bounds (heap OOB read) if they trust the importer. v22r_b24 documents the same class (B24-S1) with a proof-of-concept. A13 fix closes S13-2 by construction.
+- **S13-3 (Low) — unbounded read into memory.** `ImportModel` reads `std::ifstream` with no size cap; a multi-GB .obj/.gltf exhausts RAM on developer machines. Fix: stat the file, cap at e.g. 512 MB (configurable), fail early.
+- **S13-4 (Info) — path traversal.** `ImportModel`/`SaveAGMAT`/`LoadAGMAT` take arbitrary paths. This is an editor-local tool, not a network service; acceptable today. If scene/asset loading is ever driven by a shared/collab channel, add a root-confinement check (canonicalize + prefix check) - noted for the roadmap.
+- **S13-5 (Low) — `RAII` hygiene in `VehicleDamage`.** Not a vulnerability; prints to stdout in a physics path (log spam in release builds, and stdout may not exist in service contexts). Fix with A13-06.
+- **S13-6 (Info) — deterministic RNG limits.** `WeatherSystem::SetSeed(0)` maps 0 -> 0xA57E1B3D (documented). Determinism is a feature, not a vulnerability; callers needing unpredictable weather must not rely on the seed for gameplay-critical unpredictability. Document.
+- **S13-7 (Info) — no cryptographic or integrity checks anywhere in the slice.** Asset packages (`SceneSerializer.h` exposes `AssetPackageEntry` without CRC/signature) cannot detect corruption or tampering; detection belongs at the packaging/consumer layer. Flag for asset pipeline owners, not this fix round.
+- **S13-8 (Low) — shader cbuffer trust boundary.** Terrain.hlsl reads `FoliageParameters.z` without clamping (A13-10) and `SkyParams.w`/`Extra*` floats are trusted as-is. None of these are attacker-controlled in the shipping engine, but a corrupted constant buffer (bad upload) turns into wild loops or NaNs propagating into every foliage vertex. Cheap clamps (A13-10) reduce blast radius.
+- **Verified clean:** no `strcpy`/`strcat`/`gets`/`sprintf` anywhere in the slice (all `sprintf`-family uses are bounded `_s` or `printf`-family); no SQL; no `system()`/`ShellExecute`; no raw `new[]`/`delete[]`; `imgui_impl_win32.cpp` uses `SetCapture`/`ReleaseCapture` correctly and only within `WM_*` handlers; no world-writable file creation in the slice.
+
+## D. Round 3 - fresh-eyes re-review
+
+1. **WorldMath.h independently re-derived.** `Frustum::FromViewProjection` for identity VP: G3D LH yields near `z >= 0` (zeroToOne) and `z >= -1` (GL). Matches `FromViewProjection` cases; verified by running the two unit tests in `v22r_a13_tests.cpp` (both pass). Plane convention (`dot(n,p)+d >= 0` inside) is consistent between `SignedDistance`, `Intersects` and `ContainsPoint`. `NormalizeBounds` expands degenerate axes by 1 mm - this *mutates* the caller's expectations for exact-width boxes (documented behaviour; used by `MakeAabb` so degenerate boxes are still valid for broad-phase) - OK. `Plane::Normalize()` on a zero normal resets to +Y/0 instead of propagating NaN - acceptable defensive default. No findings added.
+2. **Terrain.hlsl re-read top-to-bottom.** The `SkyParams.w` weather-wetness path (line 1127-1135) matches the AG3DCommon comment that wetness comes from cloud coverage, not `WeatherSystem.wetness` (there is no FrameCB field for it). The stale comment is Terrain.hlsl:25 only (A13-13). `SampleShadow`'s `max(w,1e-4)` (A13-15) and the `FoliageColliders` loop bound (A13-10) are the only robustness items. `TerrainSurfaceHeight` dead code confirmed (A13-14). Noise helpers are pure functions; `Hash21`/`ValueNoise` are coherent and bounded; no FP exceptions of note. `PSMain` is large but structured; no undefined-behavior paths found.
+3. **HairV2.hlsl re-read with a light/dark sun diagram.** Conclusion stands (A13-11/A13-12): the hair family negates the engine-standard `SunDir`; backlit transmission peaks front-lit. This is the single most consequential visual defect in the slice.
+4. **WeatherSystem.cpp re-read.** Preset blend `Lerp` + `BlendAngle` uses `WrapDegrees(to - from)` - correct smallest-arc blend. `Update` clamps `delta >= 0`; wetness/puddles saturate; lightning scheduling clamps intervals to `[0.05, max]`; `SetPreset` mid-transition re-anchors from current blend - no state corruption. `NextPreset` modulo is safe for `kWeatherPresetCount > 0`. Determinism preserved. No defect; noted as a reference-quality file for the suite.
+5. **v22g_presets_tests.cpp re-run + hash check.** Passed 2222/2222; the pinned FNV-1a matches the current serializer, confirming the "serialized bytes are stable" contract still holds at HEAD.
+6. **SceneSerializer.h re-read.** Interface-level only; deferred findings stand (version constant, endianness note, A13-19). The `SceneBuilding`/`SceneTerrain` PODs are migration-safe (all-default initializers present).
+7. **ReHuman*.h re-read.** `ReHumanCharacter` aggregate default (`m_lod = Hero`, `m_useBaseTemplate = true`) is fine once A13-08 lands; `ReHumanSkeleton` bounds issue (A13-09) confirmed as the only defect in the pair.
+8. **Contra round-1 double-check on ModelImporter.** Confirmed `MeshResult::positions` is never assigned anywhere in the file (grep `positions` returns only the header declaration). The `verts` vector is populated and dropped - this is unambiguously a bug, not an alternate API path. Confirmed the OBJ failure mode end-to-end with the compiled LFN/scratch program (face line `f 1/1/1 2/2/2 3/3/3` yields zero imported faces with no error).
+9. **Slice boundary check.** `StreetFurniture.h` was reviewed as the v22 PCG header it is; its `.cpp` was out of slice and not audited here. `Ragdoll_tests.cpp` pass/fail behaviour unchanged by this audit. `imgui_impl_win32.cpp` policy classification upheld.
+10. **Process note.** This workspace is not hermetic: an auto-snapshot bot commits the tree periodically (`git log` shows `auto v22 snapshot` commits during this session). Files created by this audit were picked up by it (`v22r_a13_tests.cpp` is present in HEAD). All findings refer to the tree as of HEAD = `3b4498b` at read time; line numbers may drift by ±a few lines after future snapshots.
+
+## E. Prioritized fix plan
+
+P0 - correctness/data-loss (do first):
+1. A13-01 + A13-03 + A13-02 (single fix in `ParseOBJ` + `ImportModel`): proper tokenizer, bounds-checked indices, triangulation, fill `mesh.positions`, surface skipped-face count to caller; add OBJ round-trip test to `v22r_a13_tests.cpp`.
+2. A13-04: reconcile `.agmat` read/write (write count, validate, getline parse, false on any malformed line); add round-trip test (save -> load -> deep equal) and a fuzz-lite test for garbage files (no exceptions escape).
+3. A13-06: implement or remove `VehicleDamage::ApplyDamage`; drop stdio.
+
+P1 - engine consistency (visual correctness):
+4. A13-11 + A13-12: decide the `SunDir` convention engine-wide; align `HairV2.hlsl` + `ReHumanHair.hlsl`; re-verify speculars/transmission in editor; update `ENGINE_DOCS.md` with the convention and the `SkyParams` layout.
+5. A13-10: clamp `FoliageParameters.z` to `[0, 64]` in `Terrain.hlsl`.
+6. A13-08: make `m_baseTemplatePath` configurable (ctor arg/env var), default empty + explicit opt-in to fallback.
+7. A13-05 (expectedUVs, dead condition), A13-14 (dead function), A13-13 (comment truth) - mechanical, safe.
+8. A13-16 (`static const` globals), A13-15 (`w <= 0` guard), A13-19 (version constant on SceneSerializer).
+
+P2 - hygiene:
+9. A13-07 (strip debug prints), A13-09 (skeleton bounds assert/contract), A13-17 (implement/remove empty test + zero-byte CI guard), A13-20 (include path + Tuning() note), A13-18 (extend presets test with `foliageDensity=nan` case).
+10. Doc: add the `FrameCB`/`SkyParams` byte layout to `ENGINE_DOCS.md` so Terrain.hlsl and HairV2.hlsl cannot drift again.
+
+## F. Test deliverable
+
+`v22r_a13_tests.cpp` (root of repo) - hand-written, self-contained, no engine dependencies beyond `WorldMath.h` and `ReHumanSkeleton.h`:
+- covers `Saturate`/`Lerp`/`MoveTowards`, `Aabb` (containment, overlap, distance, union, `NormalizeBounds`, `MakeAabb` incl. negative-radius clamp), `Frustum::FromViewProjection` in both depth conventions (5 cases), `Normalize` degenerate fallback, `Frustum::Intersects` boxes.
+- compile-time enumerations check: `kReHumanBoneCount == 60`, `BoneIndex(Root)==0`, `Count == Count` consistency.
+- build: `cl /std:c++20 /EHsc /I <repo> v22r_a13_tests.cpp /Fe:v22r_a13_tests.exe` (verified with MSVC 19.44); runs green: 52 checks, 0 failures.
+- NOTE: tests do **not** assert the known-broken behaviours of A13-01..04 (they are bugs, not contracts); after fixes land, add regression tests mirroring v22r_b24_tests.cpp style.
+
+## G. Limitations
+
+- Dumps 1-3 not read line-by-line (tool throughput); all cited findings were verified against the live tree.
+- No GPU/editor run: HLSL was validated by `fxc` compilation only; visual sign-off of the hair-lighting fix requires an editor session.
+- Only the named slice was audited; neighbouring files were consulted solely to resolve cross-file facts.
+- `SceneSerializer.h` reviewed at header level only (`.cpp` out of slice).
+- `WeatherSystem` verified by reading + determinism reasoning; no long-run soak test performed.

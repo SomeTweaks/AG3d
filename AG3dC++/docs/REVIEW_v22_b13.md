@@ -209,10 +209,21 @@ The table's `maxScreenCoverage`/`maxDistance` are never read. Fix: derive
 ### RH-06 - `GenerateLODs` discards per-material submeshes (MEDIUM)
 `ReHumanMesh.cpp:1510-1534`: after decimation, submeshes are collapsed: indexStart=0
 for each then, if >1 submesh, cleared and replaced by a single `body` submesh whose
-material is `in.submeshes.front().material` (Skin). LOD1/LOD2 export loses teeth/iris/
-hair/clothing material assignments. Fix: remap each submesh through the decimation
-index map (like the main buffer) instead of collapsing, or keep per-submesh ranges and
-drop only empty ones; at minimum document the loss.
+material is `in.submeshes.front().material` (Skin). Measured on a female Hero build
+(LOD1/LOD2 are the LODs the template path returns for `lod != Hero/Cinematic`):
+
+```
+hero submeshes (12): body, neck, head, eyes, iris, teeth, nails, tongue,
+                     underwear, top, bottom, shoes
+lod1 submeshes (1):  body mat=0 count=31230
+lod2 submeshes (1):  body mat=0 count=15615
+hero tris=20820 lod1 tris=10410 lod2 tris=5205
+```
+
+LOD1/LOD2 lose the teeth/iris/nails/tongue/eyes/clothing material slots; everything
+is re-tagged as skin. Fix: remap each submesh through the decimation index map (like
+the main buffer) instead of collapsing, or keep per-submesh ranges and drop only empty
+ones; at minimum document the loss.
 
 ### RH-07 - `.rehuman` and OBJ comment injection via `name` (MEDIUM)
 `ReHumanSerializer.cpp:128` writes `out << "name=" << d.name` raw; `ReHumanSerializer.cpp:437`
@@ -560,7 +571,7 @@ Round 3 outcome: **no new HIGH/MEDIUM findings**; 6 LOW/NIT added; report stands
 | RH-03 | `impcheck` binary: `ok=1 meshes=1 positions=0 indices=3` on a 3-vertex OBJ exported by `ExportObj`. |
 | RH-04 | Runtime probes (see Output A below) + code read of `EvaluateBudget`/`GetLodTier`. |
 | RH-05 | Code read: two literal tables; `select` does not reference `kTiers`. |
-| RH-06 | Runtime probe: post-decimation `submeshes.size()==1`, `name=="body"`, `material==Skin`. |
+| RH-06 | Runtime probe: hero build emits 12 submeshes; after `GenerateLODs` both LODs collapse to one `body` submesh (12 -> 1), `material==Skin`, teeth/nails/clothing material assignments lost. |
 | RH-07 | Runtime probes: OBJ with injected `f 1 1 1` line observed; `.rehuman` with `name=intruder\nseed=1` re-parses with `seed==1`. |
 | RH-08 | Runtime probe: `version=999` -> deserialize returns true. |
 | RH-09 | Runtime probe: truncated file returns true with dropped fields; code read of `DeserializeDescriptor` (no sentinel, unknown keys ignored). |
@@ -612,6 +623,14 @@ shell: +verts=36483 +indices=137676 (nv=83540 ni=326460)
 final: verts=203563 (expect 120023) indices=790596 (expect 464136)
   submesh 'body' material=0 start=0 count=326460
   submesh 'garment' material=9 start=326460 count=464136
+```
+
+### Output C - LOD decimation submesh collapse
+```
+hero submeshes (12): body, neck, head, eyes, iris, teeth, nails, tongue,
+                     underwear, top, bottom, shoes
+lod1 submeshes (1):  body mat=0 count=31230
+lod2 submeshes (1):  body mat=0 count=15615
 ```
 
 ## Fix plan (priority order)
