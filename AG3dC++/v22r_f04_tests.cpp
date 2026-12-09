@@ -167,3 +167,169 @@ void TestLandscapeWorldPartition() {
  Check(meshLod4.vertices.size() <= mesh.vertices.size(),
  \higher lod does not exceed lod0 vertex count\);
 }
+void TestWorldStreamer() {
+    StreamTuning tuning;
+    tuning.interiorRadius = 60.0f;
+    tuning.exteriorRadius = 250.0f;
+    tuning.proxyRadius = 1000.0f;
+    tuning.hysteresis = 12.0f;
+    WorldStreamer streamer(tuning);
+
+    Check(streamer.Register(MakeStreamEntity(1, StreamClass::Exterior, {0.0f, 0.0f, 0.0f})), " register e1\);
+ Check(streamer.Register(MakeStreamEntity(2, StreamClass::Interior, {30.0f, 0.0f, 0.0f}, 0.5f, EntityKind::InteriorProp)), \register e2\);
+ Check(streamer.Register(MakeStreamEntity(3, StreamClass::Exterior, {200.0f, 0.0f, 0.0f})), \register e3\);
+ Check(streamer.Register(MakeStreamEntity(4, StreamClass::Exterior, {500.0f, 0.0f, 0.0f})), \register e4\);
+ Check(streamer.Register(MakeStreamEntity(5, StreamClass::Exterior, {2000.0f, 0.0f, 0.0f})), \register e5\);
+ Check(streamer.Register(MakeStreamEntity(6, StreamClass::AlwaysLoaded, {5000.0f, 0.0f, 0.0f})), \register e6\);
+ Check(streamer.Register(MakeStreamEntity(1, StreamClass::Exterior, {0.0f, 0.0f, 0.0f})) == false,
+ \duplicate id rejected\);
+ Check(streamer.RegisteredCount() == 6u, \6 entities registered\);
+
+ streamer.Update({0.0f, 0.0f, 0.0f});
+ Check(streamer.TierOf(1) == StreamTier::Exterior, \e1 exterior\);
+ Check(streamer.TierOf(2) == StreamTier::Interior, \e2 interior\);
+ Check(streamer.TierOf(3) == StreamTier::Exterior, \e3 exterior\);
+ Check(streamer.TierOf(4) == StreamTier::Proxy, \e4 proxy\);
+ Check(streamer.TierOf(5) == StreamTier::Unloaded, \e5 unloaded\);
+ Check(streamer.TierOf(6) == StreamTier::Exterior, \e6 always loaded -> exterior\);
+
+ Check(streamer.IsActive(1) && streamer.IsActive(6), \active entities\);
+ Check(!streamer.IsActive(5), \e5 not active\);
+
+ auto ext = streamer.ActiveEntities(StreamTier::Exterior);
+ Check(ext.size() >= 3u, \exterior list has e1,e3,e6\);
+
+ Check(streamer.Unregister(5), \unregister e5\);
+ Check(streamer.Unregister(5) == false, \e5 already gone\);
+ Check(streamer.Contains(5) == false, \e5 not contained\);
+
+ Check(std::strcmp(WorldStreamer::TierName(StreamTier::Proxy), \Proxy\) == 0, \tier name\);
+ Check(std::strcmp(WorldStreamer::ClassName(StreamClass::AlwaysLoaded), \AlwaysLoaded\) == 0,
+ \class name\);
+
+ WorldStreamer hyst(tuning);
+ hyst.Register(MakeStreamEntity(10, StreamClass::Exterior, {240.0f, 0.0f, 0.0f}));
+ hyst.Update({0.0f, 0.0f, 0.0f});
+ Check(hyst.TierOf(10) == StreamTier::Exterior, \e10 at 240 exterior\);
+ hyst.Update({-20.0f, 0.0f, 0.0f});
+ Check(hyst.TierOf(10) == StreamTier::Exterior, \hysteresis keeps e10 at 260\);
+ hyst.Update({-25.0f, 0.0f, 0.0f});
+ Check(hyst.TierOf(10) == StreamTier::Unloaded, \beyond hysteresis e10 unloads\);
+
+ Check(streamer.UpdateEntityBounds(1, MakeAabb({10.0f, 0.0f, 0.0f}, 1.0f)),
+ \update bounds\);
+ Check(streamer.UpdateEntityBounds(999, MakeAabb({0.0f, 0.0f, 0.0f}, 1.0f)) == false,
+ \update unknown id fails\);
+
+ WorldStreamer a(tuning), b(tuning);
+ for (int id = 1; id <= 6; ++id) {
+ StreamClass cls = (id == 2) ? StreamClass::Interior :
+ (id == 6) ? StreamClass::AlwaysLoaded : StreamClass::Exterior;
+ Vector3 pos = (id == 1) ? Vector3{0.0f, 0.0f, 0.0f} :
+ (id == 2) ? Vector3{30.0f, 0.0f, 0.0f} :
+ (id == 3) ? Vector3{200.0f, 0.0f, 0.0f} :
+ (id == 4) ? Vector3{500.0f, 0.0f, 0.0f} :
+ (id == 5) ? Vector3{2000.0f, 0.0f, 0.0f} :
+ Vector3{5000.0f, 0.0f, 0.0f};
+ float rad = (id == 2) ? 0.5f : 1.0f;
+ a.Register(MakeStreamEntity(static_cast<EntityId>(id), cls, pos, rad));
+ b.Register(MakeStreamEntity(static_cast<EntityId>(id), cls, pos, rad));
+ }
+ a.Update({0.0f, 0.0f, 0.0f});
+ b.Update({0.0f, 0.0f, 0.0f});
+ Check(a.ActiveEntities(StreamTier::Exterior) == b.ActiveEntities(StreamTier::Exterior),
+ \streamer exterior list deterministic\);
+ Check(a.ActiveEntities(StreamTier::Interior) == b.ActiveEntities(StreamTier::Interior),
+ \streamer interior list deterministic\);
+}
+
+void TestSpatialOctreeAndMath() {
+ OctreeTuning tuning;
+ tuning.bounds = MakeAabb({-512.0f, -64.0f, -512.0f}, {512.0f, 256.0f, 512.0f});
+ tuning.maxDepth = 6;
+ tuning.maxEntriesPerNode = 4;
+ tuning.minNodeExtent = 1.0f;
+ SpatialOctree octree(tuning);
+
+ Check(octree.Insert(MakeSpatialEntry(1, {0.0f, 0.0f, 0.0f}, 1.0f)), \insert e1\);
+ Check(octree.Insert(MakeSpatialEntry(2, {10.0f, 0.0f, 0.0f}, 1.0f)), \insert e2\);
+ Check(octree.Insert(MakeSpatialEntry(3, {200.0f, 0.0f, 0.0f}, 1.0f)), \insert e3 distant\);
+ Check(octree.Insert(MakeSpatialEntry(4, {0.0f, 0.0f, 10.0f}, 1.0f, EntityKind::Prop)), \insert e4 prop\);
+ Check(octree.Size() == 4u, \octree holds 4\);
+ Check(octree.Contains(3), \contains e3\);
+
+ Check(octree.Insert(MakeSpatialEntry(7, {4000.0f, 0.0f, 0.0f}, 1.0f)) == false,
+ \out of bounds rejected\);
+ Check(octree.Size() == 4u, \still 4 after rejected insert\);
+
+ std::vector<EntityId> ids;
+ Check(octree.QueryRadius({0.0f, 0.0f, 0.0f}, 15.0f, ids) == 3u, \radius finds 3 near entries\);
+ Check(ids == std::vector<EntityId>({1u, 2u, 4u}), \radius results sorted by id\);
+
+ std::vector<EntityId> props;
+ octree.QueryRadius({0.0f, 0.0f, 0.0f}, 15.0f, props, LayerBit(EntityKind::Prop));
+ Check(props == std::vector<EntityId>({4u}), \layer mask filters\);
+
+ std::vector<EntityId> aabbIds;
+ octree.QueryAabb(MakeAabb({-2.0f, -2.0f, -2.0f}, {2.0f, 2.0f, 2.0f}), aabbIds);
+ Check(aabbIds == std::vector<EntityId>({1u}), \aabb query\);
+
+ Frustum frustum;
+ frustum.planes[0] = {{1.0f, 0.0f, 0.0f}, 0.0f};
+ frustum.planes[1] = {{-1.0f, 0.0f, 0.0f}, 100.0f};
+ frustum.planes[2] = {{0.0f, 1.0f, 0.0f}, 0.0f};
+ frustum.planes[3] = {{0.0f, -1.0f, 0.0f}, 100.0f};
+ frustum.planes[4] = {{0.0f, 0.0f, 1.0f}, 0.0f};
+ frustum.planes[5] = {{0.0f, 0.0f, -1.0f}, 100.0f};
+ std::vector<EntityId> visible;
+ octree.QueryFrustum(frustum, visible);
+ Check(visible == std::vector<EntityId>({1u, 2u, 4u}), \frustum query\);
+
+ Check(octree.Remove(4), \remove e4\);
+ Check(!octree.Contains(4), \e4 not contained\);
+ Check(octree.Size() == 3u, \size 3\);
+
+ Check(octree.Update(1, MakeAabb({300.0f, 0.0f, 0.0f}, 1.0f)), \update e1 moves\);
+ std::vector<EntityId> afterMove;
+ octree.QueryRadius({0.0f, 0.0f, 0.0f}, 15.0f, afterMove);
+ Check(std::find(afterMove.begin(), afterMove.end(), 1u) == afterMove.end(),
+ \moved e1 leaves old radius\);
+ octree.QueryRadius({300.0f, 0.0f, 0.0f}, 15.0f, afterMove);
+ Check(afterMove == std::vector<EntityId>({1u}), \moved e1 found at new position\);
+
+ Check(Saturate(-0.5f) == 0.0f && Saturate(0.5f) == 0.5f && Saturate(1.5f) == 1.0f, \saturate\);
+ Check(Near(Lerp(0.0f, 10.0f, 0.5f), 5.0f), \lerp\);
+ Check(Near(MoveTowards(0.0f, 10.0f, 3.0f), 3.0f), \move towards\);
+ Check(Near(MoveTowards(0.0f, 10.0f, 20.0f), 10.0f), \move towards clamps\);
+
+ Aabb box{{0.0f, 0.0f, 0.0f}, {10.0f, 10.0f, 10.0f}};
+ Check(box.Contains({5.0f, 5.0f, 5.0f}), \aabb contains point\);
+ Check(!box.Contains({15.0f, 5.0f, 5.0f}), \aabb outside\);
+ Check(box.Overlaps(MakeAabb({5.0f, 5.0f, 5.0f}, 2.0f)), \aabb overlaps\);
+ Check(!box.Overlaps(MakeAabb({20.0f, 5.0f, 5.0f}, 2.0f)), \aabb no overlap\);
+ Check(Near(box.DistanceTo({15.0f, 5.0f, 5.0f}), 5.0f), \aabb distance\);
+ Check(box.IsValid(), \aabb valid\);
+ Aabb inverted{{10.0f, 10.0f, 10.0f}, {0.0f, 0.0f, 0.0f}};
+ Aabb norm = NormalizeBounds(inverted);
+ Check(Near(norm.minimum.x, 0.0f) && Near(norm.maximum.x, 10.0f), \normalize bounds\);
+
+ Aabb sphereBounds = MakeAabb({3.0f, 4.0f, 5.0f}, 2.0f);
+ Check(Near(sphereBounds.minimum.x, 1.0f), \make aabb\);
+
+ Plane plane{{0.0f, 1.0f, 0.0f}, 0.0f};
+ Check(Near(plane.SignedDistance({0.0f, 5.0f, 0.0f}), 5.0f), \plane signed distance\);
+ Check(Near(plane.SignedDistance({0.0f, -3.0f, 0.0f}), -3.0f), \plane negative\);
+
+ Frustum f;
+ f.planes[0] = {{1.0f, 0.0f, 0.0f}, 0.0f};
+ f.planes[1] = {{-1.0f, 0.0f, 0.0f}, 10.0f};
+ f.planes[2] = {{0.0f, 1.0f, 0.0f}, 0.0f};
+ f.planes[3] = {{0.0f, -1.0f, 0.0f}, 10.0f};
+ f.planes[4] = {{0.0f, 0.0f, 1.0f}, 0.0f};
+ f.planes[5] = {{0.0f, 0.0f, -1.0f}, 10.0f};
+ Check(f.ContainsPoint({5.0f, 5.0f, 5.0f}), \frustum contains\);
+ Check(!f.ContainsPoint({15.0f, 5.0f, 5.0f}), \frustum outside x\);
+ Check(!f.ContainsPoint({5.0f, -1.0f, 5.0f}), \frustum outside y\);
+ Check(f.Intersects(MakeAabb({5.0f, 5.0f, 5.0f}, 1.0f)), \frustum intersects box\);
+ Check(!f.Intersects(MakeAabb({15.0f, 5.0f, 5.0f}, 1.0f)), \frustum rejects box\);
+}
