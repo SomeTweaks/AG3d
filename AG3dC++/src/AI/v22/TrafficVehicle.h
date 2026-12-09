@@ -10,15 +10,15 @@
 // Model
 // -----
 //   * Lane constrained motion. The vehicle keeps a physical state (arc length
-//     along the lane, lateral error, lateral error rate, yaw, speed) and a
-//     lateral controller (spring + damper) tracks the lane centre line of the
-//     lane it occupies. The reported lateral error is the real tracking
-//     error of that controller, including the centrifugal load of a corner
-//     and the per-vehicle road camber bias, so it is a genuine, non-trivial
-//     quantity instead of a by-product of the state representation.
+//     along the lane, lateral offset, lateral offset rate, yaw, speed) and a
+//     lateral controller (spring + damper) tracks the centre line of the lane
+//     it occupies. The reported lateral error is the real tracking error of
+//     that controller, including the centrifugal load of a corner and the
+//     per-vehicle road camber bias, so it is a genuine, non-trivial quantity
+//     instead of a by-product of the state representation.
 //   * Speed control: per-road-type speed limits, a curvature based cornering
 //     limit, an IDM-like car following rule (time headway + safe braking
-//     distance) against the nearest leader on the same route and a stop line
+//     distance) against the nearest leader on the same lane and a stop line
 //     in front of an intersection the vehicle does not own yet.
 //   * Intersections: a per-intersection FIFO reservation table. Only the
 //     owner of an intersection may enter it, therefore two vehicles can
@@ -181,9 +181,11 @@ struct TrafficLane {
     float speedLimit = 12.0f;   // type limit combined with the corner limit
     float maxCurvature = 0.0f;
     float length = 0.0f;
+    float groupOffset = 0.0f;   // lateral offset of the lane inside the group
     std::vector<Vector3> points;
     std::vector<float> cumulative;
     std::vector<Vector3> tangents;
+    std::vector<float> curvatures;
     std::vector<std::uint32_t> successors;
     std::vector<std::uint32_t> groupMembers;
 };
@@ -235,9 +237,13 @@ private:
     std::uint32_t m_seed = 0;
     float m_cruiseSpeed = 0.0f;
     float m_camber = 0.0f;           // signed lateral bias [m/s^2]
+    float m_lateralOffset = 0.0f;    // signed offset from the reference path
+    float m_lateralRate = 0.0f;      // d(offset)/dt
     float m_changeDuration = 1.0f;
+    float m_exitDistance = 0.0f;     // distance travelled since leaving I
     std::uint32_t m_holdIntersection = kInvalidLane;
-    bool m_intersectionEntered = false;
+    std::uint32_t m_requestedIntersection = kInvalidLane;
+    std::uint32_t m_laneNumber = 0;  // lane number continuity across junctions
     std::array<std::uint8_t, 3> m_turnPreference{
         static_cast<std::uint8_t>(TrafficTurnKind::Straight),
         static_cast<std::uint8_t>(TrafficTurnKind::Right),
@@ -290,9 +296,11 @@ public:
     // Signed curvature of the lane at the given arc length (positive when
     // the lane turns to the right).
     [[nodiscard]] float LaneCurvature(std::uint32_t lane, float distance) const noexcept;
-    // Lateral offset of the lane inside its parallel group (metres, positive
-    // to the left of the travel direction).
-    [[nodiscard]] float LaneGroupOffset(std::uint32_t lane) const noexcept;
+    // Signed lateral offset of the lane relative to its group centre line
+    // (positive to the right of the travel direction).
+    [[nodiscard]] float LaneGroupOffset(std::uint32_t lane) const noexcept {
+        return m_lanes[lane].groupOffset;
+    }
     // Fade factor of the group offset near the lane ends (0..1).
     [[nodiscard]] float LaneMergeFade(std::uint32_t lane, float distance) const noexcept;
     // Projects a point onto a lane. Returns the signed lateral offset and
@@ -350,9 +358,10 @@ private:
     [[nodiscard]] bool IsLaneClear(std::uint32_t lane,
                                    float aroundDistance,
                                    float clearance) const noexcept;
-    [[nodiscard]] Vector3 ReferencePoint(std::uint32_t lane,
-                                         float distance,
-                                         float groupOffset) const noexcept;
+    // Point of the tracked reference path of a vehicle (handles the lane
+    // change blend between two parallel lanes).
+    [[nodiscard]] Vector3 ReferencePoint(const TrafficVehicle& vehicle,
+                                         float distance) const noexcept;
 
     const ag3d::pcg::RoadGraph* m_graph = nullptr;
     TrafficTuning m_tuning{};
