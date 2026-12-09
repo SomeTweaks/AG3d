@@ -2,6 +2,9 @@
 
 #include "src/Core/Math/AGMath.h"
 
+using namespace ag3d::pcg;
+using namespace ag3d::pcg::v22c;
+
 #include <cmath>
 #include <cstdint>
 #include <iostream>

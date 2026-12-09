@@ -578,6 +578,7 @@ void TestTracerEventsAndHistoryHash() {
     Require(sim.History().size() <= static_cast<std::size_t>(tuning.maxEvents));
     Require(sim.Tick() == 60u);
     Require(sim.ElapsedSeconds() > 0.99f);
+    Require(!sim.Projectile(id).active); // lifetime ended it
 
     // Bounded history: with a tiny cap the sim keeps running and drops old
     // events instead of growing.

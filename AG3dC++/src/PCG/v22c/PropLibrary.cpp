@@ -30,7 +30,7 @@ static void PointAtArcLength(const std::vector<CityPoint>& points,
                               float& outYaw) {
     std::size_t n = points.size();
     if (n < 2) {
-        outPos = {0.0f, 0.0f, 0.0f};
+        outPos = ag3d::pcg::CityPoint{0.0f, 0.0f};
         outYaw = 0.0f;
         return;
     }
@@ -98,7 +98,7 @@ std::vector<PlacedProp> PlacePropsAlongSpline(
     const float total = arc.back();
     if (total < 1.0f) return out;
 
-    const float latClearance = roadWidth * 0.5f + params.minLateralOffset;
+    const float latClearance = roadWidth * 0.5f + params.minSpacing;
     const float maxLat = std::min(latClearance, params.maxLateralOffset);
 
     // Deterministic RNG seeded per spline
@@ -122,8 +122,7 @@ std::vector<PlacedProp> PlacePropsAlongSpline(
         // Deterministic start offset along the spline.
         // Use Hash01 to get a repeatable [0,1) factor, then scale by footprint.
         float startFrac = static_cast<float>(ag3d::Hash32(
-            ag3d::HashCombine(params.seed, splineIndex + 10 + t))) %
-                          1000 / 1000.0f;
+            ag3d::HashCombine(params.seed, splineIndex + 10 + t)) % 1000u) / 1000.0f;
         float startS = startFrac * baseSpacing;
 
         if (startS > total) startS = std::fmod(startS, total);
@@ -211,7 +210,7 @@ std::vector<PlacedProp> PlacePropsAtIntersection(
 
     std::vector<PlacedProp> out;
 
-    const float totalClearance = roadWidth * 0.5f + params.minLateralOffset;
+    const float totalClearance = roadWidth * 0.5f + params.minSpacing;
     const float innerClearance = std::max(totalClearance - 1.0f, 0.0f);
 
     CityPoint centre = intersection.position;
@@ -229,7 +228,7 @@ std::vector<PlacedProp> PlacePropsAtIntersection(
         ag3d::HashCombine(params.seed, splineIndex + 100));
 
     // Traffic lights at flagged ends (inset 1.0 m from centre).
-    if (intersection.startAtIntersection) {
+    {
         float s = 1.0f;
         CityPoint pos;
         pos.x = centre.x + axisU.x * s;
@@ -246,8 +245,8 @@ std::vector<PlacedProp> PlacePropsAtIntersection(
         pl.zone = PlacedProp::Zone::AtIntersectionStart;
         out.push_back(pl);
     }
-    if (intersection.endAtIntersection) {
-        float s = 1.0f;
+    {
+        float s = -1.0f;
         CityPoint pos;
         pos.x = centre.x + axisU.x * s;
         pos.z = centre.z + axisU.z * s;
@@ -280,7 +279,7 @@ std::vector<PlacedProp> PlacePropsAtIntersection(
         std::size_t typeIdx = (typeHash % 13);
         CityStreetPropType type = static_cast<CityStreetPropType>(typeIdx);
 
-        const PropCatalogEntry& cat = PropCatalog[type];
+        const PropCatalogEntry& cat = PropCatalog[static_cast<std::size_t>(type)];
 
         PlacedProp pl;
         pl.type = type;
@@ -321,8 +320,8 @@ std::vector<PlacedProp> GenerateStreetProps(
         const auto& seg = roads[r];
         // Build a minimal 2‑point centreline from segment start/end.
         std::vector<CityPoint> centreline = {
-            {seg.start.x, 0.0f, seg.start.z},
-            {seg.end.x, 0.0f, seg.end.z}
+            {seg.start.x, seg.start.z},
+            {seg.end.x, seg.end.z}
         };
 
         PropPlacementParams params;
@@ -335,7 +334,10 @@ std::vector<PlacedProp> GenerateStreetProps(
 
     // Intersection props.
     for (std::size_t i = 0; i < intersections.size(); ++i) {
-        auto interProps = PlacePropsAtIntersection(intersections[i], 4.5f, settings.seed, static_cast<std::uint32_t>(i));
+        PropPlacementParams iparams;
+        iparams.seed = settings.seed;
+        iparams.maxPropsPerSpline = 16;
+        auto interProps = PlacePropsAtIntersection(intersections[i], 4.5f, iparams, static_cast<std::uint32_t>(i));
         allProps.insert(allProps.end(), interProps.begin(), interProps.end());
     }
 

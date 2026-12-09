@@ -187,6 +187,10 @@ float HairV2_Shadow(float3 worldPosition, float3 normal)
 // recovered from the screen space derivatives of the world position and the
 // uv.  Where the uv is degenerate (a triangle edge seen exactly along the
 // strand) the model up axis is used instead.
+//
+// The cotangent frame identity gives
+//   d(worldPos)/d(uv.y) = (dpy * dux.x - dpx * duy.x) / det
+// which is the direction of increasing uv.y, i.e. root to tip.
 float3 HairV2_StrandTangent(float3 worldPosition, float2 uv, float3 fallback)
 {
     const float3 dpx = ddx(worldPosition);
@@ -196,7 +200,7 @@ float3 HairV2_StrandTangent(float3 worldPosition, float2 uv, float3 fallback)
     const float det = dux.x * duy.y - duy.x * dux.y;
     if (abs(det) < 1.0e-8f)
         return fallback;
-    float3 tangent = (dpx * duy.y - dpy * dux.y) / det;
+    float3 tangent = (dpy * dux.x - dpx * duy.x) / det;
     const float lengthSquared = dot(tangent, tangent);
     if (lengthSquared < 1.0e-10f)
         return fallback;

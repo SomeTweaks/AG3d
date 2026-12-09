@@ -189,8 +189,10 @@ float4 PSMain(VSOut input) : SV_TARGET
     // the derivative of the interpolated mesh Z vanishes.  The sclera is a
     // sphere, so its Z varies.  That separates the two submeshes, which
     // share one pipeline.
+    const float2 ddxXY = ddx(input.meshPosition.xy);
+    const float2 ddyXY = ddy(input.meshPosition.xy);
+    const float meshXYVar = abs(ddxXY.x) + abs(ddxXY.y) + abs(ddyXY.x) + abs(ddyXY.y);
     const float meshZVar = abs(ddx(input.meshPosition.z)) + abs(ddy(input.meshPosition.z));
-    const float meshXYVar = abs(ddx(input.meshPosition.xy)) + abs(ddy(input.meshPosition.xy));
     const float flatness = 1.0f - smoothstep(0.0f, 0.02f * max(meshXYVar, 1.0e-7f), meshZVar);
     const float isIrisDisc = flatness * step(0.9999f, meshNormal.z);
 
@@ -202,10 +204,13 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     // The iris disc has a radius of 0.55 eye radii, so the distance from the
     // eye axis normalised by the iris radius is 0 at the pupil and 1 at the
-    // limbus for both submeshes.
+    // limbus for both submeshes.  Only the front hemisphere of the sclera
+    // can be seen, so the back half is treated as plain sclera.
     const float kIrisRadius = 0.55f;
-    const float radius = lerp(lateral / kIrisRadius, discRadius, isIrisDisc);
+    const float scleraRadius = lateral / kIrisRadius;
+    const float radius = lerp(scleraRadius, discRadius, isIrisDisc);
     const float azimuth = lerp(scleraAzimuth, discAzimuth, isIrisDisc);
+    const float forwardFacing = step(0.0f, meshNormal.z);
 
     // ------------------------------------------------------------------------
     // Iris colour and pattern
@@ -265,7 +270,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     // Combine
     // ------------------------------------------------------------------------
     // The iris covers the whole disc and the forward cap of the sclera.
-    const float irisRegion = smoothstep(1.02f, 0.98f, radius);
+    const float irisRegion = smoothstep(1.02f, 0.98f, radius) * forwardFacing;
     float3 color = lerp(sclera, iris, irisRegion);
 
     // ------------------------------------------------------------------------
