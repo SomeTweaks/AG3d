@@ -879,8 +879,10 @@ void TestRoadNetworkTrafficLights() {
     Check(network.LightForLane(lane) == TrafficLightState::Red,
           "north-south stays red two seconds into the east-west green");
     network.UpdateTrafficLights(4.0f);
-    Check(network.LightForLane(lane) == TrafficLightState::Yellow,
+    Check(intersection->StateForAxis(LaneAxis::EastWest) == TrafficLightState::Yellow,
           "east-west turns yellow after its green");
+    Check(network.LightForLane(lane) == TrafficLightState::Red,
+          "the north-south lane stays red during the east-west yellow");
     network.UpdateTrafficLights(1.0f);
     Check(network.LightForLane(lane) == TrafficLightState::Red,
           "east-west yields to the closing all-red phase");
@@ -888,17 +890,24 @@ void TestRoadNetworkTrafficLights() {
     Check(network.LightForLane(lane) == TrafficLightState::Green,
           "the cycle restarts with a north-south green");
 
-    // Determinism of the light phase against an identically built network.
-    RoadNetwork mirror;
-    const std::uint32_t mStart = mirror.AddNode({0.0f, 0.0f, 0.0f});
-    const std::uint32_t mEnd = mirror.AddNode({0.0f, 0.0f, 100.0f});
-    const std::uint32_t mLane = mirror.AddLane(mStart, mEnd, {}, 3.5f, 12.0f);
-    mirror.FindLane(mLane)->axis = LaneAxis::NorthSouth;
-    static_cast<void>(mirror.AddIntersection(mEnd, {mLane}, {}, timing));
+    // Determinism of the light phase: two identically built networks stepped
+    // from the same clock must report the same light at every frame.
+    RoadNetwork phaseA;
+    RoadNetwork phaseB;
+    const std::uint32_t pStart = phaseA.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t pEnd = phaseA.AddNode({0.0f, 0.0f, 100.0f});
+    const std::uint32_t pLaneA = phaseA.AddLane(pStart, pEnd, {}, 3.5f, 12.0f);
+    phaseA.FindLane(pLaneA)->axis = LaneAxis::NorthSouth;
+    static_cast<void>(phaseA.AddIntersection(pEnd, {pLaneA}, {}, timing));
+    const std::uint32_t qStart = phaseB.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t qEnd = phaseB.AddNode({0.0f, 0.0f, 100.0f});
+    const std::uint32_t qLane = phaseB.AddLane(qStart, qEnd, {}, 3.5f, 12.0f);
+    phaseB.FindLane(qLane)->axis = LaneAxis::NorthSouth;
+    static_cast<void>(phaseB.AddIntersection(qEnd, {qLane}, {}, timing));
     for (int tick = 0; tick < 240; ++tick) {
-        network.UpdateTrafficLights(1.0f / 60.0f);
-        mirror.UpdateTrafficLights(1.0f / 60.0f);
-        Check(network.LightForLane(lane) == mirror.LightForLane(mLane),
+        phaseA.UpdateTrafficLights(1.0f / 60.0f);
+        phaseB.UpdateTrafficLights(1.0f / 60.0f);
+        Check(phaseA.LightForLane(pLaneA) == phaseB.LightForLane(qLane),
               "the light phase must be deterministic");
     }
 
@@ -1275,9 +1284,12 @@ void TestTrafficNetworkGraph() {
             Check(lane.intersection == 0, "movement lanes belong to the intersection");
             Check(lane.startIntersection == kInvalidLane,
                   "a movement lane does not start at another intersection");
-        } else {
+        } else if (network.IntersectionOfNode(lane.toNode) == 0) {
             Check(lane.endIntersection == 0,
-                  "an approach lane enters the intersection");
+                  "an approach lane into an incoming port enters the intersection");
+        } else {
+            Check(lane.endIntersection == kInvalidLane,
+                  "an exit lane does not enter another intersection");
         }
     }
     Check(movementLanes == 4, "the four turn splines are classified as movements");
@@ -1564,5 +1576,8 @@ int main() {
     std::printf("v22r_b03 AI audit: PASS\n");
     return 0;
 }
+
+
+
 
 

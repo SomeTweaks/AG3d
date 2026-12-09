@@ -86,24 +86,47 @@ def save_config_model(raw, new_model):
     with open(CONFIG, "w", encoding="utf-8") as f:
         f.write(new_raw)
 
+def find_recent_errors_for(model, minutes=20):
+    """Only count error lines that mention the current default model, so
+    subagent quota errors on other models never rotate the main model."""
+    cutoff = time.time() - minutes * 60
+    model_key = model.split("/")[-1].split("#")[0]
+    hits = []
+    if not os.path.isdir(OPENCODE_STORE):
+        return hits
+    for path in glob.glob(os.path.join(OPENCODE_STORE, "**", "*"), recursive=True):
+        try:
+            if not os.path.isfile(path) or os.path.getmtime(path) < cutoff:
+                continue
+            if os.path.getsize(path) > 8 * 1024 * 1024:
+                continue
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                for ln in f:
+                    if model_key in ln and any(re.search(p, ln, re.I) for p in ERROR_PATTERNS):
+                        hits.append((path, ln.strip()[:80]))
+                        break
+        except OSError:
+            continue
+    return hits
+
 def main():
-    hits = find_recent_errors()
-    if not hits:
-        log("watchdog: no recent model errors (checked %s)" % OPENCODE_STORE)
-        return 0
     raw, cfg = load_config()
     current = cfg.get("model", CHAIN[0])
+    hits = find_recent_errors_for(current)
+    if not hits:
+        log("watchdog: no recent errors for current model %s" % current)
+        return 0
     try:
         idx = CHAIN.index(current)
     except ValueError:
         idx = 0
     nxt = CHAIN[min(idx + 1, len(CHAIN) - 1)]
     if nxt == current:
-        log("watchdog: already at end of chain (%s); errors seen: %d" % (current, len(hits)))
+        log("watchdog: already at end of chain (%s); current-model errors: %d" % (current, len(hits)))
         return 0
     save_config_model(raw, nxt)
-    log("watchdog: %d error signature(s) found (e.g. %s in %s) -> default model %s => %s"
-        % (len(hits), hits[0][1], hits[0][0], current, nxt))
+    log("watchdog: current model %s errored (%s) -> default => %s"
+        % (current, hits[0][1], nxt))
     return 1
 
 if __name__ == "__main__":

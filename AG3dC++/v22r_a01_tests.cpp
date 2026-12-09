@@ -642,3 +642,78 @@ void Test_AudioV22_mix_determinism_and_blocks() {
         }
     }
 }
+
+// [idx 224] WorldPartition.cpp reviewed. Findings: WorldToCell casts floor(x/cellSize) to
+// int32 (UB if the quotient exceeds int32 range); UpdateActiveCells uses std::abs on int
+// differences that can overflow; vramBudget is tracked but never enforced; the streaming
+// thread drains queued loads even during shutdown; RenderVisibleCells is a no-op stub for
+// drawing. Tests below exercise the CPU-side API with a null device (ctor never derefs it).
+#include "WorldPartition.h"
+void Test_WorldPartition_cells_and_streaming() {
+    WorldPartitionConfig config;
+    config.cellSizeMeters = 500.0f;
+    config.loadRadiusCells = 1;
+    WorldPartition partition(nullptr, nullptr, config);  // device unused by CPU-side API
+
+    const CellCoord c0 = partition.WorldToCell(Vec3(0.0f, 0.0f, 0.0f));
+    Check(c0.x == 0 && c0.z == 0, "origin should map to cell (0,0)");
+    const CellCoord cNeg = partition.WorldToCell(Vec3(-1.0f, 0.0f, -501.0f));
+    Check(cNeg.x == -1 && cNeg.z == -2, "negative coords should floor correctly");
+    const Vec3 center = partition.CellToWorld({0, 0});
+    Check(Near(center.x, 250.0f) && Near(center.z, 250.0f), "cell (0,0) center should be (250,0,250)");
+
+    WorldCell* a = partition.GetOrCreateCell({5, 5});
+    WorldCell* b = partition.GetOrCreateCell({5, 5});
+    Check(a == b && a != nullptr, "GetOrCreateCell must be idempotent");
+    Check(partition.GetCell({5, 5}) == a && partition.GetCell({6, 6}) == nullptr,
+          "GetCell should reflect creation");
+
+    partition.Update(Vec3(0.0f, 0.0f, 0.0f), 1);
+    const WorldPartition::Stats stats = partition.GetStats();
+    Check(stats.activeCells == 9, "loadRadius 1 should activate a 3x3 cell block");
+    partition.Update(Vec3(1000.0f, 0.0f, 0.0f), 2);
+    Check(partition.GetStats().activeCells == 9, "moving one cell should keep 3x3 active");
+
+    StreamingRequest request;
+    request.isLoad = true;
+    request.assetId = "test_asset";
+    request.type = AssetType::StaticMesh;
+    request.cell = {0, 0};
+    request.loadAsset = [] {
+        auto asset = std::make_shared<StreamableAsset>();
+        asset->gpuMemorySize = 1024;
+        return asset;
+    };
+    Check(partition.QueueStreamingRequest(request), "valid load request should be queued");
+    bool rejected = false;
+    try {
+        StreamingRequest bad;
+        bad.isLoad = true;
+        bad.assetId = "no_loader";
+        bad.type = AssetType::StaticMesh;
+        bad.cell = {0, 0};
+        rejected = !partition.QueueStreamingRequest(bad);
+    } catch (...) {
+        rejected = true;
+    }
+    Check(rejected, "load request without loadAsset must be rejected");
+
+    // Bounded spin-wait for the async load to land (no sleeps in tests).
+    bool loaded = false;
+    for (int i = 0; i < 2000000; ++i) {
+        if (partition.GetStats().loadedAssets == 1) { loaded = true; break; }
+    }
+    Check(loaded, "async load should increment loadedAssets");
+    Check(partition.GetStats().vramUsed == 1024, "vramUsed should track gpuMemorySize");
+    // Destructor joins the streaming thread - reaching this point without hang/crash is the check.
+
+    bool threw = false;
+    try {
+        WorldPartitionConfig bad;
+        bad.cellSizeMeters = 0.0f;
+        WorldPartition invalid(nullptr, nullptr, bad);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    Check(threw, "invalid cell size must throw");
+}

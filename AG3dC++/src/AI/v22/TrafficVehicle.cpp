@@ -1139,9 +1139,9 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     const Vector3 tangent = LaneTangent(state.lane, state.distanceAlong);
     const float curvature = LaneCurvature(state.lane, state.distanceAlong);
     const Vector3 right = RightNormal(tangent);
-    // Commanded lateral offset: zero while cruising, the separation to the
-    // target lane while changing lanes.
-    float commandedOffset = 0.0f;
+    // While changing lanes the reference path blends from the centre line of
+    // the current lane to the centre line of the target lane.
+    float referenceOffset = 0.0f;
     if (state.laneChanging && state.targetLane < m_lanes.size()) {
         const TrafficLane& source = m_lanes[state.lane];
         const float fraction = source.length > kTrafficEpsilon

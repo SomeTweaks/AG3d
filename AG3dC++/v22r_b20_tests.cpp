@@ -202,8 +202,7 @@ void TestAGMathQuaternionContracts() {
     // origin lands BEHIND a camera that is staring at it.
     const Matrix4x4 look = MatrixLookAt({0.0f, 0.0f, -5.0f}, {}, {0.0f, 1.0f, 0.0f});
     const Vector3 viewPoint = TransformPoint(look, {0.0f, 0.0f, 0.0f});
-    std::cout << "note: MatrixLookAt view z = " << viewPoint.z << " (expected +5 for a LH view)
-";
+    std::cout << "note: MatrixLookAt view z = " << viewPoint.z << " (expected +5 for an LH view)" << std::endl;
     Check(viewPoint.z > 0.0f,
           "BUG-A6: MatrixLookAt produces a right-handed view matrix (the target ends up at a "
           "negative view depth) even though the engine contract is left-handed");

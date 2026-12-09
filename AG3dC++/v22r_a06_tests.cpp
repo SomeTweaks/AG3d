@@ -100,7 +100,7 @@ void TestDeterministicRng() {
 //  2. AGMath vector / angle / quaternion contracts
 // ---------------------------------------------------------------------------
 void TestMathAngleAndVector() {
-    const Vector3 zeroVector;
+    const Vector3 zeroVector{};
     const Vector3 upVector = Normalize(zeroVector);
     const Vector3 up{0.0f, 1.0f, 0.0f};
     Require(Near(upVector.y, 1.0f));          // Y-up neutral fallback
@@ -204,7 +204,7 @@ void TestRayIntersections() {
     Require(!sphereMiss.hit);
 
     // Plane from point + normal, then a ray hit.
-    const Vector3 groundPoint;
+    const Vector3 groundPoint{};
     const Plane ground = Plane::FromPointNormal(groundPoint, up);
     const Vector3 aboveGround{3.0f, 2.0f, -4.0f};
     Require(Near(ground.SignedDistance(aboveGround), 2.0f));
@@ -218,7 +218,7 @@ void TestRayIntersections() {
     Require(!planeParallel.hit);
 
     // Segment helpers.
-    const Vector3 segA;
+    const Vector3 segA{};
     const Vector3 segB{0.0f, 0.0f, 1.0f};
     const Vector3 midProbe{0.0f, 0.0f, 0.5f};
     const Vector3 closestMid = ClosestPointOnSegment(midProbe, segA, segB);
@@ -226,7 +226,7 @@ void TestRayIntersections() {
     const Vector3 behindProbe{0.0f, 0.0f, -7.0f};
     const Vector3 clampedFront = ClosestPointOnSegment(behindProbe, segA, segB);
     Require(clampedFront == segA);
-    const Vector3 p1a;
+    const Vector3 p1a{};
     const Vector3 q1a{1.0f, 0.0f, 0.0f};
     const Vector3 p2a{0.0f, 3.0f, 0.0f};
     const Vector3 q2a{1.0f, 3.0f, 0.0f};
@@ -242,7 +242,7 @@ void TestAabbAndCapsule() {
     const Vector3 boxMin{-2.0f, -1.0f, -3.0f};
     const Vector3 boxMax{2.0f, 1.0f, 3.0f};
     const Aabb box{boxMin, boxMax};
-    const Vector3 centerPoint;
+    const Vector3 centerPoint{};
     const Vector3 outsideX{5.0f, 0.0f, 0.0f};
     const Vector3 outsideBox{2.5f, 0.0f, 0.0f};
     const Vector3 flippedMax{-1.0f, -1.0f, -1.0f};
@@ -273,7 +273,7 @@ void TestAabbAndCapsule() {
     Require(CapsuleOverlapsAabb(touching, box, &normal));
     Require(Near(normal.x, 1.0f, 1.0e-3f));   // pushed out toward +X
 
-    const Vector3 insideA;
+    const Vector3 insideA{};
     const Vector3 insideB{0.0f, 0.5f, 0.0f};
     const Capsule within{insideA, insideB, 0.2f};
     Vector3 insideNormal{0.0f, -1.0f, 0.0f};
