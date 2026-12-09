@@ -297,7 +297,6 @@ private:
     std::uint32_t m_spawnSerial = 0u;
     std::uint32_t m_historyHash = 0u;
     std::uint64_t m_tick = 0u;
-    float m_stepDt = 1.0f / 120.0f;  // effective substep dt (<= fixedDt, tunneling cap)
     float m_elapsedSeconds = 0.0f;
     float m_accumulator = 0.0f;
 };

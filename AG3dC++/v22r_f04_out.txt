@@ -1,0 +1,3 @@
+=== v22r_f04 WORLD tests ===
+FAIL: raise increases center height
+1 v22r_f04 WORLD test(s) failed.

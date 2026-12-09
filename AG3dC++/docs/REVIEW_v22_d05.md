@@ -267,7 +267,24 @@ cl /std:c++20 /EHsc /O2 /W4 /I . /I src v22r_d05_tests.cpp ^
   src\PCG\v22b\CityStyleProfile.cpp src\PCG\v22c\PropLibrary.cpp ^
   /Fe:v22r_d05_tests.exe
 ```
-Expected result today: **1 intentional failure** (PL-1 palm count) until the
+Verified on MSVC 14.51 / VS 18 Community (vcvars64), /std:c++20 /O2 /W3,
+includes + using-directives in place: **compiles and runs**. Only two
+pre-existing C4267 size_t warnings surface, both inside PropLibrary.cpp
+(lines 129 and 282) - they corroborate the numeric-conversion findings
+PL-1/PL-2. Program output:
+
+```
+FAIL: PalmTree (weight 0.8) is placed more than once per spline (fails until
+      PropLibrary.cpp weight truncation is fixed)
+1 of 4975 PCG round-4 (d05) check(s) failed.
+```
+
+**4974 / 4975 checks pass today.** The single failure is the intentional
+PL-1 regression marker; it turns green with the one-line fix in
+PropLibrary.cpp:123 (all other findings are covered by passing checks or
+are Info-level notes).
+Registration in tools build scripts is left to the release owner (not part
+of this round write scope).
 one-line fix in `PropLibrary.cpp:123` lands; all other checks pass.
 Registration in `tools\` build scripts is left to the release owner (not part
 of this round's write scope).

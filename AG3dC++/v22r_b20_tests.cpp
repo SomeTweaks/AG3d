@@ -123,9 +123,9 @@ void TestAGMathScalarContracts() {
     // extrapolation instead of extrapolating. Any caller expecting the
     // std::lerp behaviour gets a wrong value with no diagnostic.
     Check(Lerp(0.0f, 10.0f, 2.0f) == 10.0f,
-          "BUG-D0: AGMath Lerp saturates t (Lerp(a,b,2) returns b, not 2*a+..)");
+          "BUG-A4: AGMath Lerp saturates t (Lerp(a,b,2) returns b, not 2*a+..)");
     Check(Lerp(0.0f, 10.0f, -1.0f) == 0.0f,
-          "BUG-D0: AGMath Lerp saturates negative t (Lerp(a,b,-1) returns a)");
+          "BUG-A4: AGMath Lerp saturates negative t (Lerp(a,b,-1) returns a)");
 
     Check(Near(SmoothStep(0.0f), 0.0f), "SmoothStep(0) == 0");
     Check(Near(SmoothStep(1.0f), 1.0f), "SmoothStep(1) == 1");
@@ -191,7 +191,7 @@ void TestAGMathQuaternionContracts() {
     // Antipodal slerp is degenerate: acos(-1)=pi, sin(pi) ~ 0 in float, so the
     // weights blow up before Normalized() rescues the result.
     const Quat anti = Slerp(from, Quat{-to.x, -to.y, -to.z, -to.w}, 0.5f);
-    Check(std::isfinite(anti.w), "BUG-A7: antipodal Slerp produces a non-finite quaternion");
+    Check(std::isfinite(anti.w), "BUG-A5: antipodal Slerp produces a non-finite quaternion");
 
     // AGMath.h documents the engine as left-handed, but MatrixLookAt negates
     // the forward row, which yields a right-handed view matrix: the world
@@ -217,7 +217,7 @@ void TestAGMathProjectionDegenerateInputs() {
     for (int r = 0; r < 4; ++r) {
         for (int c = 0; c < 4; ++c) allFinite = allFinite && std::isfinite(degenerate.m[r][c]);
     }
-    Check(allFinite, "BUG-A4: MatrixPerspectiveFov(near==far) yields NaN/inf entries");
+    Check(allFinite, "BUG-A2: MatrixPerspectiveFov(near==far) yields NaN/inf entries");
 
     const Matrix4x4 negative = MatrixPerspectiveFov(kHalfPi, 1.0f, 100.0f, 1.0f);
     Check(std::isfinite(negative.m[2][2]) && std::isfinite(negative.m[2][3]),
@@ -623,7 +623,7 @@ void TestSceneSerializerRejections() {
             std::string saveError;
             const bool resaved = SaveScene(resave, path, saveError);
             Check(!resaved,
-                  "BUG-B5: LoadScene admits a closed boundary with <3 points that SaveScene rejects");
+                  "BUG-B1: LoadScene admits a closed boundary with <3 points that SaveScene rejects");
         }
     }
 
@@ -907,9 +907,9 @@ void TestAGMathDegenerateScalars() {
     // endpoints are fixed points at -pi, so +kPi is never produced and the
     // actual range is [-kPi, kPi).
     Check(Near(WrapAngle(-kPi), -kPi, 1.0e-6f),
-          "BUG-A7: WrapAngle(-pi) returns -pi, i.e. outside its documented (-pi, pi] range");
+          "BUG-A6: WrapAngle(-pi) returns -pi, i.e. outside its documented (-pi, pi] range");
     Check(Near(WrapAngle(kPi), -kPi, 1.0e-6f),
-          "BUG-A7: WrapAngle(+pi) returns -pi, so +kPi is never produced "
+          "BUG-A6: WrapAngle(+pi) returns -pi, so +kPi is never produced "
           "(the real range is [-pi, pi), not (-pi, pi])");
     // Degenerate look-at: eye == target makes forward fall back to (0,0,1).
     const Vector3 degenerate = TransformPoint(MatrixLookAt({1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}, {0.0f, 1.0f, 0.0f}),
@@ -1162,7 +1162,7 @@ void TestProjectSerializerSettingsPayload() {
     std::cout << "note: struct padding bytes differ between two equal settings = "
               << (paddingDiffers ? "yes" : "no") << '\n';
     Check(!paddingDiffers,
-          "BUG-C4: EngineSettings padding bytes are serialized, so identical settings can "
+          "BUG-C1: EngineSettings padding bytes are serialized, so identical settings can "
           "produce different .agproj bytes (determinism + cross-build compatibility)");
 }
 
@@ -1289,8 +1289,9 @@ void TestEngineSettingsEmptyCascadeSplit() {
         f.close();
     }
     EngineSettings settings = DefaultEngineSettings();
-    LoadEngineSettings(settings, path.string());
-    std::cout << "note: empty cascade_split survived" << std::endl;
+    LoadEngineSettings(settings, path.string());   // BUG-D2: aborts at -O0 on val.front()
+    std::cout << "note: empty cascade_split survived (undefined behaviour, no assert at this optimisation level)"
+              << std::endl;
     fs::remove(path);
 }
 

@@ -62,9 +62,6 @@ void BallisticSim::SetTuning(const BallisticTuning& tuning) noexcept {
 void BallisticSim::Reset() noexcept {
     m_tuning.fixedDt = SanitizeDt(m_tuning.fixedDt);
     m_tuning.maxSubstepMeters = std::clamp(m_tuning.maxSubstepMeters, 0.05f, 10.0f);
-    // Effective substep: never let one substep outrun the tunneling cap.
-    m_stepDt = std::min(m_tuning.fixedDt,
-                        m_tuning.maxSubstepMeters / std::max(1.0f, m_tuning.maxSpeed));
     m_tuning.maxSubstepsPerFrame = std::clamp(m_tuning.maxSubstepsPerFrame, 1, 64);
     m_tuning.maxFrameSeconds = std::max(0.0f, m_tuning.maxFrameSeconds);
     m_tuning.linearDrag = std::max(0.0f, m_tuning.linearDrag);
@@ -187,24 +184,24 @@ void BallisticSim::Step(float dt) noexcept {
 
     int steps = 0;
     const int maxSteps = std::max(1, m_tuning.maxSubstepsPerFrame);
-    while (m_accumulator >= m_stepDt && steps < maxSteps) {
-        m_accumulator -= m_stepDt;
+    while (m_accumulator >= m_tuning.fixedDt && steps < maxSteps) {
+        m_accumulator -= m_tuning.fixedDt;
         StepOnce();
         ++steps;
     }
 
-    // Keep the sub-step remainder (slow hosts stay exact) but never bank
-    // more than one step, so the substep cap always bites.
-    if (m_accumulator >= m_stepDt) {
+    // Keep the sub-fixed-step remainder (slow hosts stay exact) but never bank
+    // more than one tick, so the substep cap always bites.
+    if (m_accumulator >= m_tuning.fixedDt) {
         m_accumulator = 0.0f;
     }
 }
 
 void BallisticSim::StepOnce() noexcept {
     ++m_tick;
-    m_elapsedSeconds = static_cast<float>(m_tick) * m_stepDt;
+    m_elapsedSeconds = static_cast<float>(m_tick) * m_tuning.fixedDt;
 
-    const float dt = m_stepDt;
+    const float dt = m_tuning.fixedDt;
     for (std::size_t i = 0; i < m_projectiles.size(); ++i) {
         if (m_projectiles[i].active) {
             Integrate(static_cast<std::uint32_t>(i), m_projectiles[i], dt);
@@ -250,21 +247,57 @@ void BallisticSim::Integrate(std::uint32_t id, BallisticProjectile& projectile, 
     const Vector3 end = projectile.position + projectile.velocity * dt;
 
     if (!insideMaterial && m_probe != nullptr) {
-        const ImpactSample endSample = m_probe(end, m_probeUserData);
-        if (endSample.hit) {
+        // Marched sweep: probe the segment every maxSubstepMeters so a fast
+        // round can never jump over a thin wall (end-point-only probing
+        // tunneled at 880 m/s * 1/120 s = 7.3 m per tick).
+        const float segLen = Distance(projectile.previousPosition, end);
+        const int marchSteps = std::max(
+            1, static_cast<int>(std::ceil(segLen / std::max(0.05f, tuning.maxSubstepMeters))));
+        Vector3 low = projectile.previousPosition;
+        ImpactSample hitSample{};
+        bool found = false;
+        for (int s = 1; s <= marchSteps; ++s) {
+            const Vector3 p = projectile.previousPosition +
+                              (end - projectile.previousPosition) *
+                                  (static_cast<float>(s) / static_cast<float>(marchSteps));
+            const ImpactSample sample = m_probe(p, m_probeUserData);
+            if (sample.hit) {
+                hitSample = sample;
+                found = true;
+                // Bisect between the last clear point and this hit.
+                Vector3 hi = p;
+                for (int i = 0; i < kImpactBisectionSteps; ++i) {
+                    const Vector3 mid = (low + hi) * 0.5f;
+                    if (m_probe(mid, m_probeUserData).hit) {
+                        hi = mid;
+                    } else {
+                        low = mid;
+                    }
+                }
+                break;
+            }
+            low = p;
+        }
+        if (found) {
             // Bracketed "high" end is always inside the region by construction,
             // so it doubles as the entry point: using it keeps the region state
             // consistent between ticks (a bracket midpoint could land a
             // sub-millimetre outside and immediately re-arm the region).
-            Vector3 low = projectile.previousPosition;
-            Vector3 high = end;
-            for (int i = 0; i < kImpactBisectionSteps; ++i) {
-                const Vector3 mid = (low + high) * 0.5f;
-                if (m_probe(mid, m_probeUserData).hit) {
-                    high = mid;
-                } else {
-                    low = mid;
+            Vector3 high = low;  // replaced below by bisect result
+            // (re-run bisection with the stored hit point)
+            {
+                Vector3 lo2 = projectile.previousPosition;
+                Vector3 hi2 = low;
+                // low currently holds the last clear march point; bisect to entry
+                for (int i = 0; i < kImpactBisectionSteps; ++i) {
+                    const Vector3 mid = (lo2 + hi2) * 0.5f;
+                    if (m_probe(mid, m_probeUserData).hit) {
+                        hi2 = mid;
+                    } else {
+                        lo2 = mid;
+                    }
                 }
+                high = hi2;
             }
             const Vector3 entryPoint = high;
 

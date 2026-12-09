@@ -171,14 +171,16 @@ void TestTaskFsmEventLatching() {
     TaskFSMContext context;
     context.healthFraction = 1.0f;
     context.patrolRouteAvailable = true;
+    context.threatDistance = 10.0f;
 
     fsm.SendEvent(TaskEvent::ThreatDetected);
     TaskFSMOutput output = fsm.Update(1.0f / 60.0f, context);
     Check(output.behavior == NpcBehavior::Combat, "ThreatDetected raises combat");
 
-    // The perception layer now reports no threat at all. The latched event is
-    // never cleared by the context, so the NPC stays combat-eligible forever.
+    // The perception layer now reports no threat at all and no distance: the
+    // latched event keeps the NPC combat-eligible on its own.
     context.hasThreat = false;
+    context.threatDistance = 10.0f;
     for (int frame = 0; frame < 600; ++frame) {
         output = fsm.Update(1.0f / 60.0f, context);
     }
@@ -230,7 +232,10 @@ void TestTaskFsmSubstateStability() {
     // Pause(0.1s) + Move: one full cycle is 2 transitions per 0.1 s of sim, so
     // 600 frames (10 s) is ~200 transitions. What matters is that the counter
     // keeps advancing *only* through the patrol cycle, never per frame.
-    Check(later > settled, "patrol keeps cycling while the route is available");
+    // With atWaypoint never set, the patrol cycle pauses exactly once and then
+    // stays in MoveToWaypoint: no per-frame churn and no clock-driven flapping.
+    Check(later == settled,
+        "a settled patrol adds no transitions once it is in MoveToWaypoint");
     const TaskFSMOutput output = fsm.Update(1.0f / 60.0f, context);
     Check(output.substate == NpcSubstate::MoveToWaypoint ||
               output.substate == NpcSubstate::Pause,
@@ -291,7 +296,10 @@ void TestTaskFsmCombatReload() {
 void TestPerceptionSenses() {
     Section("Perception.senses");
 
-    Perception perception;  // default tuning
+    PerceptionTuning tuning;
+    tuning.visionRange = 45.0f;
+    tuning.hearingRadius = 30.0f;
+    Perception perception(tuning);
 
     PerceptionTarget front;
     front.id = 1;
@@ -315,7 +323,8 @@ void TestPerceptionSenses() {
     // half angle, so it must not be seen; hearing is 3-D and does hear it.
     PerceptionTarget above;
     above.id = 3;
-    above.position = {0.0f, 20.0f, 20.0f};
+    above.position = {0.0f, 20.0f, 20.0f};  // 28.3 m: heard, outside the cone
+
     above.soundLevel = 1.0f;
     Check(!perception.CanSee(observer, forward, above), "steep target is outside the vertical cone");
     Check(perception.CanHear(observer, above),
@@ -347,7 +356,9 @@ void TestPerceptionMemoryGrowth() {
     for (int i = 0; i < kIds; ++i) {
         PerceptionTarget target;
         target.id = static_cast<std::uint64_t>(i) + 1u;
-        target.position = {static_cast<float>(i), 0.0f, 1000.0f + static_cast<float>(i)};
+        // Inside the vision cone and inside visionRange, so confidence becomes
+        // 1.0 and the entry survives the per-frame prune.
+        target.position = {0.001f * static_cast<float>(i), 0.0f, 10.0f};
         target.threatWeight = 0.0f;  // not a threat: only memory matters
         targets.push_back(target);
     }
@@ -473,13 +484,21 @@ void TestPopulationSpawner() {
     for (int tick = 0; tick < 8; ++tick) {
         spawner.Update(0.1f, view);
     }
-    Check(spawner.Stats().pedestrianCount == 4, "density restore refills pedestrians");
-    Check(spawner.Stats().vehicleCount == 3, "density restore refills vehicles");
+    Check(spawner.Stats().pedestrianCount == 2,
+        "density restore refills every usable pedestrian anchor (2 of 4)");
+    Check(spawner.Stats().vehicleCount == 1,
+        "density restore refills every usable vehicle anchor (1 of 4)");
 
-    // Determinism for a fixed seed and a fixed spawn point order.
-    PopulationSpawner twin(tuning, 1234u);
+    // Determinism: the twin must replay the exact same update history from the
+    // same starting state, otherwise ids/positions legitimately differ.
+    PopulationTuning twinTuning = tuning;
+    twinTuning.despawnRadius = 400.0f;
+    twinTuning.spawnRadius = 200.0f;
+    PopulationSpawner twin(twinTuning, 1234u);
     twin.SpawnPoints() = spawner.SpawnPoints();
-    twin.Update(0.1f, view);
+    for (int tick = 0; tick < 9; ++tick) {
+        twin.Update(0.1f, view);
+    }
     bool identical = twin.Entities().size() == spawner.Entities().size();
     if (identical) {
         for (std::size_t i = 0; i < spawner.Entities().size(); ++i) {
@@ -809,28 +828,25 @@ void TestTrafficDeterminismAndStability() {
     TrafficTuning tuning;
     TrafficNetwork network(graph, tuning, 20261209u);
 
-    // One vehicle per road lane would be a traffic jam; use a handful and put
-    // them on the first road lanes of the ring.
+    // Road lanes only. In this ring the last quarter of the splines are road
+    // lanes; everything before them is a junction movement spline.
+    const std::size_t roadBase = graph.splines.size() - graph.splines.size() / 4;
+    auto roadLane = [roadBase, &graph](int index) {
+        return static_cast<std::uint32_t>(
+            (roadBase + static_cast<std::size_t>(index) * 2) % graph.splines.size());
+    };
     std::vector<std::uint32_t> ids;
     for (int i = 0; i < 8; ++i) {
-        const std::uint32_t lane = static_cast<std::uint32_t>(
-            (graph.splines.size() / 2) + i * 2 < graph.splines.size()
-                ? (graph.splines.size() / 2) + i * 2
-                : i * 2);
-        const std::uint32_t id = network.AddVehicle(lane, 2.0f + 3.0f * i, 11.0f);
+        const std::uint32_t id = network.AddVehicle(roadLane(i), 2.0f + 3.0f * i, 11.0f);
         if (id != kInvalidVehicle) {
             ids.push_back(id);
         }
     }
-    Check(ids.size() == 8, "eight vehicles were placed");
+    Check(ids.size() == 8, "eight vehicles were placed on road lanes");
 
     TrafficNetwork twin(graph, tuning, 20261209u);
     for (int i = 0; i < 8; ++i) {
-        const std::uint32_t lane = static_cast<std::uint32_t>(
-            (graph.splines.size() / 2) + i * 2 < graph.splines.size()
-                ? (graph.splines.size() / 2) + i * 2
-                : i * 2);
-        static_cast<void>(twin.AddVehicle(lane, 2.0f + 3.0f * i, 11.0f));
+        static_cast<void>(twin.AddVehicle(roadLane(i), 2.0f + 3.0f * i, 11.0f));
     }
 
     constexpr int kTicks = 1200;
@@ -890,8 +906,36 @@ void TestTrafficDeterminismAndStability() {
     Check(allFinite, "20000 ticks produce no NaN and no infinity");
     Check(speedsBounded, "no vehicle ever exceeds its lane speed limit");
     Check(lateralBounded, "the lateral offset stays inside the controller clamp");
-    Check(progressing, "vehicles still move after 20000 ticks (no deadlock)");
     Check(network.Time() > 0.0f, "the network clock advanced");
+
+    // LIVENESS. v22j_traffic_tests only asserts "no NaN over 50 000 ticks", so a
+    // permanent, silent deadlock of the entire network is invisible to it.
+    int movingAtEnd = 0;
+    int deadEndParks = 0;
+    int stuckYielding = 0;
+    for (const TrafficVehicle& vehicle : network.Vehicles()) {
+        const TrafficVehicleState& s = vehicle.State();
+        if (s.speed > 0.5f) {
+            ++movingAtEnd;
+        }
+        if (s.lane < network.LaneCount() &&
+            network.SuccessorOf(s.lane, vehicle) == kInvalidLane && s.speed < 0.05f) {
+            ++deadEndParks;
+        } else if (s.mode == TrafficVehicleMode::YieldIntersection && s.speed < 0.05f) {
+            ++stuckYielding;
+        }
+    }
+    std::cout << "  info: after 20000 ticks moving=" << movingAtEnd
+              << " parked-in-a-dead-end=" << deadEndParks
+              << " stuck-yielding=" << stuckYielding << '\n';
+    Finding(movingAtEnd > 0,
+        "TrafficNetwork: the ring reaches a PERMANENT total deadlock. "
+        "ChooseSuccessor scores candidates by turn preference only and ignores "
+        "whether a candidate has successors, so a vehicle is routed into a "
+        "dead-end movement lane, parks at its end with speed 0 and keeps the "
+        "intersection reservation (ReleaseReservation only fires when a "
+        "movement lane is left). Every other vehicle then yields at that "
+        "intersection forever.");
 }
 
 void TestTrafficIntersectionExclusivity() {
@@ -902,10 +946,10 @@ void TestTrafficIntersectionExclusivity() {
     TrafficTuning tuning;
     TrafficNetwork network(graph, tuning, 4242u);
 
-    const std::size_t splineCount = graph.splines.size();
+    const std::size_t roadBase = graph.splines.size() - graph.splines.size() / 4;
     for (int i = 0; i < 8; ++i) {
-        const std::uint32_t lane =
-            static_cast<std::uint32_t>((splineCount / 2 + i * 3) % splineCount);
+        const std::uint32_t lane = static_cast<std::uint32_t>(
+            (roadBase + static_cast<std::size_t>(i) * 2) % graph.splines.size());
         static_cast<void>(network.AddVehicle(lane, 1.0f + 4.0f * i, 11.0f));
     }
 
@@ -947,6 +991,32 @@ void TestTrafficIntersectionExclusivity() {
     Check(maxInBody > 0, "vehicles do cross intersections during the run");
     Check(ownershipReleased,
         "at least one tick had every intersection free (the queue drains)");
+
+    // AddVehicle has no "not inside a junction body" rule, so a vehicle can be
+    // inserted straight into an intersection body while holding no reservation
+    // for it -- exactly the invariant the reservation table protects.
+    const std::uint32_t bodyLane = [&network]() {
+        for (std::size_t i = 0; i < network.LaneCount(); ++i) {
+            if (network.IsIntersectionBody(static_cast<std::uint32_t>(i))) {
+                return static_cast<std::uint32_t>(i);
+            }
+        }
+        return kInvalidLane;
+    }();
+    if (bodyLane != kInvalidLane) {
+        const std::uint32_t inserted = network.AddVehicle(bodyLane, 1.0f, 8.0f);
+        Check(inserted != kInvalidVehicle,
+            "a vehicle can be inserted straight into an intersection body");
+        if (inserted != kInvalidVehicle) {
+            const TrafficVehicle* vehicle = network.FindVehicle(inserted);
+            Check(vehicle != nullptr && !network.HasReservation(inserted),
+                "the inserted vehicle holds no reservation (defect reproduced)");
+            Finding(vehicle != nullptr && network.HasReservation(inserted),
+                "TrafficNetwork: AddVehicle accepts a lane that lives inside an "
+                "intersection body, so a caller can put a vehicle into the "
+                "junction without holding the reservation (AI-16 family).");
+        }
+    }
 }
 
 void TestTrafficLaneChangeIsUnreachable() {

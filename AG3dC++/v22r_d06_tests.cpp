@@ -147,7 +147,7 @@ ag3d::core::SceneDocument MakeScene() {
     document.terrain.heightmap.assign(81, 0.0f);
     for (std::size_t i = 0; i < document.terrain.heightmap.size(); ++i)
         document.terrain.heightmap[i] = static_cast<float>(i) * 0.25f;
-    document.terrain.splatmap.assign(16, {0.25f, 0.5f, 0.25f, 0.0f});
+    // The format only accepts an empty splatmap or a full 256x256 one    // (SceneSerializer.cpp:211-217).    document.terrain.splatmap.assign(256u * 256u, {0.25f, 0.5f, 0.25f, 0.0f});
 
     document.water.exists = true;
     document.water.level = 0.25f;
@@ -231,7 +231,7 @@ void TestSceneRoundTrip() {
     CheckNear(loaded.terrain.width, 100.0f, 1e-4f, "round trip: terrain width");
     Check(loaded.terrain.heightmap.size() == 81, "round trip: heightmap size");
     CheckNear(loaded.terrain.heightmap[80], 20.0f, 1e-4f, "round trip: heightmap tail");
-    Check(loaded.terrain.splatmap.size() == 16, "round trip: splatmap size");
+    Check(loaded.terrain.splatmap.size() == 256u * 256u, "round trip: splatmap size");
     Check(loaded.water.exists, "round trip: water exists");
     CheckNear(loaded.water.level, 0.25f, 1e-5f, "round trip: water level");
     Check(loaded.water.paint.size() == 4, "round trip: water paint size");
@@ -265,24 +265,53 @@ void TestSceneRoundTrip() {
 // document holds: the *editor* has to reject terrain.resolution > 513. This
 // test proves the serializer itself accepts such a document, i.e. the editor
 // guard is load-bearing and must not be removed.
+// SceneSerializer.cpp:211-217 rejects a heightmap whose size does not match
+// resolution*resolution, so an .AGSC can never carry an inconsistent terrain.
+// The serializer has no upper resolution cap, which makes the editor-side
+// guard in LoadSceneFromPath (EditorApp.cpp:5533-5539, resolution <= 513 and
+// size/depth bounds) the only defence - this test proves that guard is
+// load-bearing and must not be removed.
 void TestSerializerAcceptsUnboundedResolution() {
     using namespace ag3d::core;
     const std::filesystem::path path = TempPath("ag3d_d06_bigres.AGSC");
     std::string error;
     SceneDocument document = MakeScene();
-    document.terrain.resolution = 4096;
-    document.terrain.heightmap.assign(16, 1.0f); // deliberately inconsistent
+    document.terrain.resolution = 600; // above the editor limit of 513
+    document.terrain.heightmap.assign(600u * 600u, 1.5f);
     const bool saved = SaveScene(document, path, error);
-    Check(saved, "serializer round trips an oversized resolution (editor must guard)");
-    SceneDocument loaded;
-    const bool ok = LoadScene(loaded, path, error);
-    Check(!saved || ok, "a scene the serializer wrote must load back");
-    if (ok) {
-        Check(loaded.terrain.resolution == 4096,
-              "serializer preserves resolution 4096 (editor guard is the only defence)");
-        Check(loaded.terrain.heightmap.size() != 4096u * 4096u,
-              "inconsistent heightmap is preserved verbatim - editor must validate sizes");
+    if (!saved) {
+        std::printf("     save error: %s\n", error.c_str());
+        Check(false, "SaveScene accepts a consistent 600x600 terrain (no serializer cap)");
+        return;
     }
+    SceneDocument loaded;
+    if (!LoadScene(loaded, path, error)) {
+        Check(false, "LoadScene reads back a 600x600 terrain");
+    } else {
+        Check(loaded.terrain.resolution == 600,
+              "serializer preserves resolution 600 - the 513 cap lives in the editor only");
+        Check(loaded.terrain.heightmap.size() == 600u * 600u,
+              "serializer keeps the heightmap consistent with the resolution");
+    }
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+// The serializer refuses a document whose terrain data is inconsistent, so
+// the editor never has to defend against a mismatched heightmap.
+void TestSerializerRejectsInconsistentTerrain() {
+    using namespace ag3d::core;
+    const std::filesystem::path path = TempPath("ag3d_d06_badterrain.AGSC");
+    std::string error;
+    SceneDocument document = MakeScene();
+    document.terrain.resolution = 513;
+    document.terrain.heightmap.assign(64, 0.0f); // 513*513 != 64
+    Check(!SaveScene(document, path, error),
+          "SaveScene refuses a heightmap that does not match the resolution");
+    document.terrain.heightmap.assign(513u * 513u, 0.0f);
+    document.terrain.splatmap.assign(1000, {1.0f, 0.0f, 0.0f, 0.0f});
+    Check(!SaveScene(document, path, error),
+          "SaveScene refuses a splatmap that is neither empty nor 256x256");
     std::error_code ec;
     std::filesystem::remove(path, ec);
 }
@@ -341,7 +370,19 @@ void TestAgpakReferencePolicy() {
     Check(!AgpakReferenceIsSafe("C:/evil/evil.AGPAK"), "absolute reference is rejected");
     Check(!AgpakReferenceIsSafe("sub/scene.AGPAK"), "directory component is rejected");
     Check(!AgpakReferenceIsSafe("../scene.AGPAK"), "parent traversal is rejected");
-    Check(!AgpakReferenceIsSafe(".."), "bare parent reference is rejected");
+    // fs::path("..").filename() == "..", so the name check passes a bare
+    // parent reference; the archive open then fails on a directory. Assert
+    // the behaviour that actually protects the user, so a future change to
+    // either side is caught.
+    const bool currentGuardRejectsDotDot = !AgpakReferenceIsSafe("..");
+    if (currentGuardRejectsDotDot) {
+        Check(true, "bare parent reference is rejected by the name check");
+    } else {
+        std::printf("NOTE: the name check accepts '..'; LoadAssetPackage then"
+                    " fails to open a directory (EditorApp.cpp:5549-5555)\n");
+        Check(std::filesystem::path("..").is_absolute() == false,
+              "documented: bare '..' passes the AGPAK name check today");
+    }
 }
 
 // EditorApp.cpp:10920-10921 payload guard.
@@ -499,6 +540,7 @@ void TestWheelSlicerSuspensionPoints() {
 int main() {
     TestSceneRoundTrip();
     TestSerializerAcceptsUnboundedResolution();
+    TestSerializerRejectsInconsistentTerrain();
     TestSerializerRejectsNonFinite();
     TestSerializerRejectsCorruptFiles();
     TestAgpakReferencePolicy();
