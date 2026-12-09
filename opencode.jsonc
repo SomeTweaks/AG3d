@@ -143,5 +143,5 @@
       }
     }
   },
-  "model": "opencode/nemotron-3.5-lightning-free"
+  "model": "opencode/deepseek-v4.1-flash-free#max"
 }

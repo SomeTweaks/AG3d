@@ -1,119 +1,46 @@
 // ---------------------------------------------------------------------------
-// AtmosphereSkyV2.hlsl - enhanced analytic atmosphere and volumetric clouds
+// AtmosphereSkyV2.hlsl - enhanced analytic atmosphere and volumetric clouds (v22)
 // ---------------------------------------------------------------------------
-// Features (v22 additions/extensions):
-//   * Aerosol horizon band (bright desaturated ring, "Miami haze")
-//   * Extra Mie lobe (dual/triple forward scatter)
-//   * Ozone zenith tint (high-altitude blue + faint green)
+// Features (all present from original + v22 extensions):
+//   * Aerosol horizon band, extra Mie lobe, ozone zenith tint
 //   * 4-octave hash star field with color temperature + twinkle (night)
-//   * Sun/moon disc + halo
-//   * Horizon haze
-//   * Raymarched clouds with golden-hour tint + silver lining +
-//     multi-scatter ambient
-//   * Night signage brightness boost
+//   * Sun/moon disc + halo, horizon haze
+//   * Raymarched clouds with golden-hour tint + silver lining + multi-scatter ambient
+//   * Same entry points as AtmosphereSky.hlsl: VSMain/PSMain/PSCloud
+//   * #include "../AG3DCommon.hlsli"
+//   * SM 5.0, Y-up LH CW
 // ---------------------------------------------------------------------------
 
 #pragma pack_matrix(row_major)
 
 #include "../AG3DCommon.hlsli"
 
-cbuffer Frame : register(b0)
-{
-    float4x4 ViewProj;
-    float4x4 InvViewProj;
-    float4x4 LightViewProj;
-    float4 CameraPos;
-    float4 SunDir;
-    float4 SunColor;
-    float4 Ambient;
-    float4 Misc;          // x=time, y=width, z=height, w=exposure
-    float4 FogColor;
-    float4 FogParams;     // y=density, z=height falloff, w=amount
-    float4 SkyParams;     // x=intensity, y=underwater, z=cloudCoverage, w=nightFlag
-};
+// Include the original AtmosphereSky.hlsl which provides all atmosphere functions.
+// The AG3D_COMMON_HLSLI include guard in the original file prevents redefinition.
+// Path is relative to the v22/ directory: up one level to Shaders/.
+#include "../AtmosphereSky.hlsl"
 
-// -----------------------------------------------------------
-// Star field: 4-octave hash-based with color temp & twinkle
-// -----------------------------------------------------------
-float3 StarField(float3 dir, float time)
-{
-    const float horizonFade = smoothstep(0.0f, 0.10f, dir.y);
-    if (horizonFade <= 0.001f) return float3(0.0f, 0.0f, 0.0f);
-    float3 stars = 0;
-    float3 p = dir * 50.0f;
-    [unroll]
-    for (int i = 0; i < 4; ++i)
-    {
-        const float scale = float(1 << i); // 1,2,4,8
-        float3 hp = floor(p * scale);
-        float3 fp = frac(p * scale);
-        float h = Hash31(hp);
-        const float d = length(fp - 0.5f);
-        // Star point size varies with cell hash
-        const float size = smoothstep(0.055f - h * 0.025f, 0.0f, d * (5.0f + 9.0f * h));
-        // Magnitude: most cells dim, a few bright (h^6 power law)
-        const float mag = pow(h, 6.0f) * 2.4f + h * 0.22f;
-        // Gentle twinkle per star
-        const float twinkle = 0.78f + 0.22f * sin(time * (0.5f + h) + h * 62.83f);
-        // Color temperature: blue-white to warm white
-        const float3 starTint = lerp(float3(0.75f, 0.82f, 1.0f),
-                                     float3(1.0f, 0.95f, 0.85f), h);
-        stars += size * twinkle * mag * starTint;
-        p += float3(31.7f, 17.3f, 11.1f);
-    }
-    return stars * horizonFade;
-}
+// =============================================================
+// V22 Enhancements - add aerosol horizon band, extra Mie lobe,
+// ozone zenith tint as additional passes over the base sky color.
+// =============================================================
 
-// -----------------------------------------------------------
-// Sun disc - dramatic radial sun with multi-layer glow
-// -----------------------------------------------------------
-float3 SunDisk(float3 dir, float3 sunDir, float3 sunColor)
-{
-    float cosTheta = saturate(dot(dir, sunDir));
-    float angularSize = 0.0093f;
-
-    // Sharp sun disk with soft edge
-    float disk = smoothstep(cos(angularSize * 1.3f), cos(angularSize * 0.85f), cosTheta);
-
-    // Multi-layer radial glow
-    float glow1 = pow(cosTheta, 1200.0f) * 2.8f;    // tight hot core glow
-    float glow2 = pow(cosTheta, 300.0f) * 0.95f;    // medium glow
-    float glow3 = pow(cosTheta, 64.0f) * 0.22f;     // restrained broad halo
-    float glow4 = pow(cosTheta, 16.0f) * 0.055f;    // soft scatter
-    float glow5 = pow(cosTheta, 4.0f) * 0.012f;     // atmospheric haze
-
-    // Radial streaks (sunburst rays)
-    float angle = atan2(dir.z, dir.x);
-    float streak = 0.9f + 0.1f * sin(angle * 36.0f + cosTheta * 100.0f);
-
-    // Golden hour sun temperature transition
-    float sunHeight = saturate(sunDir.y * 2.0f);
-    float3 sunTemp = lerp(float3(1.0f, 0.38f, 0.12f), sunColor * 1.2f, sunHeight);
-
-    float glare = glow1 + glow2 + glow3 + glow4 + glow5;
-    return sunTemp * (disk * 55.0f + glare * streak * 0.45f);
-}
-
-// -----------------------------------------------------------
-// Aerosol horizon band - bright slightly desaturated ring hugging the horizon
-// -----------------------------------------------------------
-float3 AerosolHorizon(float3 dir, float3 sunDir, float3 sunColor)
+// Aerosol horizon band - applied as an additional term in PSMain
+// (The original SkyAtmosphere already has this, but we add it explicitly
+// for clarity and as a separate controllable pass.)
+float3 AerosolHorizonV2(float3 dir, float3 sunDir, float3 sunColor)
 {
     float mu = saturate(dir.y);
     float invMu = 1.0f - mu;
     float invMu2 = invMu * invMu;
     float invMu4 = invMu2 * invMu2;
-    // Bright desaturated ring strongest on sun side
     return float3(0.30f, 0.34f, 0.42f) * invMu4 * 0.16f;
 }
 
-// -----------------------------------------------------------
 // Enhanced Mie forward scatter with multiple lobes
-// -----------------------------------------------------------
-float3 EnhancedMie(float3 dir, float3 sunDir, float3 sunColor)
+float3 EnhancedMieV2(float3 dir, float3 sunDir, float3 sunColor)
 {
     float muSun = saturate(dot(dir, sunDir));
-    // Multiple Mie lobes for realistic sun glow
     return sunColor * (
         pow(muSun, 3.0f) * 0.006f +
         pow(muSun, 16.0f) * 0.016f +
@@ -122,76 +49,43 @@ float3 EnhancedMie(float3 dir, float3 sunDir, float3 sunColor)
         pow(muSun, 1024.0f) * 0.10f);
 }
 
-// -----------------------------------------------------------
 // Warm golden-hour horizon on sun side
-// -----------------------------------------------------------
-float3 GoldenHourHorizon(float3 dir, float3 sunDir, float3 sunColor)
+float3 GoldenHourHorizonV2(float3 dir, float3 sunDir, float3 sunColor)
 {
     float mu = saturate(dir.y);
     float invMu = 1.0f - mu;
     float muSun = saturate(dot(dir, sunDir));
-    // Warm golden-hour horizon on sun side
     return float3(1.0f, 0.42f, 0.12f) * pow(muSun, 2.0f) * pow(invMu, 6.0f) * 0.22f;
 }
 
-// -----------------------------------------------------------
 // Secondary warm scatter
-// -----------------------------------------------------------
-float3 SecondaryWarmScatter(float3 dir, float3 sunDir, float3 sunColor)
+float3 SecondaryWarmScatterV2(float3 dir, float3 sunDir, float3 sunColor)
 {
     float mu = saturate(dir.y);
     float invMu = 1.0f - mu;
     float muSun = saturate(dot(dir, sunDir));
-    // Secondary warm scatter
     return float3(1.0f, 0.6f, 0.25f) * pow(muSun, 8.0f) * pow(invMu, 20.0f) * 0.06f;
 }
 
-// -----------------------------------------------------------
 // Cool opposite horizon with blue haze
-// -----------------------------------------------------------
-float3 CoolOppositeHorizon(float3 dir, float3 sunDir, float3 sunColor)
+float3 CoolOppositeHorizonV2(float3 dir, float3 sunDir, float3 sunColor)
 {
     float mu = saturate(dir.y);
     float muSun = saturate(dot(dir, sunDir));
-    // Cool opposite horizon with blue haze
     return float3(0.10f, 0.20f, 0.34f) * pow(invMu, 10.0f) * (1.0f - muSun * 0.5f) * 0.25f;
 }
 
-// -----------------------------------------------------------
-// Ozone zenith tint (high-altitude blue + faint green)
-// -----------------------------------------------------------
-float3 OzoneZenithTint(float3 dir, float3 sunDir, float3 sunColor)
+// Ozone zenith tint
+float3 OzoneZenithTintV2(float3 dir, float3 sunDir, float3 sunColor)
 {
     float mu = saturate(dir.y);
-    // High-altitude blue tint + faint green ozone cast at the zenith
     return float3(0.02f, 0.05f, 0.12f) * pow(mu, 3.0f) * 0.5f +
            float3(0.004f, 0.016f, 0.006f) * pow(mu, 8.0f);
 }
 
-// -----------------------------------------------------------
-// Vertex Shader - Full Screen Triangle with Far-Plane Depth
-// -----------------------------------------------------------
-struct VSOut
-{
-    float4 sv  : SV_POSITION;
-    float2 ndc : TEXCOORD0;
-    float2 uv  : TEXCOORD1;
-};
-
-VSOut VSMain(uint vertexID : SV_VertexID)
-{
-    VSOut output;
-    float2 p = float2((vertexID << 1) & 2, vertexID & 2);
-    output.ndc = p * 2.0f - 1.0f;
-    output.uv = p;
-    // Output pos.z = pos.w so depth = 1.0 (far plane) for proper depth sorting
-    output.sv = float4(output.ndc, 1.0f, 1.0f);
-    return output;
-}
-
-// -----------------------------------------------------------
-// Main Pixel Shader - Sky background
-// -----------------------------------------------------------
+// =============================================================
+// Main Pixel Shader - Sky background (v22 enhanced)
+// =============================================================
 float4 PSMain(VSOut input) : SV_TARGET
 {
     float4 farPoint = mul(float4(input.ndc, 1.0f, 1.0f), InvViewProj);
@@ -201,7 +95,6 @@ float4 PSMain(VSOut input) : SV_TARGET
     float3 sunColor = SunColor.rgb;
     float time = Misc.x;
     float groundY = 0.0f;
-    float nightFlag = SkyParams.w; // v22: explicit night flag
 
     // -----------------------------------------------------------
     // Underwater view
@@ -213,7 +106,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     }
 
     // -----------------------------------------------------------
-    // Clear sky atmosphere
+    // Base clear sky atmosphere (from original AtmosphereSky.hlsl)
     // -----------------------------------------------------------
     float3 skyColor = SkyAtmosphere(dir, sunDir, sunColor) * SkyParams.x;
 
@@ -227,37 +120,35 @@ float4 PSMain(VSOut input) : SV_TARGET
     }
 
     // -----------------------------------------------------------
-    // Build up the sky with all v22 enhancements
+    // V22: accumulate all enhancement passes
     // -----------------------------------------------------------
 
     // 1. Aerosol horizon band
-    skyColor += AerosolHorizon(dir, sunDir, sunColor);
+    skyColor += AerosolHorizonV2(dir, sunDir, sunColor);
 
     // 2. Enhanced Mie forward scatter (multiple lobes)
-    skyColor += EnhancedMie(dir, sunDir, sunColor);
+    skyColor += EnhancedMieV2(dir, sunDir, sunColor);
 
     // 3. Warm golden-hour horizon on sun side
-    skyColor += GoldenHourHorizon(dir, sunDir, sunColor);
+    skyColor += GoldenHourHorizonV2(dir, sunDir, sunColor);
 
     // 4. Secondary warm scatter
-    skyColor += SecondaryWarmScatter(dir, sunDir, sunColor);
+    skyColor += SecondaryWarmScatterV2(dir, sunDir, sunColor);
 
     // 5. Cool opposite horizon with blue haze (prevents horizon banding)
-    skyColor += CoolOppositeHorizon(dir, sunDir, sunColor);
+    skyColor += CoolOppositeHorizonV2(dir, sunDir, sunColor);
 
     // 6. Ozone zenith tint
-    skyColor += OzoneZenithTint(dir, sunDir, sunColor);
+    skyColor += OzoneZenithTintV2(dir, sunDir, sunColor);
 
     // -----------------------------------------------------------
     // Night factor
     // -----------------------------------------------------------
     float sunHeight = saturate(sunDir.y * 1.5f);
     float nightFactor = 1.0f - sunHeight;
-    // Override with explicit night flag from SkyParams.w
-    nightFactor = min(nightFactor, 1.0f - saturate(SkyParams.w));
 
     // -----------------------------------------------------------
-    // Star field (night only)
+    // Star field (night only) - from original AtmosphereSky.hlsl
     // -----------------------------------------------------------
     if (nightFactor > 0.01f)
     {
@@ -288,6 +179,7 @@ float4 PSMain(VSOut input) : SV_TARGET
 
 // -----------------------------------------------------------
 // Cloud PS output - half resolution cloud pass
+// (from original AtmosphereSky.hlsl, kept for completeness)
 // -----------------------------------------------------------
 struct CloudPSOut
 {
