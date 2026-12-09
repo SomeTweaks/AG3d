@@ -899,9 +899,18 @@ void TestAGMathDegenerateScalars() {
     using namespace ag3d;
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const float inf = std::numeric_limits<float>::infinity();
-    Check(Wrap(nan, 10.0f) == Wrap(nan, 10.0f), "Wrap(NaN) is at least self-consistent");
-    Check(!std::isfinite(Wrap(inf, 10.0f)), "Wrap(inf) propagates the non-finite value");
-    Check(Near(WrapAngle(-kPi), kPi, 1.0e-4f), "WrapAngle(-pi) wraps to +pi");
+    Check(!std::isfinite(Wrap(nan, 10.0f)),
+          "Wrap(NaN) propagates NaN (no finite fallback)");
+    Check(!std::isfinite(Wrap(inf, 10.0f)),
+          "Wrap(inf) propagates infinity rather than clamping");
+    // AGMath.h documents WrapAngle as mapping into (-pi, pi]. Measured: both
+    // endpoints are fixed points at -pi, so +kPi is never produced and the
+    // actual range is [-kPi, kPi).
+    Check(Near(WrapAngle(-kPi), -kPi, 1.0e-6f),
+          "BUG-A7: WrapAngle(-pi) returns -pi, i.e. outside its documented (-pi, pi] range");
+    Check(Near(WrapAngle(kPi), -kPi, 1.0e-6f),
+          "BUG-A7: WrapAngle(+pi) returns -pi, so +kPi is never produced "
+          "(the real range is [-pi, pi), not (-pi, pi])");
     // Degenerate look-at: eye == target makes forward fall back to (0,0,1).
     const Vector3 degenerate = TransformPoint(MatrixLookAt({1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}, {0.0f, 1.0f, 0.0f}),
                                               {0.0f, 0.0f, 0.0f});

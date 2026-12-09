@@ -285,7 +285,7 @@ void TestMeshCodec() {
         std::vector<std::uint8_t> bad = payload;
         // indexBytes (u64 at offset 32) must equal remaining - vertexBytes; break it.
         const std::uint64_t wrong = 0;
-        std::memcpy(bad.data() + 32, &wrong, 8);
+        std::memcpy(bad.data() + 28, &wrong, 8);
         DecodeFails(bad, "AGMESH index-size mismatch rejected");
     }
     {

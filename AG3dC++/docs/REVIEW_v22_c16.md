@@ -82,3 +82,150 @@ void VehicleHandling::ApplyHandling() {
     std::cout << " debug\; // DEBUG OUTPUT IN SIMULATION
 }
 `
+
+#### Violations
+| Contract | Violation |
+|----------|-----------|
+| Fixed timestep (ENGINE_DOCS.md:149) | Hard-coded 0.016f instead of 1.0f/60.0f (4% error) |
+| No rand()/time in simulation | N/A (no simulation) |
+| Energy stability | No mass, no forces, no integration — kinematic toy |
+| NaN guards | None |
+| Substep bounds | None |
+| Units (m, s, rad) | turnRadius * dt -> meters, added to angle (rad) — dimensional nonsense |
+| Coordinate system (Y-up) | Wheel position updated in X/Y plane — Y is UP, forward is Z |
+
+#### Required Rewrite
+This file must be replaced with a proper rigid-body vehicle simulation (raycast suspension, Pacejka tire model, differential, etc.). Current code is **not physics**.
+
+### 3. src/Physics/Vehicles/Suspension — **Grade: F (Non-functional Stub)**
+
+#### Code Analysis (Suspension.cpp:1-12)
+`cpp
+void Suspension::ApplySuspension() {
+    for (auto &w : wheels) {
+        std::cout << " Wheel radius=\ << w.radius << " width=\ << w.width << \\\n\;
+    }
+}
+`
+- No spring/damper forces computed.
+- No integration.
+- No dt parameter.
+- std::cout in simulation code.
+
+### 4. src/Physics/Vehicles/VehicleDamage — **Grade: F (Non-functional Stub)**
+
+#### Code Analysis (VehicleDamage.cpp:1-12)
+`cpp
+void VehicleDamage::ApplyDamage() {
+    for (auto dmg : hullDamage) {
+        std::cout << " Hull damage=\ << dmg << \\\n\;
+ }
+}
+`
+- No damage model.
+- No integration.
+- std::cout in simulation code.
+
+### 5. src/Physics/Water/Buoyancy (Legacy) — **Grade: F (Non-functional Stub)**
+
+#### Code Analysis
+`cpp
+// Buoyancy.h
+float Calculate(float mass);
+
+// Buoyancy.cpp
+float Buoyancy::Calculate(float mass) {
+    return mass * 9.81f; // placeholder gravity
+}
+`
+- Returns weight, not buoyancy force.
+- No submerged volume, no water density, no integration.
+- WaterQuads.h/WaterHeight.h are empty stubs.
+
+### 6. src/Physics/Water/v22/BuoyancyV22 — **Grade: A (Production Ready)**
+
+#### Energy Stability
+- **Full energy tracking**: kineticEnergy, potentialEnergy, totalEnergy in StabilityMetrics (lines 230-233).
+- **Verified decay**: v22i_buoyancy_tests.cpp::TestEnergyDecaysNoPerpetualMotion confirms >50% total energy decay in 6s, kinetic to rest.
+- **Drag model**: Linear + quadratic drag relative to surface velocity (lines 114-128) — physically correct.
+- **Angular damping**: Linear + quadratic (lines 148-155).
+- **Wave following torque**: Restoring + damping (lines 157-175) — stabilizes pitch/roll.
+- **Global water damping**: Per-submersion (lines 177-186).
+
+#### NaN Guards
+- UpdateMetrics (lines 278-285) checks IsFinite on position, velocity, orientation, angularVelocity, and energy values.
+- m_metrics.finite gates all test assertions.
+- **Missing**: NaN check inside IntegrateSubstep after state update (before next sub-step). Add guard at line 224.
+
+#### Determinism
+- **FNV-1a golden hash pinned** (kGoldenTrajectoryHash = 0x3de13ce84c26ddafULL, line 192).
+- TestDeterminismAndGoldenHash verifies bitwise-identical trajectory across runs.
+- No RNG in simulation; wave spectrum is deterministic.
+- **Compliant** with ENGINE_DOCS.md:143-149.
+
+#### Substep Bounds
+- maxSubsteps (default 4) and maxSubstepDt (default 1/60s) in BuoyancyTuning (lines 206-207).
+- Step(dt) splits into subSteps = ceil(dt / maxSubstepDt) clamped to maxSubsteps (lines 231-236).
+- Fixed sub-step size subDt = dt / subSteps (line 236).
+- **Correct** adaptive sub-stepping with bounds.
+
+#### Specific Line Issues
+| Line | Issue | Severity |
+|------|-------|----------|
+| 87 | depth = surface.position.y - worldPoint.y — if surface normal is tilted, vertical depth != column depth | Minor (correct for small slopes) |
+| 93-94 | volume = area * depth clamped to area * columnHeight — correct | OK |
+| 101 | buoyDir uses surface.normal when buoyancyFollowsNormal — correct for wave alignment | OK |
+| 115-118 | pointVelocity = velocity + omega x r — correct rigid body kinematics | OK |
+| 119-121 | Drag: -(linear*v + quad*|v|*v) * fraction — correct, but fraction applied to total drag (should be per-sample submerged area fraction) | Minor |
+| 162 | tiltAxis = Cross(upWorld, comSurface.normal) — correct for alignment torque | OK |
+| 169-170 | tFollow = axis * (gain*angle + damping*omega_along) — correct PD torque | OK |
+| 203-204 | Semi-implicit Euler: v += a*dt; x += v*dt — correct for linear | OK |
+| 218-220 | Quaternion integration: exact finite rotation — **excellent**, avoids drift | OK |
+| 221 | orientation.Normalized() — prevents quaternion drift | OK |
+| 253-256 | Kinetic energy with diagonal inverse inertia — correct | OK |
+| 258-260 | Potential energy: m*g*(y - baseHeight) — correct | OK |
+
+### 7. src/Physics/PropDestruction/PropDestruction — **Grade: F (Non-functional Stub)**
+
+#### Code Analysis
+`cpp
+// PropDestruction.h:49-50
+PropDestructionResult CheckBreak(float impactForce, const Vector3& impactPoint,
+                                  const Vector3& impactDirection) const;
+// PropDestruction.cpp:34
+m_crackProgress = ag3d::Saturate(m_crackProgress + frac * 0.1f); // MUTABLE IN CONST METHOD
+`
+
+#### Violations
+| Contract | Violation |
+|----------|-----------|
+| No simulation step | CheckBreak is a query, not a step; no time evolution |
+| Mutable state in const | m_crackProgress modified in CheckBreak (line 34) and ApplyBendImpulse (line 48) — **UB in multi-threaded contexts** |
+| NaN guards | None |
+| Energy model | None — simple threshold comparison |
+| Determinism | No RNG, but mutable state breaks const-correctness |
+| Substep bounds | N/A |
+
+#### Required Rewrite
+- Remove mutable from m_crackProgress.
+- Add Step(float dt) that evolves crack progress, handles fragment physics if fragmentOnBreak.
+- Make CheckBreak non-const or split into EvaluateBreak (const) + ApplyBreak (non-const).
+
+---
+
+## Round 2: Security Audit — Physics Attack Surface
+
+Physics modules are **deterministic, renderer-free, no network, no script, no asset parsing**. Attack surface is minimal.
+
+| Vector | Risk | Notes |
+|--------|------|-------|
+| Malformed RagdollTuning | Low | SetTuning clamps iterations [1,64], maxStretchRatio >= 1, animationWeight saturated. No OOB. |
+| Malformed BuoyancyTuning | Low | All floats; maxSubsteps clamped to >=1, maxSubstepDt to >=1e-6. No allocation. |
+| Malformed Hull/WaveSpectrum | Medium | BoxHull/SingleSampleHull in tests validate; production code should validate samples.size() > 0, area > 0, columnHeight > 0, wavelength > 0, amplitude > 0 in SetHull/SetSpectrum. |
+| Malformed PropDestructionConfig | Low | No validation in SetConfig; negative mass/strength would cause issues. Add clamping. |
+| Integer overflow in BuoyancyV22 | None | All counts are size_t/int from validated vectors; no user-controlled counts in hot path. |
+| Format string | None | No formatf/printf in Physics. |
+| Path traversal | None | No file I/O in Physics. |
+| Network deserialization | None | Physics is simulation-only; network layer is separate. |
+
+**Security Grade**: **A** — Physics is a clean deterministic kernel with no parser, no network, no script bindings.
