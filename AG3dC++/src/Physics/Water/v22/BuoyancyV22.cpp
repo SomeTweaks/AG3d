@@ -123,11 +123,6 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
     const Vector3 up{0.0f, 1.0f, 0.0f};
     const float mass = std::max(state.mass, 1.0e-6f);
 
-#ifdef BUOYANCY_V22_DEBUG_FORCE
-    static int dbgCalls = 0;
-    const int myDbgCall = dbgCalls++;
-#endif
-
     int submergedCount = 0;
     float displacedVolume = 0.0f;
     float forceSumX = 0.0f, forceSumY = 0.0f, forceSumZ = 0.0f;
@@ -162,16 +157,9 @@ BuoyancyForces BuoyancyV22::EvaluateForces(const BodyState& state) const {
             m_tuning.buoyancyFollowsNormal ? surface.normal : up;
         const Vector3 buoyForce =
             buoyDir * (rho * g * volume * m_tuning.submergedVolumeScale);
-        forceSumX += buoyForce.x;
         forceSumY += buoyForce.y;
-        forceSumZ += buoyForce.z;
 
         const Vector3 r = worldPoint - com;
-#ifdef BUOYANCY_V22_DEBUG_FORCE
-        if (myDbgCall < 2) {
-            fprintf(stderr, "DBG call %d sample vol=%f Fy=%f forceSumY=%f\n", myDbgCall, volume, buoyForce.y, forceSumY);
-        }
-#endif
 
         const Vector3 tBuoy = Cross(r, buoyForce);
         torqueSumX += tBuoy.x;

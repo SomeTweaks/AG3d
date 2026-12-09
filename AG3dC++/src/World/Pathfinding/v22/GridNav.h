@@ -49,9 +49,9 @@ public:
 
     // Build from a CityRoadGrid: mark all cells that overlap road segments.
     // Road width is taken from the segment; cells with any overlap are walkable.
-    void BuildFromRoadGrid(const CityRoadGrid& grid);
+    void BuildFromRoadGrid(const CityRoadGrid& roadGrid);
 
-    // Build from a binary walkability mask (row-major: cell(row,col) -> bits).
+    // Build from a binary walkability mask (row-major: cell(x,z) -> bit).
     // 'mask' must have exactly width*height bits (1 = walkable, 0 = obstacle).
     // The most-significant bit of each byte corresponds to cell index 0 of that row.
     void BuildFromMask(const std::vector<std::uint8_t>& mask);
