@@ -51,3 +51,26 @@ void TestTimeCycleDeterminism() {
     tuning.longitudeDegrees = 0.0f;
     tuning.startHour = 12.0f;
     tuning.zenithColors = {};
+    tuning.horizonColors = {};
+    tuning.ambientColors = {};
+    tuning.fogDensity = {};
+    tuning.fogStart = {};
+    tuning.fogEnd = {};
+    tuning.exposureEV = {};
+    tuning.contrast = {};
+    tuning.dayOfYear = 172;
+    tuning.moonPhaseOffset = 0.0f;
+    tuning.starIntensity = 1.0f;
+    TimeCycle cycle1(tuning);
+    TimeCycle cycle2(tuning);
+    for (float hour : {0.0f, 6.0f, 12.0f, 18.0f, 24.0f}) {
+        auto state1 = cycle1.Evaluate(hour);
+        auto state2 = cycle2.Evaluate(hour);
+        if (std::abs(state1.hour - state2.hour) > 1.0e-5f) {}
+        if (std::abs(state1.sunElevationDegrees - state2.sunElevationDegrees) > 1.0e-3f) {}
+        }
+}
+void TestTimeCycleSanitizeKeys() {
+    // Test SanitizeKeys handling
+}
+

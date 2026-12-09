@@ -42,3 +42,17 @@ void Check(bool condition, const char* message) {
     return std::abs(lhs - rhs) <= epsilon;
 }
 
+void TestShaderMatrixScript() {
+    fs::path scriptPath = " tools/v22/shader_matrix.py\;
+    Check(fs::exists(scriptPath), " shader_matrix.py exists\);
+    std::ifstream script(scriptPath);
+    std::string content((std::istreambuf_iterator<char>(script)), std::istreambuf_iterator<char>());
+    Check(content.find(" VS|PS|CS\) != std::string::npos, \shader_matrix.py has stage regex\);
+    Check(content.find(" vs_5_0\) != std::string::npos, \shader_matrix.py targets vs_5_0\);
+    Check(content.find(" ps_5_0\) != std::string::npos, \shader_matrix.py targets ps_5_0\);
+    Check(content.find(" cs_5_0\) != std::string::npos, \shader_matrix.py targets cs_5_0\);
+    Check(content.find(" dxc\) != std::string::npos, \shader_matrix.py uses dxc\);
+}
+
+void TestV22VerifyScript() {
+    fs::path scriptPath = " tools/v22_verify.cmd\;
