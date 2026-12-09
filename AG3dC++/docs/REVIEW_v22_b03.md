@@ -31,10 +31,10 @@ name.
 
 The AI module is in good shape: deterministic, renderer-free, and the
 hierarchical FSM, perception memory, lane-graph construction and intersection
-reservation table all behave as documented. The companion suite runs **33 853
+reservation table all behave as documented. The companion suite runs **33 859
 assertions with 0 failures**.
 
-Fifteen defects were found across three rounds. Two are exploitable
+Seventeen defects were found across three rounds. Two are exploitable
 out-of-bounds reads reachable through public API (S-01, S-02); one is a
 **dead shipped feature** (F-04); two are scaling problems that will not survive
 a city (F-02, F-03); and two silently freeze a subsystem forever on a single
@@ -349,7 +349,52 @@ With several agents editing the same files in parallel this will recur. **Fix** 
 `cl /c` (or a full `cmake --build`) on the touched translation unit before
 handing a file back; keep the standalone suites in the hand-back checklist.
 
+
+### R-10 — `RoadLane::nextLaneId` is never assignable ? no junction crossing (Medium)
+
+`src/AI/Population/RoadNetwork.h:55` declares `nextLaneId`, and
+`FollowLane` (`RoadNetwork.cpp:439`) uses it to decide whether a lane end is a
+genuine dead end:
+
+```cpp
+} else if (command.atLaneEnd && lane->nextLaneId == kInvalidRoadId) {
+    targetSpeed = 0.0f;      // nowhere to go: stop
+}
+```
+
+But no public API ever writes `nextLaneId` — `AddNode`, `AddLane` and
+`AddIntersection` leave it at `kInvalidRoadId` for the whole session. The
+condition is therefore always true at a lane end, so **every vehicle stops at the
+end of every lane and no junction is ever crossed** with the `RoadNetwork`
+follower. (The v22 `TrafficNetwork` has an equivalent — and working — successor
+graph built from the pcg `RoadGraph`, so the two lane followers are inconsistent:
+one can cross junctions, the other cannot.)
+
+**Verified** — `FindLane(first)->nextLaneId == kInvalidRoadId` after a lane that
+does have a successor in the same graph, and `FollowLane` at 99 m of a 100 m lane
+returns `targetSpeed == 0`.
+
+**Fix** — add `ConnectLanes(std::uint32_t fromLaneId, std::uint32_t toLaneId)` and
+have the city generator wire the lanes, or derive successors from the shared node
+ids (`lane.endNodeId == other.startNodeId`), which needs no new API at all.
+
+### R-11 — Dead fields (Info)
+
+Written but never read by the simulation:
+
+| Field | Written at | Never read because |
+|---|---|---|
+| `Intersection::outgoingLanes` | `RoadNetwork.cpp:171` | `LightForLane` only scans `incomingLanes` |
+| `TrafficIntersection::radius` | `TrafficVehicle.cpp:175` | only `nodeIndices` / `center` are consumed |
+| `TrafficLane::groupIndex` | `TrafficVehicle.cpp:268`, `:352` | `groupMembers` (never populated, F-04) was the consumer |
+
+`RoadLane::nextLaneId` is in the same category but causes R-10, so it is listed
+separately. Keeping dead fields is harmless but misleads readers into thinking
+the features exist.
+
+**Fix** — either wire them up (R-10) or delete them.
 ---
+
 
 ## 4. Verified correct (no action)
 
@@ -422,7 +467,7 @@ NOTE: RoadNetwork::UpdateTrafficLights(NaN) ... (S-06)
 NOTE: RoadNetwork::EvaluateLane(laneId, NaN) crashes ... (S-02)
 NOTE: TrafficNetwork::Lane()/Intersection() out-of-range index ... (F-01)
 NOTE: TrafficTuning.acceleration < 0 brakes every vehicle forever (S-04)
-v22r_b03 AI audit: 33853 checks run, 0 failures, 13 findings.
+v22r_b03 AI audit: 33859 checks run, 0 failures, 15 findings.
 v22r_b03 AI audit: PASS
 ```
 
@@ -430,7 +475,7 @@ v22r_b03 AI audit: PASS
 as a CI gate. `Finding(...)` / `Note(...)` record a defect without failing the
 run, so the suite stays green while the bug is visible in the output.
 
-20 test groups: `AIMath` (angle wrapping, basis convention, RNG, yaw round-trip),
+21 test groups: `AIMath` (angle wrapping, basis convention, RNG, yaw round-trip),
 `TaskFSM` (structure + full intent-flag matrix, idle cycle, patrol edge
 detection, combat hysteresis, flee/drive, priority ladder, determinism),
 `Perception` (all senses, memory, tie-break, determinism), `RoadNetwork`
@@ -457,7 +502,10 @@ ULP of drift in any module fails the suite.
 | 5 | F-03 | medium | the AI cost that will not scale to a city |
 | 6 | F-02 | medium | perception cost + unbounded memory |
 | 7 | S-03 | medium | editor rebuild hazard |
-| 8 | F-05, F-06, F-07, S-04 | small | independent polish |
+| 8 | F-05, F-06, F-07, R-10, R-11, S-04 | small | independent polish |
 | 9 | F-08, F-09 | docs/process | prevent the next integration surprise |
 
 *End of REVIEW_v22_b03.md.*
+
+
+

@@ -59,9 +59,11 @@ namespace ag3d::gameplay::animation {
         AdvanceQuadruped(dt, offsets);
     }
 
-    // --- Update gait timer ---
-    m_gait.timer += dt;
-    m_gait.progress = fmod(m_gait.timer * m_isBiped ? m_bipedParams.gaitFrequency : m_quadParams.gaitFrequency, 1.0f);
+    // --- Update gait progress (timer is advanced inside AdvanceBiped/Quadruped;
+    // advancing it again here double-stepped the gait; the ternary also bound
+    // looser than '*', freezing quadruped animation) ---
+    const float freq = m_isBiped ? m_bipedParams.gaitFrequency : m_quadParams.gaitFrequency;
+    m_gait.progress = fmod(m_gait.timer * freq, 1.0f);
     if (!m_gait.isInitialized) {
         m_gait.progress = 0.0f;
         m_gait.isInitialized = true;

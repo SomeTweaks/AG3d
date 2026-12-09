@@ -59,10 +59,6 @@ void Check(bool condition, const char* message) {
     }
 }
 
-void Note(const char* message) {
-    std::cout << "note: " << message << '\n';
-}
-
 [[nodiscard]] bool Near(float lhs, float rhs, float epsilon = 1.0e-4f) {
     return std::abs(lhs - rhs) <= epsilon;
 }
@@ -910,9 +906,6 @@ void TestAGMathDegenerateScalars() {
     const Vector3 degenerate = TransformPoint(MatrixLookAt({1.0f, 2.0f, 3.0f}, {1.0f, 2.0f, 3.0f}, {0.0f, 1.0f, 0.0f}),
                                               {0.0f, 0.0f, 0.0f});
     Check(Finite(degenerate), "MatrixLookAt with eye == target stays finite");
-    // Zero-length normalisation on a matrix path.
-    const Matrix4x4 zero;
-    (void)zero;
     Check(Finite(TransformPoint(MatrixOrthographic(0.0f, 0.0f, 0.0f, 0.0f), {1.0f, 2.0f, 3.0f})),
           "MatrixOrthographic(0,0,0,0) stays finite thanks to its clamps");
 }

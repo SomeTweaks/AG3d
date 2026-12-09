@@ -349,7 +349,7 @@ void TestTextureCodec() {
     }
     {
         std::vector<std::uint8_t> bad = payload;
-        bad[24] = 4;  // rowPitch < width*bpp (8)
+        bad[28] = 4;  // rowPitch (u32 at offset 28) < width*bpp (8)
         DecodeFails(bad, "AGTEX undersized row pitch rejected");
     }
     {
@@ -653,3 +653,4 @@ int main() {
               << (g_knownIssues ? " (with documented known issues)" : "") << ".\n";
     return 0;
 }
+
