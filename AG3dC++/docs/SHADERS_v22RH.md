@@ -207,8 +207,9 @@ texture as an optional modulator, so the white bindings are neutral:
   lower = face) and `Extra3.w` scales how strongly the tint is applied. The
   default upload sets `Extra3.w = 0`, so the tint is off until both the mask
   and the weight are authored.
-* **Distance fade.** The pore and wrinkle detail fades out between 2 m and 8 m
-  so a distant character does not shimmer.
+* **Distance and footprint fades.** The pore detail fades out between 2 m and
+  8 m and the weave between 1.5 m and 6 m, so a distant character does not
+  shimmer.
 
 ### HairV2
 
@@ -346,9 +347,13 @@ Xbox Series S (4 TFLOPS), and 60 FPS on Xbox Series X.
   `Terrain.hlsl` and `PropPBR.hlsl`, so the shadows match the landscape they
   fall on. Hair and cloth use a four tap kernel, which is enough for the small
   screen area they cover.
-* **Distance fades.** Skin fades its pore detail between 2 m and 8 m and
-  cloth fades its weave between 1.5 m and 6 m, which removes the shimmer
-  that a high frequency procedural pattern would otherwise cause.
+* **Distance and footprint fades.** Skin fades its pore detail between 2 m and
+  8 m and cloth fades its weave between 1.5 m and 6 m, which removes the
+  shimmer that a high frequency procedural pattern would otherwise cause.
+  Both also fade the detail when the screen space UV footprint grows past the
+  feature period. A procedural sine has no mip chain, so without that second
+  fade the pores and the threads crawl at grazing angles and on a small on
+  screen character.
 * **Cheap lights.** The set is single directional light plus a hemisphere
   ambient, matching the rest of the engine. The ambient uses the shared
   `HemisphereAmbient` helper, so the sky and ground irradiance match the

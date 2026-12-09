@@ -307,6 +307,7 @@ void TestIntersectionLights() {
 // Main — run all tests.
 // -----------------------------------------------------------------------------
 int main() {
+    std::cout << std::unitbuf;
     std::cout << "=== AG3D v22 PropLibrary Tests ===\n\n";
 
     TestDeterminism();
