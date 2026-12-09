@@ -1386,3 +1386,97 @@ the moment every probe passes — at which point the property is removed and the
 normal regression gate.
 
 *End of round c03 addendum.*
+
+
+---
+
+# ROUND 3 — `src\World\Pathfinding\v22` + `src\Editor\Tools` (c03 continuation)
+
+Two modules not covered by §1-§6, read line by line from `dump3.txt`
+(`GridNav.cpp` at 52123-52465, `GridNav.h` at 52468-52660, `WheelSlicer.{h,cpp}` at
+35202-35693).
+
+### 7.1 `src\World\Pathfinding\v22\GridNav.cpp` — 4 findings
+
+* **NAV-1 (medium, API hazard — dangling pointer):** `PathCache::Lookup` returns
+  `const std::vector<std::pair<std::int32_t,std::int32_t>>*` **into `cache_`**
+  (`GridNav.cpp:52401-52412` local numbering — `PathCache::Lookup` at file `:52401`), while
+  `Insert` (`:52414-52433`) can (a) overwrite the *same* entry through the matching-hash
+  branch (`:52417-52422`) and (b) `*it = {pathHash, path, 1}` on the LRU entry
+  (`:52425-52430`), which destroys the pointed-to vector. A caller that holds the pointer
+  across a subsequent `Insert` reads freed/replaced storage. Fix: return by value (paths are
+  small), a `shared_ptr<const vector>`, or a handle + explicit `Resolve()`; and document the
+  invalidation rule on `Lookup` in `GridNav.h`.
+* **NAV-2 (medium, perf):** the road-grid overload
+  `FindPath(const CityRoadGrid&, ..., GridConfig cfg)` (`:52458-52463`) constructs a fresh
+  `Grid` and runs `BuildFromRoadGrid` — an `O(segments * steps * cells)` pass plus an
+  `O(width*height)` `cells_.assign` — **on every path request**. A crowd of agents therefore
+  rebuilds the whole nav grid per query. Fix: build the `Grid` once per road-grid version
+  (cache keyed by `CityRoadGrid::FNVHash()`, which already exists at `:52246`) and share it
+  across agents.
+* **NAV-3 (low, correctness):** `Grid::BuildFromMask` (`:52210-52222`) silently leaves the
+  grid **all-Obstacle** when `mask.size() < bytes` — a truncated/too-small mask turns the
+  whole world into unwalkable with no error, so every `FindPath` returns empty and the caller
+  cannot distinguish "no mask" from "no path". Fix: return `bool` and let the caller fail
+  loudly.
+* **NAV-4 (low, determinism doc):** `AStarSearch` and `FindPath` accept a
+  `DeterministicRng&` that is explicitly discarded (`(void)rng;`, `:52282`). That is the right
+  call (tie-breaking is by insertion counter), but the signature advertises randomness. Either
+  drop the parameter or assert in the docs/tests that the RNG state is untouched — otherwise a
+  future "small tie-break jitter" silently breaks the pinned golden hashes.
+
+Verified safe in this file (checked, no finding): the signed-to-`uint32_t` casts in
+`GridLineOfSight`/`AStarSearch` cannot escape the grid, because `Grid::IsWalkable`
+(`:52224-52228`) re-checks `x >= width || z >= height` and a negative coordinate becomes a
+huge unsigned value that fails the check; `CellIndex` (`:52137-52143`) rejects out-of-range
+indices; the octile heuristic is admissible and scaled so no `int32` overflow occurs at the
+`kMaxPoints`-class grid sizes; `AStarSearch` has no corner cutting and an explicit
+`closed` set; `SmoothPath`'s `j > anchor + 1` loop cannot run off the front of `rawPath`.
+
+### 7.2 `src\Editor\Tools\WheelSlicer.cpp` — broken, non-compiling, not shippable
+
+This tool is **not** in any CMake target (no `ag3d_editor` reference), which is why it has
+never failed a build. It cannot compile and its algorithm is unfinished:
+
+* **WS-1 (blocker, does not compile):** `WheelSlicer.cpp:35501` (local numbering) contains
+  `for (std::size_t existing : /* would need a deduplication mechanism */) { }` — a range-for
+  with no range expression. Compile error.
+* **WS-2 (blocker, wrong indexing):** `WheelSlicer.cpp:35413-35416` writes
+  `int& mark = vertex_wheel[v];` inside `for (int v = 0; v < 3; ++v)`, i.e. it indexes the
+  per-vertex wheel map by the *triangle corner index* (0..2) instead of by the triangle's
+  vertex indices (`i0/i1/i2`) — the reference is then unused, so the whole block is dead and
+  the intended marking never happens.
+* **WS-3 (blocker, algorithm incomplete):** `SliceTriangleCylinder` (`:35254-35330`) never
+  sets `result.has_output` on the partially-inside path, clamps the intersection parameter to
+  a hard-coded `t = 0.5f` with an explicit "TODO: use the actual intersection formula"
+  comment (`:35302`, `:35309`), writes to `result.v[inside_count]` *while* incrementing
+  `inside_count` in the same loop, and therefore can never emit the correct clipped polygon.
+* **WS-4 (correctness):** the wheel vertex collection (`:35497-35506`) pushes every triangle
+  corner into `sw.vertices` without deduplication and then emits
+  `sw.indices.push_back(sw.vertices.size() - 1)`, producing a non-indexed triangle soup; the
+  chassis index buffer is written twice with **two different meanings** (first as "index into
+  the original index buffer" at `:35524`, then overwritten with remapped indices at
+  `:35574-35576`).
+* **WS-5 (robustness):** `CylinderSlice::height` is used unvalidated (a negative value makes
+  `ClassifyPointCylinder` (`:35215-35241`) return nonsense), and no `mesh_indices.size() % 3`
+  check exists.
+
+**Recommendation:** delete `src\Editor\Tools\WheelSlicer.{h,cpp}` (the vehicle pipeline uses
+`ModelHierarchy::AutoSliceCar`, which is implemented and tested) or, if the tool is wanted,
+rewrite `SliceTriangleCylinder` against the cylinder-quadratic it currently only sketches and
+add a `v22m`-style unit test before wiring it into the editor.
+
+## 8. Round summary (c03)
+
+| Round | Scope | New findings |
+|---|---|---|
+| 1 | dumps indexed + `src\AI` read in full (7 files + tests) | AI-1 .. AI-19 (§2) |
+| 2 | security: loaders, serializers, settings, asset import, world IO | SEC-01 .. SEC-08 (§3), BUG-01 .. BUG-04 (§4) |
+| 3 | `src\World\Pathfinding\v22`, `src\Editor\Tools` | NAV-1 .. NAV-4, WS-1 .. WS-5 (§7) |
+
+**Top 5 to fix first:** SEC-01 (`ModelImporter.cpp:52`, OOB face index) → SEC-02
+(`EngineSettings.h:233`, crash on malformed INI) → AI-15 (`TrafficVehicle.h:291`, unchecked
+`Lane()`/`Intersection()`) → AI-16 (`TrafficVehicle.cpp:1046`, intersection reservation
+deadlock) → NAV-1 (`GridNav.cpp:52401`, dangling path pointer). Deliverables: §6 holds the
+full `v22r_c03_tests.cpp` (green by default, `--known-bugs` turns every open finding into a
+failure) and §5 the ordered fix plan.

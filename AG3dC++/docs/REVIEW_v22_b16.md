@@ -835,19 +835,53 @@ Round C (quality):
 
 ## 11. Regression tests
 
-Added in `F:\AG3D\AG3dC++\v22r_b16_tests.cpp` (see that file): 111 checks across
-nine groups - `DebugLineBatcher` indexing/stride arithmetic, `FrameCB` layout
-against every shader's `Frame` cbuffer, the register map, the PSO state table,
-the frame order, the HLSL text-level conventions (light direction, smoothstep
-edges, wetness proxy, SkyParams channels, discarded BRDF paths), and the
-per-pixel-fetch budget. Tests are compiled against the dump-derived source
-snippets where a C++ model exists, otherwise they are pure text/contract checks
-so they can run in a tree where the shaders are restored to disk.
+Added in `F:\AG3D\AG3dC++\v22r_b16_tests.cpp`: **111 checks in nine groups**, one
+file, no engine headers, builds with any C++20 compiler.
 
+```
+cl /std:c++20 /EHsc /W4 v22r_b16_tests.cpp
+v22r_b16_tests.exe
+```
 
+| # | group | what it locks down |
+| --- | --- | --- |
+| 1 | `TestDebugLineBatcher` | stride/element arithmetic, VBV and IBV field order (R7, R10) |
+| 2 | `TestFrameCb` | 22-row / 352-byte layout, row indices, the 128-byte `b1` cap, the `SkyParams` channel contract (R23, R25) |
+| 3 | `TestRootParameterMap` | the register to root-parameter table is injective (R15) |
+| 4 | `TestPipelineStates` | every PSO depth / blend / render-target state (R4, R12, R20, R29) |
+| 5 | `TestFrameOrder` | opaque/transparent ordering and the grid position (R26) |
+| 6 | `TestShaderTextConventions` | light direction, reversed `smoothstep`, `SkyParams` semantics, twin-pair compilation, the `s1` sampler, the wetness proxy (R13, R16, R17, R19, R22, R23, R25) |
+| 7 | `TestCloudBudget` | cloud raymarch fetch budget and its linear scaling (R12) |
+| 8 | `TestShaderModelSafety` | cbuffer-driven loop-bound clamp, no SM 6.0 / DXR / wave intrinsics |
+| 9 | `TestNoDeadBindings` | declared-but-uncalled helpers, declared-but-unsampled textures, the `b2` CBV (R24) |
 
+**Source discovery.** The tests read `src\Shaders\*`, `src\Renderer\*` and
+`src\Editor\EditorApp.cpp` from `F:\AG3D\AG3dC++\` (override with
+`AG3D_SHADER_ROOT`), and fall back to the three dumps (`AG3D_DUMP_DIR`) when the
+tree is absent. The text-level checks degrade to SKIP instead of FAIL when no
+source can be found, so the binary is runnable in a bare tree and becomes a hard
+gate once the sources are present.
 
+**Expected state today: RED.** The suite reports `111 check(s) run, 11 failure(s)`
+and every failure maps 1:1 to an unfixed finding:
 
+```
+FAIL: R7   byte offset used as an element index        DebugLineBatcher.cpp:92
+FAIL: R7   second line writes past a two-line buffer   DebugLineBatcher.cpp:92
+FAIL: R26  grid blended before the terrain             EditorApp.cpp:12521
+FAIL: R26  grid belongs after the opaque block
+FAIL: R13  normalize(-SunDir.xyz)                      ReHumanSkin.hlsl:287, ReHumanCloth.hlsl:218
+FAIL: R22  reversed smoothstep edges
+FAIL: R17  SkyParams.y is not the underwater flag      v22fx\RainV2.hlsl:25
+FAIL: R19  plain sampler registered at s1              PostProcess.hlsl:74, v22\PostV2.hlsl:43
+FAIL: R24  declared-but-uncalled helper x3             SunDisk / SubsurfaceApprox / SkinSpecular / FresnelSchlick / D_GGX
+```
+
+Round A of section 10 should turn the first four green; the rest follow with
+Rounds B and C. Nothing in this suite needs a GPU - it is a contract and static
+gate, so it can run in CI next to `ctest`.
+
+---
 ---
 
 ## 12. Live-source line-number cross-reference

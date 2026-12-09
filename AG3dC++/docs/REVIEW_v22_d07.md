@@ -212,3 +212,49 @@ STREAMING THREAD
 single producer-consumer queue between main thread and streaming thread
 m_requestCV condition variable for queue notification
 LoadQueue/UnloadQueue separated
+StreamingThreadFunc: waits on CV, processes batches
+NO HYSTERISM IN CELL BOUNDARIES
+Cell activation uses absolute radius check: abs(coord.x - cameraCell.x) <= loadRadiusCells
+No gradual transition like the WorldStreamer hysteresis
+world cells are large (500m) vs streaming tiers (meters), so hard boundaries are acceptable
+SPATIAL OCTREE INTEGRATION
+WorldStreamer uses SpatialOctree for entity registration and radius queries
+m_octree.SetBounds(m_tuning.worldBounds) in constructor
+RebuildIndex inserts all entities into octree
+Update queries octree with maxRadius = max(interior, exterior, proxy)
+Entities found by octree are then tier-assigned via DesiredTier()
+Octree de-duplication mirrors streamer de-duplication in Finalize
+===============================================================================
+                          ROUND 5: SECURITY ANALYSIS
+===============================================================================
+
+CRITICAL ASSESSMENT:
+
+1. MEMORY SAFETY
+   - SpatialOctree EraseIndex recursively visits all children even after removing from current node. Safe (no null deref) but could be optimized.
+   - WorldStreamer ApplyTier erases from previous tier list, adds to current tier. No double-free paths observed.
+   - WorldPartition StreamingThreadFunc uses proper mutex locking: m_requestMutex for queue access, m_statsMutex for stats updates.
+   - No use-after-free patterns in the code reviewed.
+
+2. DETERMINISM SECURITY
+   - All simulation is fully deterministic (ENGINE_DOCS.md guideline)
+   - Hysteresis formula is deterministic given same inputs
+   - Registration order should not affect final tier assignments (verified in TestStreamerDeterminism)
+   - xorshift64 PRNG used everywhere (no rand/time in simulation)
+
+3. THREAD SAFETY
+   - WorldPartition has shared_mutex for m_cells, separate mutex for m_requests
+   - Streaming thread communicates via condition variable
+   - Potential race: m_lastCameraCell updated in UpdateActiveCells without exclusive lock
+   - No data races observed in the WorldStreamer (single-threaded usage)
+
+4. INPUT VALIDATION
+   - SpatialOctree Insert validates: invalid entity ID, bounds within tuning bounds, duplicate IDs
+   - WorldStreamer Register validates: invalid entity ID, duplicate IDs
+   - WorldStreamer Unregister validates: entity exists in m_entities
+   - All radius/hysteresis values clamped to >= 0.0f via std::max(0.0f, ...)
+
+5. POTENTIAL ISSUES:
+   - Octree EraseIndex could be slightly wasteful (visits all descendants) but not a security bug
+   - m_indexDirty flag in WorldStreamer: if SetTuning called during Update, m_indexDirty will force RebuildIndex on next update. This is safe but could cause a frame of stale octree data.
+   - No bounds checking on entity ID ranges beyond kInvalidEntityId check
