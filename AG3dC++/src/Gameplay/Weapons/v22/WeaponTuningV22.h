@@ -276,7 +276,8 @@ public:
     void Tick(const WeaponSimInput& input) noexcept;
 
     [[nodiscard]] const WeaponSimTickResult& Result() const noexcept { return m_result; }
-    [[nodiscard]] WeaponSimState State() const noexcept { return m_result.state; }
+    // Current state machine state (Reloading / Empty / Ready).
+    [[nodiscard]] WeaponSimState State() const noexcept;
     [[nodiscard]] int RoundsInMagazine() const noexcept { return m_roundsInMagazine; }
     [[nodiscard]] int ReserveAmmo() const noexcept { return m_reserveAmmo; }
     [[nodiscard]] bool IsReloading() const noexcept { return m_reloading; }

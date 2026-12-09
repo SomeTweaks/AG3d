@@ -297,6 +297,20 @@ bool ReadBool(const char* data, std::size_t size, const char* key, bool& out) no
     return true;
 }
 
+bool ReadUInt64(const char* data, std::size_t size, const char* key, std::uint64_t& out) noexcept {
+    const char* value = FindValue(data, size, key);
+    if (value == nullptr) {
+        return false;
+    }
+    char* end = nullptr;
+    const unsigned long long parsed = std::strtoull(value, &end, 10);
+    if (end == value) {
+        return false;
+    }
+    out = static_cast<std::uint64_t>(parsed);
+    return true;
+}
+
 [[nodiscard]] bool StartsWith(const char* data, std::size_t size, const char* prefix) noexcept {
     const std::size_t length = std::strlen(prefix);
     return size >= length && std::strncmp(data, prefix, length) == 0;
@@ -406,6 +420,16 @@ Vector3 ApplyRecoilToDirection(
 WeaponSim::WeaponSim(const WeaponArchetypeDef& def, float fixedDt) {
     SetArchetype(def);
     SetFixedDt(fixedDt);
+}
+
+WeaponSimState WeaponSim::State() const noexcept {
+    if (m_reloading) {
+        return WeaponSimState::Reloading;
+    }
+    if (m_roundsInMagazine <= 0) {
+        return WeaponSimState::Empty;
+    }
+    return WeaponSimState::Ready;
 }
 
 void WeaponSim::SetArchetype(const WeaponArchetypeDef& def) noexcept {
@@ -862,6 +886,7 @@ bool DeserializeWeaponSnapshot(const char* data, std::size_t size, WeaponSimSnap
     ReadFloat(data, size, "spreadDegrees", snapshot.spreadDegrees);
     ReadFloat(data, size, "recoilPitchDegrees", snapshot.recoilPitchDegrees);
     ReadFloat(data, size, "recoilYawDegrees", snapshot.recoilYawDegrees);
+    ReadUInt64(data, size, "ticks", snapshot.ticks);
     if (!ReadFloat(data, size, "fixedDt", snapshot.fixedDt)) {
         snapshot.fixedDt = 1.0f / 60.0f;
     }

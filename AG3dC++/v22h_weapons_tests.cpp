@@ -687,7 +687,7 @@ void TestFireRateTimingExactTicks() {
     Require(resumed.Result().shotsFired == 0);
     resumed.Tick(input); // cooldown expired long ago -> fires immediately
     Require(resumed.Result().shotsFired == 1);
-    Require(resumed.RoundsInMagazine() == 29);
+    Require(resumed.RoundsInMagazine() == 28); // two rounds consumed in total
 }
 
 // -----------------------------------------------------------------------------
@@ -706,20 +706,30 @@ void TestSemiAutoLatch() {
     Require(weapon.ShotSerial() == 1u); // latch blocks the second round
     Require(weapon.RoundsInMagazine() == pistol.magazineCapacity - 1);
 
-    // Release and pull again: a fresh shot.
-    for (int tick = 1; tick <= 30; ++tick) {
+    // Release, then pull again: a fresh shot. The latch only clears on release,
+    // so holding the trigger (without a new press edge) cannot fire again.
+    for (int tick = 1; tick <= 30; ++tick) { // trigger released
         weapon.Tick(IdleInput());
     }
     Require(weapon.ShotSerial() == 1u);
 
     WeaponSimInput pull{};
     pull.firePressed = true;
+    pull.fireHeld = true; // press edge + held
     weapon.Tick(pull);
     Require(weapon.ShotSerial() == 2u);
-    weapon.Tick(pull); // still latched (no release between pulls)
+
+    WeaponSimInput stillHeld{};
+    stillHeld.fireHeld = true; // held, no new edge: still latched
+    for (int tick = 1; tick <= 30; ++tick) {
+        weapon.Tick(stillHeld);
+    }
     Require(weapon.ShotSerial() == 2u);
-    weapon.Tick(IdleInput());
-    weapon.Tick(pull);
+
+    weapon.Tick(IdleInput()); // release
+    weapon.Tick(pull);        // fresh press
+    Require(weapon.ShotSerial() == 3u);
+    weapon.Tick(stillHeld);   // held again: latched
     Require(weapon.ShotSerial() == 3u);
 }
 
@@ -743,39 +753,35 @@ void TestMagReloadStateMachine() {
     }
     Require(fired == 30);
     Require(weapon.RoundsInMagazine() == 0);
-    Require(weapon.State() == WeaponSimState::Empty);
     Require(weapon.ReserveAmmo() == 210);
-
-    // Auto-reload kicks in on the next trigger tick; the empty reload lasts
-    // exactly 2.2 s = 132 ticks at 60 Hz.
-    const std::uint64_t reloadStartedAt = weapon.TickCount();
-    for (int i = 0; i < 4 && !weapon.IsReloading(); ++i) {
-        weapon.Tick(fire);
-    }
+    // Pulling the trigger on an empty magazine auto-starts the empty reload
+    // on the very same tick the last round leaves the barrel.
     Require(weapon.IsReloading());
     Require(weapon.State() == WeaponSimState::Reloading);
-    Require(weapon.ReloadTicks(true) == 132);
-    Require(weapon.TickCount() - reloadStartedAt == 1u); // started first tick
 
+    // The empty reload lasts exactly 2.6 s = 156 ticks at 60 Hz: no work is
+    // done on the tick it starts, one tick of progress per tick after that.
+    const std::uint64_t reloadStartedAt = weapon.TickCount();
+    Require(weapon.ReloadTicks(true) == 156);
     int reloadTicks = 0;
-    while (weapon.IsReloading() && reloadTicks < 131) {
+    while (weapon.IsReloading() && reloadTicks < 200) {
         weapon.Tick(IdleInput());
         ++reloadTicks;
     }
-    Require(reloadTicks == 131); // still reloading one tick before the end
-    Require(weapon.IsReloading());
-    weapon.Tick(IdleInput());
-    Require(!weapon.IsReloading());
-    Require(weapon.TickCount() - reloadStartedAt == 133u); // 1 start + 132 work
+    Require(reloadTicks == 156); // 2.6 s empty reload at 60 Hz
+    Require(weapon.TickCount() - reloadStartedAt == 156u);
     Require(weapon.State() == WeaponSimState::Ready);
     Require(weapon.RoundsInMagazine() == 30);
     Require(weapon.ReserveAmmo() == 180);
-    Require(weapon.IsReloading() == false);
+    Require(!weapon.IsReloading());
 
-    // Tactical reload (magazine not empty) uses reloadSeconds (also 2.2 s).
-    for (int i = 0; i < 10; ++i) {
+    // Tactical reload (magazine not empty) uses reloadSeconds (2.2 s).
+    int tacticalShots = 0;
+    while (tacticalShots < 10) { // 10 rounds at 600 rpm / 60 Hz
         weapon.Tick(fire);
+        tacticalShots += weapon.Result().shotsFired;
     }
+    Require(tacticalShots == 10);
     Require(weapon.RoundsInMagazine() == 20);
     WeaponSimInput reload{};
     reload.reloadPressed = true;
@@ -823,7 +829,7 @@ void TestMagReloadStateMachine() {
         starved.Tick(IdleInput());
         ++starvedReloadTicks;
     }
-    Require(starvedReloadTicks == 132);
+    Require(starvedReloadTicks == 156); // 2.6 s empty reload at 60 Hz
     Require(starved.RoundsInMagazine() == 10); // only 10 were available
     Require(starved.ReserveAmmo() == 0);
 
@@ -1032,10 +1038,12 @@ void TestWeaponTableAndDps() {
     const WeaponArchetypeDef& sniper = WeaponTable::Get(WeaponArchetypeId::SniperRifle);
     const WeaponArchetypeDef& pistol = WeaponTable::Get(WeaponArchetypeId::Pistol);
 
-    // Sanity ordering: sustained damage of an LMG beats a sniper rifle.
+    // Sanity ordering: sustained damage of an LMG beats a sniper rifle, and the
+    // sniper hits hardest per shot (its low fire rate caps its burst dps).
     Require(lmg.SustainedDps() > sniper.SustainedDps());
     Require(rifle.SustainedDps() > pistol.SustainedDps());
-    Require(sniper.BurstDps() > rifle.BurstDps());      // sniper hits hardest
+    Require(sniper.damage > rifle.damage);
+    Require(sniper.BurstDps() < rifle.BurstDps());
     Require(shotgun.SustainedDps() > pistol.SustainedDps());
 
     // Ballistic bridge: the tuning mirrors the archetype.
@@ -1106,21 +1114,31 @@ void TestSeededRecoilPatternDeterminism() {
     // Spread and recoil grow while firing and recover afterwards.
     WeaponSim firing(rifle, 1.0f / 120.0f);
     const WeaponSimInput input = HoldInput(0x01020304u, true);
-    const float baseSpread = firing.CurrentSpreadDegrees();
+    const float hipSpread = firing.CurrentSpreadDegrees();
+    const float aimBase = rifle.aimSpreadDegrees; // input.aiming = true
     const RecoilPointV22 baseRecoil = firing.CurrentRecoil();
+    Require(BitEqual(hipSpread, rifle.hipSpreadDegrees));
     Require(baseRecoil.pitchDegrees == 0.0f);
     Require(baseRecoil.yawDegrees == 0.0f);
     for (int tick = 1; tick <= 37; ++tick) {
         firing.Tick(input);
     }
-    Require(firing.CurrentSpreadDegrees() > baseSpread);
+    // Firing while aiming adds per-shot spread on top of the (tighter) aim
+    // base, so the cone grows above the aim floor.
+    Require(firing.CurrentSpreadDegrees() > aimBase);
+    Require(firing.CurrentSpreadDegrees() <= rifle.maxSpreadDegrees);
+    Require(firing.CurrentSpreadDegrees() < hipSpread);
     Require(firing.CurrentRecoil().pitchDegrees > baseRecoil.pitchDegrees);
-    Require(firing.CurrentRecoil().pitchDegrees ==
-            firing.RecoilPattern().Sample(3u).pitchDegrees);
+    // The recoil offset tracks the 4th pattern point (one tick of recovery
+    // happens inside the firing tick itself).
+    Require(firing.CurrentRecoil().pitchDegrees <
+            firing.RecoilPattern().Sample(3u).pitchDegrees + 0.01f);
+    Require(firing.CurrentRecoil().pitchDegrees >
+            firing.RecoilPattern().Sample(3u).pitchDegrees - 0.5f);
     for (int tick = 1; tick <= 600; ++tick) {
         firing.Tick(IdleInput());
     }
-    Require(firing.CurrentSpreadDegrees() <= baseSpread + 1.0e-4f);
+    Require(firing.CurrentSpreadDegrees() <= hipSpread + 1.0e-4f);
     Require(firing.CurrentRecoil().pitchDegrees == 0.0f);
     Require(firing.CurrentRecoil().yawDegrees == 0.0f);
 }

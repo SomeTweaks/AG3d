@@ -216,7 +216,7 @@ float HairV2_KajiyaKay(float3 tangent, float3 halfVector, float exponent)
 float3 HairV2_SrgbToLinear(float3 colour)
 {
     const float3 low = colour / 12.92f;
-    const float3 high = pow((colour + 0.055f) / 1.055f, float3(2.4f));
+    const float3 high = pow((colour + 0.055f) / 1.055f, 2.4f);
     return lerp(low, high, step(0.04045f, colour));
 }
 
