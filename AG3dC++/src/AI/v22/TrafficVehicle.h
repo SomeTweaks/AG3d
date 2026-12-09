@@ -10,10 +10,11 @@
 // Model
 // -----
 //   * Lane constrained motion. The vehicle keeps a physical state (position,
-//     yaw, speed) and a pure-pursuit controller tracks the lane centre line
-//     (or the lane change transition curve). The reported lateral error is
-//     the real tracking error of that controller, not a by-product of the
-//     state representation.
+//     yaw, speed) and a lateral controller (spring + damper) tracks the lane
+//     centre line of the lane it occupies. The reported lateral error is the
+//     real tracking error of that controller, including the centrifugal load
+//     of a corner and the per-vehicle road camber bias, so it is a genuine,
+//     non-trivial quantity.
 //   * Speed control: per-road-type speed limits, a curvature based cornering
 //     limit, an IDM-like car following rule (time headway + safe braking
 //     distance) against the nearest leader on the same route and a stop line
@@ -84,10 +85,7 @@ struct TrafficTuning {
     float acceleration = 3.0f;
     float comfortableDeceleration = 6.0f;
     float emergencyDeceleration = 10.0f;
-    float corneringLateralAcceleration = 4.0f;  // used for the corner limit
-    float maxYawRate = 1.2f;                     // [rad/s]
-    float maxSteering = 0.5f;                    // [rad]
-    float wheelBase = 2.8f;                      // [m]
+    float corneringLateralAcceleration = 3.0f;  // used for the corner limit
 
     // --- car following -----------------------------------------------------
     float minimumGap = 6.0f;    // bumper to bumper
@@ -96,11 +94,11 @@ struct TrafficTuning {
     float hardMinimumGap = 2.0f;  // never get closer than this
 
     // --- lateral controller ------------------------------------------------
-    float lateralPositionGain = 0.9f;  // cross track feedback gain
-    float lateralHeadingGain = 2.2f;   // heading error feedback gain
-    float lookaheadDistance = 7.0f;    // [m]
-    float lookaheadSpeedFactor = 0.45f; // [s]
-    float lateralSlipBias = 0.01f;     // road camber bias (fraction of speed)
+    float lateralStiffness = 6.0f;    // spring term [1/s^2]
+    float lateralDamping = 4.0f;      // damper term [1/s]
+    float centrifugalResidual = 0.15f;  // uncompensated share of v^2 * kappa
+    float camberAcceleration = 0.20f;   // per-vehicle road camber [m/s^2]
+    float mergeDistance = 12.0f;        // lane offset fade near intersections
 
     // --- intersections -----------------------------------------------------
     float intersectionApproachDistance = 26.0f;
@@ -154,7 +152,7 @@ struct TrafficVehicleState {
 
 // An intersection of the traffic network, derived from the pcg lane nodes.
 struct TrafficIntersection {
-    std::uint32_t index = kInvalidLane;  // local intersection id
+    std::uint32_t index = kInvalidLane;     // local intersection id
     std::uint32_t sourceIndex = kInvalidLane;  // index in the pcg grid
     Vector3 center{};
     float radius = 0.0f;
@@ -167,8 +165,10 @@ struct TrafficLane {
     std::uint32_t splineIndex = kInvalidLane;
     std::uint32_t fromNode = kInvalidLane;
     std::uint32_t toNode = kInvalidLane;
-    std::uint32_t laneNumber = 0;
+    std::uint32_t laneNumber = 0;               // lane index inside the group
     std::uint32_t group = kInvalidLane;          // parallel lane group id
+    std::uint32_t groupIndex = 0;                // position inside the group
+    std::uint32_t groupSize = 1;
     std::uint32_t intersection = kInvalidLane;    // intersection crossed by the lane
     std::uint32_t endIntersection = kInvalidLane; // intersection located at toNode
     bool turn = false;
@@ -230,7 +230,7 @@ private:
     TrafficNetwork* m_network = nullptr;
     std::uint32_t m_seed = 0;
     float m_cruiseSpeed = 0.0f;
-    float m_slipSign = 1.0f;         // road camber sign of this vehicle
+    float m_camber = 0.0f;           // signed lateral bias [m/s^2]
     float m_changeDuration = 1.0f;
     std::uint32_t m_holdIntersection = kInvalidLane;
     float m_exitDistance = 0.0f;     // distance travelled since leaving I
@@ -283,6 +283,11 @@ public:
     [[nodiscard]] Vector3 LaneTangent(std::uint32_t lane, float distance) const noexcept;
     [[nodiscard]] Vector3 LaneRight(std::uint32_t lane, float distance) const noexcept;
     [[nodiscard]] float LaneLength(std::uint32_t lane) const noexcept;
+    // Lateral offset of the lane inside its parallel group (metres, positive
+    // to the left of the travel direction).
+    [[nodiscard]] float LaneGroupOffset(std::uint32_t lane) const noexcept;
+    // Fade factor of the group offset near the lane ends (0..1).
+    [[nodiscard]] float LaneMergeFade(std::uint32_t lane, float distance) const noexcept;
     // Projects a point onto a lane. Returns the signed lateral offset and
     // writes the arc length of the projection into `outDistance`.
     [[nodiscard]] float ProjectOntoLane(std::uint32_t lane,
@@ -338,6 +343,9 @@ private:
     [[nodiscard]] bool IsLaneClear(std::uint32_t lane,
                                    float aroundDistance,
                                    float clearance) const noexcept;
+    [[nodiscard]] Vector3 ReferencePosition(std::uint32_t lane,
+                                            float distance,
+                                            float groupOffset) const noexcept;
 
     const ag3d::pcg::RoadGraph* m_graph = nullptr;
     TrafficTuning m_tuning{};
