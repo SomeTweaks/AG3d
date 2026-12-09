@@ -32,9 +32,11 @@ int main() {
     Require(foliage.HasPaintedInBounds({-140.0f, -10.0f, -120.0f, 10.0f}));
     const auto revision = foliage.Revision();
 
+    // Default biome (TemperateForest) for backward compatibility
+    const BiomeParameters defaultBiome{};
     const auto grass = foliage.BuildGrassPatch(
         {-12.0f, -12.0f, 12.0f, 12.0f},
-        [](float, float) { return 1.0f; }, 13u, 32u);
+        [](float, float) { return 1.0f; }, 13u, 32u, 0.0f, 0.0f, 0.0f, nullptr, defaultBiome);
     Require(!grass.vertices.empty());
     Require(!grass.indices.empty());
     for (const std::uint32_t index : grass.indices)
@@ -42,7 +44,7 @@ int main() {
     ProceduralFoliageSystem tuftSystem;
     const auto singleTuft = tuftSystem.BuildGrassPatch(
         {-12.0f, -12.0f, 12.0f, 12.0f},
-        [](float, float) { return 0.0f; }, 13u, 1u);
+        [](float, float) { return 0.0f; }, 13u, 1u, 0.0f, 0.0f, 0.0f, nullptr, defaultBiome);
     Require(singleTuft.vertices.size() == 24u * 6u);
     Require(singleTuft.indices.size() == 24u * 12u);
     float tuftMaximumHeight = 0.0f;
@@ -66,14 +68,14 @@ int main() {
         {-12.0f, -12.0f, 12.0f, 12.0f},
         [](float, float) { return 1.0f; }, 13u, 32u,
         0.0f, 0.0f, 0.0f,
-        [](float, float) { return 0.3f; });
+        [](float, float) { return 0.3f; }, defaultBiome);
     Require(maskedGrass.vertices.empty());
     maskedFoliage.Paint(0.0f, 0.0f, 3.0f, 1.0f, 0.8f, 14u);
     const auto maskedPaintedGrass = maskedFoliage.BuildGrassPatch(
         {-4.0f, -4.0f, 4.0f, 4.0f},
         [](float, float) { return 1.0f; }, 15u, 0u,
         0.0f, 0.0f, 0.0f,
-        [](float, float) { return 0.0f; });
+        [](float, float) { return 0.0f; }, defaultBiome);
     Require(maskedPaintedGrass.vertices.empty());
 
     const auto foliageAtlas = ProceduralFoliageSystem::GenerateLeafTwigAtlas();
@@ -106,7 +108,7 @@ int main() {
     const auto distantPaintMesh = distantPaint.BuildGrassPatch(
         {9.0f, -1.0f, 11.0f, 1.0f},
         [](float, float) { return 1.0f; }, 32u, 0u,
-        0.0f, 0.0f, 1.0f);
+        0.0f, 0.0f, 1.0f, nullptr, defaultBiome);
     Require(distantPaintMesh.vertices.empty());
 
     ProceduralFoliageSystem paintTypes;
@@ -116,10 +118,10 @@ int main() {
                      FoliagePaintType::Tree, TreeSpecies::Palm);
     const auto paintedBush = paintTypes.BuildGrassPatch(
         {-8.0f, -8.0f, 16.0f, 8.0f},
-        [](float, float) { return 1.0f; }, 13u, 0u);
+        [](float, float) { return 1.0f; }, 13u, 0u, 0.0f, 0.0f, 0.0f, nullptr, defaultBiome);
     const auto paintedTrees = paintTypes.BuildPaintedTreePatch(
         {-8.0f, -8.0f, 16.0f, 8.0f},
-        [](float, float) { return 1.0f; }, 13u, 1u);
+        [](float, float) { return 1.0f; }, 13u, 1u, 0.0f, 0.0f, false, defaultBiome);
     Require(!paintedBush.vertices.empty() && !paintedBush.indices.empty());
     Require(!paintedTrees.vertices.empty() && !paintedTrees.indices.empty());
     for (const std::uint32_t index : paintedTrees.indices)
@@ -131,11 +133,11 @@ int main() {
     Require(!paintTypes.IsRoadExcluded(0.0f, 5.1f));
     const auto clearedBush = paintTypes.BuildGrassPatch(
         {-8.0f, -8.0f, 16.0f, 8.0f},
-        [](float, float) { return 1.0f; }, 13u, 0u);
+        [](float, float) { return 1.0f; }, 13u, 0u, 0.0f, 0.0f, 0.0f, nullptr, defaultBiome);
     Require(clearedBush.vertices.empty());
     const auto clearedTrees = paintTypes.BuildPaintedTreePatch(
         {-8.0f, -8.0f, 16.0f, 8.0f},
-        [](float, float) { return 1.0f; }, 13u, 1u);
+        [](float, float) { return 1.0f; }, 13u, 1u, 0.0f, 0.0f, false, defaultBiome);
     Require(clearedTrees.vertices.empty());
 
     foliage.Erase(0.0f, 0.0f, 200.0f);
@@ -170,7 +172,8 @@ int main() {
         farCanopyVertices += vertex.color[3] > 0.5f;
     Require(farCanopyVertices == 8);
 
-    std::array<FoliageMeshData, 8> variants;
+    // Test all 9 species (including LiveOak)
+    std::array<FoliageMeshData, 9> variants;
     for (std::uint32_t species = 0; species < variants.size(); ++species)
         variants[species] = ProceduralTreeGenerator::Generate(
             static_cast<TreeSpecies>(species), 42u, 0);
@@ -185,6 +188,16 @@ int main() {
     Require(oakLeaf != variants[0].vertices.end());
     Require(pineLeaf != variants[1].vertices.end());
     Require(oakLeaf->color[1] != pineLeaf->color[1]);
+    
+    // Test LiveOak has distinct shape (broader crown)
+    const auto liveOak = ProceduralTreeGenerator::Generate(TreeSpecies::LiveOak, 42u, 0);
+    float liveOakMaxX = 0.0f, liveOakMaxZ = 0.0f;
+    for (const FoliageVertex& vertex : liveOak.vertices) {
+        liveOakMaxX = std::max(liveOakMaxX, std::abs(vertex.position[0]));
+        liveOakMaxZ = std::max(liveOakMaxZ, std::abs(vertex.position[2]));
+    }
+    Require(liveOakMaxX > 2.0f && liveOakMaxZ > 2.0f); // Broad spreading crown
+    
     const auto oakDifferentSeed =
         ProceduralTreeGenerator::Generate(TreeSpecies::Oak, 43u, 0);
     bool seedChangesShape = oakDifferentSeed.vertices.size() != oakNear.vertices.size();
@@ -218,5 +231,68 @@ int main() {
             Require(!identical);
         }
     }
+
+    // Test wind sway parameters
+    const auto oakWind = ProceduralTreeGenerator::ComputeWindSwayParams(TreeSpecies::Oak, 42u);
+    const auto palmWind = ProceduralTreeGenerator::ComputeWindSwayParams(TreeSpecies::Palm, 42u);
+    const auto willowWind = ProceduralTreeGenerator::ComputeWindSwayParams(TreeSpecies::Willow, 42u);
+    const auto liveOakWind = ProceduralTreeGenerator::ComputeWindSwayParams(TreeSpecies::LiveOak, 42u);
+    Require(oakWind.frequency > 0.0f && oakWind.amplitude > 0.0f);
+    Require(palmWind.amplitude > oakWind.amplitude); // Palm sways more
+    Require(willowWind.amplitude > oakWind.amplitude); // Willow sways more
+    Require(liveOakWind.amplitude < oakWind.amplitude); // LiveOak is sturdier
+    Require(oakWind.phase >= 0.0f && oakWind.phase <= 2.0f * 3.14159265f);
+
+    // Test biome density multipliers
+    const BiomeParameters desertBiome{BiomeType::Desert, 1.0f, 1.0f, 1.0f, 1.0f};
+    const BiomeParameters grasslandBiome{BiomeType::Grassland, 1.0f, 1.0f, 1.0f, 1.0f};
+    const BiomeParameters borealBiome{BiomeType::BorealForest, 1.0f, 1.0f, 1.0f, 1.0f};
+    
+    // Desert should have less grass
+    ProceduralFoliageSystem desertFoliage;
+    const auto desertGrass = desertFoliage.BuildGrassPatch(
+        {-12.0f, -12.0f, 12.0f, 12.0f},
+        [](float, float) { return 1.0f; }, 13u, 32u, 0.0f, 0.0f, 0.0f, nullptr, desertBiome);
+    
+    // Grassland should have more grass
+    ProceduralFoliageSystem grasslandFoliage;
+    const auto grasslandGrass = grasslandFoliage.BuildGrassPatch(
+        {-12.0f, -12.0f, 12.0f, 12.0f},
+        [](float, float) { return 1.0f; }, 13u, 32u, 0.0f, 0.0f, 0.0f, nullptr, grasslandBiome);
+    
+    // Boreal should have more trees
+    ProceduralFoliageSystem borealFoliage;
+    const auto borealTrees = borealFoliage.BuildPaintedTreePatch(
+        {-8.0f, -8.0f, 16.0f, 8.0f},
+        [](float, float) { return 1.0f; }, 13u, 1u, 0.0f, 0.0f, false, borealBiome);
+    
+    // Grassland should have fewer trees
+    ProceduralFoliageSystem grasslandFoliage2;
+    const auto grasslandTrees = grasslandFoliage2.BuildPaintedTreePatch(
+        {-8.0f, -8.0f, 16.0f, 8.0f},
+        [](float, float) { return 1.0f; }, 13u, 1u, 0.0f, 0.0f, false, grasslandBiome);
+    
+    // Note: These are painted trees, so biome density doesn't affect painted instances
+    // but automatic clumps would be affected. Test automatic grass instead.
+    Require(grasslandGrass.vertices.size() > desertGrass.vertices.size());
+
+    // Test LOD progression for LiveOak
+    const auto liveOakLod0 = ProceduralTreeGenerator::Generate(TreeSpecies::LiveOak, 42u, 0);
+    const auto liveOakLod1 = ProceduralTreeGenerator::Generate(TreeSpecies::LiveOak, 42u, 1);
+    const auto liveOakLod2 = ProceduralTreeGenerator::Generate(TreeSpecies::LiveOak, 42u, 2);
+    const auto liveOakLod3 = ProceduralTreeGenerator::Generate(TreeSpecies::LiveOak, 42u, 3);
+    Require(liveOakLod1.vertices.size() < liveOakLod0.vertices.size());
+    Require(liveOakLod2.vertices.size() < liveOakLod1.vertices.size());
+    Require(liveOakLod3.vertices.size() < liveOakLod2.vertices.size());
+
+    // Test that Paint generates wind sway params
+    ProceduralFoliageSystem windTest;
+    windTest.Paint(0.0f, 0.0f, 5.0f, 1.0f, 1.0f, 999u, FoliagePaintType::Tree, TreeSpecies::Oak);
+    const auto instances = windTest.PaintedInstances();
+    Require(!instances.empty());
+    Require(instances[0].windSway.frequency > 0.0f);
+    Require(instances[0].windSway.amplitude > 0.0f);
+    Require(instances[0].windSway.phase >= 0.0f && instances[0].windSway.phase <= 2.0f * 3.14159265f);
+
     return 0;
 }

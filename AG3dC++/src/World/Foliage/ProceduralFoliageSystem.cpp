@@ -1,5 +1,6 @@
 #include "ProceduralFoliageSystem.h"
 #include "ProceduralTreeGenerator.h"
+#include "PCG/CityRoadGridGenerator.h"
 
 #include <algorithm>
 #include <array>
@@ -14,90 +15,6 @@ constexpr float PaintedTileSize = 128.0f;
 constexpr std::size_t MaxPaintedGrass = 12000;
 constexpr std::size_t MaxPaintedBushes = 4000;
 constexpr std::size_t MaxPaintedTrees = 600;
-
-// Biome-driven species mix: each biome has a weighted list of tree species.
-struct SpeciesWeight {
-    TreeSpecies species;
-    float weight;
-};
-
-const SpeciesWeight kBiomeSpeciesMix[][8] = {
-    // TemperateForest
-    {{TreeSpecies::Oak, 0.35f}, {TreeSpecies::Broadleaf, 0.25f}, {TreeSpecies::Birch, 0.20f},
-     {TreeSpecies::Pine, 0.10f}, {TreeSpecies::Cypress, 0.05f}, {TreeSpecies::Willow, 0.03f},
-     {TreeSpecies::Acacia, 0.01f}, {TreeSpecies::Palm, 0.01f}},
-    // BorealForest
-    {{TreeSpecies::Pine, 0.45f}, {TreeSpecies::Cypress, 0.25f}, {TreeSpecies::Birch, 0.20f},
-     {TreeSpecies::Broadleaf, 0.05f}, {TreeSpecies::Oak, 0.03f}, {TreeSpecies::Willow, 0.02f},
-     {TreeSpecies::Acacia, 0.0f}, {TreeSpecies::Palm, 0.0f}},
-    // TropicalRainforest
-    {{TreeSpecies::Broadleaf, 0.35f}, {TreeSpecies::Palm, 0.25f}, {TreeSpecies::Acacia, 0.20f},
-     {TreeSpecies::Cypress, 0.10f}, {TreeSpecies::Willow, 0.05f}, {TreeSpecies::Oak, 0.03f},
-     {TreeSpecies::Birch, 0.02f}, {TreeSpecies::Pine, 0.0f}},
-    // Savanna
-    {{TreeSpecies::Acacia, 0.50f}, {TreeSpecies::Palm, 0.20f}, {TreeSpecies::Broadleaf, 0.15f},
-     {TreeSpecies::Oak, 0.10f}, {TreeSpecies::Birch, 0.03f}, {TreeSpecies::Cypress, 0.02f},
-     {TreeSpecies::Willow, 0.0f}, {TreeSpecies::Pine, 0.0f}},
-    // Desert
-    {{TreeSpecies::Acacia, 0.40f}, {TreeSpecies::Palm, 0.30f}, {TreeSpecies::Cypress, 0.20f},
-     {TreeSpecies::Broadleaf, 0.10f}, {TreeSpecies::Oak, 0.0f}, {TreeSpecies::Pine, 0.0f},
-     {TreeSpecies::Birch, 0.0f}, {TreeSpecies::Willow, 0.0f}},
-    // Grassland
-    {{TreeSpecies::Oak, 0.30f}, {TreeSpecies::Birch, 0.25f}, {TreeSpecies::Broadleaf, 0.20f},
-     {TreeSpecies::Acacia, 0.15f}, {TreeSpecies::Pine, 0.05f}, {TreeSpecies::Cypress, 0.03f},
-     {TreeSpecies::Willow, 0.02f}, {TreeSpecies::Palm, 0.0f}},
-    // Mediterranean
-    {{TreeSpecies::Cypress, 0.35f}, {TreeSpecies::Oak, 0.25f}, {TreeSpecies::Pine, 0.20f},
-     {TreeSpecies::Broadleaf, 0.10f}, {TreeSpecies::Acacia, 0.05f}, {TreeSpecies::Birch, 0.03f},
-     {TreeSpecies::Palm, 0.02f}, {TreeSpecies::Willow, 0.0f}},
-    // Urban (ornamental mix, LiveOak featured)
-    {{TreeSpecies::LiveOak, 0.30f}, {TreeSpecies::Oak, 0.20f}, {TreeSpecies::Palm, 0.15f},
-     {TreeSpecies::Broadleaf, 0.15f}, {TreeSpecies::Cypress, 0.10f}, {TreeSpecies::Acacia, 0.05f},
-     {TreeSpecies::Birch, 0.03f}, {TreeSpecies::Willow, 0.02f}}
-};
-
-TreeSpecies SelectSpeciesForBiome(BiomeType biome, std::uint32_t seed) noexcept {
-    const std::uint32_t index = static_cast<std::uint32_t>(biome);
-    if (index >= 8u) return TreeSpecies::Oak;
-    const auto& mix = kBiomeSpeciesMix[index];
-    float acc = 0.0f;
-    const float r = UnitFloat(seed);
-    for (const auto& sw : mix) {
-        acc += sw.weight;
-        if (r <= acc) return sw.species;
-    }
-    return TreeSpecies::Oak;
-}
-
-float BiomeDensityMultiplier(BiomeType biome, FoliagePaintType type) noexcept {
-    switch (biome) {
-        case BiomeType::TemperateForest: return type == FoliagePaintType::Tree ? 1.0f : 1.0f;
-        case BiomeType::BorealForest: return type == FoliagePaintType::Tree ? 1.2f : 0.6f;
-        case BiomeType::TropicalRainforest: return type == FoliagePaintType::Tree ? 1.5f : 1.3f;
-        case BiomeType::Savanna: return type == FoliagePaintType::Tree ? 0.6f : 1.4f;
-        case BiomeType::Desert: return type == FoliagePaintType::Tree ? 0.3f : 0.2f;
-        case BiomeType::Grassland: return type == FoliagePaintType::Tree ? 0.5f : 1.5f;
-        case BiomeType::Mediterranean: return type == FoliagePaintType::Tree ? 0.8f : 1.0f;
-        case BiomeType::Urban: return type == FoliagePaintType::Tree ? 0.4f : 0.3f;
-        default: return 1.0f;
-    }
-}
-
-// Wind sway parameters per species (base values, scaled by biome windStrength).
-WindSwayParams BaseWindSwayForSpecies(TreeSpecies species) noexcept {
-    switch (species) {
-        case TreeSpecies::Oak: return {0.45f, 0.12f, 0.0f, 0.9f};
-        case TreeSpecies::Pine: return {0.55f, 0.15f, 0.0f, 1.1f};
-        case TreeSpecies::Palm: return {0.35f, 0.25f, 0.0f, 0.7f};
-        case TreeSpecies::Broadleaf: return {0.50f, 0.10f, 0.0f, 1.0f};
-        case TreeSpecies::Cypress: return {0.40f, 0.08f, 0.0f, 0.8f};
-        case TreeSpecies::Willow: return {0.30f, 0.30f, 0.0f, 0.6f};
-        case TreeSpecies::Acacia: return {0.60f, 0.18f, 0.0f, 1.2f};
-        case TreeSpecies::Birch: return {0.65f, 0.20f, 0.0f, 1.3f};
-        case TreeSpecies::LiveOak: return {0.35f, 0.08f, 0.0f, 0.7f};
-        default: return {0.5f, 0.1f, 0.0f, 1.0f};
-    }
-}
 
 int TileCoordinate(float position) noexcept {
     return static_cast<int>(std::floor(position / PaintedTileSize));
@@ -430,6 +347,91 @@ void AppendBush(FoliageMeshData& mesh, float x, float y, float z,
     }
 }
 
+// Biome/species helpers (defined here so they're available to class methods).
+// Biome-driven species mix: each biome has a weighted list of tree species.
+struct SpeciesWeight {
+    TreeSpecies species;
+    float weight;
+};
+
+const SpeciesWeight kBiomeSpeciesMix[][8] = {
+    // TemperateForest
+    {{TreeSpecies::Oak, 0.35f}, {TreeSpecies::Broadleaf, 0.25f}, {TreeSpecies::Birch, 0.20f},
+     {TreeSpecies::Pine, 0.10f}, {TreeSpecies::Cypress, 0.05f}, {TreeSpecies::Willow, 0.03f},
+     {TreeSpecies::Acacia, 0.01f}, {TreeSpecies::Palm, 0.01f}},
+    // BorealForest
+    {{TreeSpecies::Pine, 0.45f}, {TreeSpecies::Cypress, 0.25f}, {TreeSpecies::Birch, 0.20f},
+     {TreeSpecies::Broadleaf, 0.05f}, {TreeSpecies::Oak, 0.03f}, {TreeSpecies::Willow, 0.02f},
+     {TreeSpecies::Acacia, 0.0f}, {TreeSpecies::Palm, 0.0f}},
+    // TropicalRainforest
+    {{TreeSpecies::Broadleaf, 0.35f}, {TreeSpecies::Palm, 0.25f}, {TreeSpecies::Acacia, 0.20f},
+     {TreeSpecies::Cypress, 0.10f}, {TreeSpecies::Willow, 0.05f}, {TreeSpecies::Oak, 0.03f},
+     {TreeSpecies::Birch, 0.02f}, {TreeSpecies::Pine, 0.0f}},
+    // Savanna
+    {{TreeSpecies::Acacia, 0.50f}, {TreeSpecies::Palm, 0.20f}, {TreeSpecies::Broadleaf, 0.15f},
+     {TreeSpecies::Oak, 0.10f}, {TreeSpecies::Birch, 0.03f}, {TreeSpecies::Cypress, 0.02f},
+     {TreeSpecies::Willow, 0.0f}, {TreeSpecies::Pine, 0.0f}},
+    // Desert
+    {{TreeSpecies::Acacia, 0.40f}, {TreeSpecies::Palm, 0.30f}, {TreeSpecies::Cypress, 0.20f},
+     {TreeSpecies::Broadleaf, 0.10f}, {TreeSpecies::Oak, 0.0f}, {TreeSpecies::Pine, 0.0f},
+     {TreeSpecies::Birch, 0.0f}, {TreeSpecies::Willow, 0.0f}},
+    // Grassland
+    {{TreeSpecies::Oak, 0.30f}, {TreeSpecies::Birch, 0.25f}, {TreeSpecies::Broadleaf, 0.20f},
+     {TreeSpecies::Acacia, 0.15f}, {TreeSpecies::Pine, 0.05f}, {TreeSpecies::Cypress, 0.03f},
+     {TreeSpecies::Willow, 0.02f}, {TreeSpecies::Palm, 0.0f}},
+    // Mediterranean
+    {{TreeSpecies::Cypress, 0.35f}, {TreeSpecies::Oak, 0.25f}, {TreeSpecies::Pine, 0.20f},
+     {TreeSpecies::Broadleaf, 0.10f}, {TreeSpecies::Acacia, 0.05f}, {TreeSpecies::Birch, 0.03f},
+     {TreeSpecies::Palm, 0.02f}, {TreeSpecies::Willow, 0.0f}},
+    // Urban (ornamental mix, LiveOak featured)
+    {{TreeSpecies::LiveOak, 0.30f}, {TreeSpecies::Oak, 0.20f}, {TreeSpecies::Palm, 0.15f},
+     {TreeSpecies::Broadleaf, 0.15f}, {TreeSpecies::Cypress, 0.10f}, {TreeSpecies::Acacia, 0.05f},
+     {TreeSpecies::Birch, 0.03f}, {TreeSpecies::Willow, 0.02f}}
+};
+
+TreeSpecies SelectSpeciesForBiome(BiomeType biome, std::uint32_t seed) noexcept {
+    const std::uint32_t index = static_cast<std::uint32_t>(biome);
+    if (index >= 8u) return TreeSpecies::Oak;
+    const auto& mix = kBiomeSpeciesMix[index];
+    float acc = 0.0f;
+    const float r = UnitFloat(seed);
+    for (const auto& sw : mix) {
+        acc += sw.weight;
+        if (r <= acc) return sw.species;
+    }
+    return TreeSpecies::Oak;
+}
+
+float BiomeDensityMultiplier(BiomeType biome, FoliagePaintType type) noexcept {
+    switch (biome) {
+        case BiomeType::TemperateForest: return type == FoliagePaintType::Tree ? 1.0f : 1.0f;
+        case BiomeType::BorealForest: return type == FoliagePaintType::Tree ? 1.2f : 0.6f;
+        case BiomeType::TropicalRainforest: return type == FoliagePaintType::Tree ? 1.5f : 1.3f;
+        case BiomeType::Savanna: return type == FoliagePaintType::Tree ? 0.6f : 1.4f;
+        case BiomeType::Desert: return type == FoliagePaintType::Tree ? 0.3f : 0.2f;
+        case BiomeType::Grassland: return type == FoliagePaintType::Tree ? 0.5f : 1.5f;
+        case BiomeType::Mediterranean: return type == FoliagePaintType::Tree ? 0.8f : 1.0f;
+        case BiomeType::Urban: return type == FoliagePaintType::Tree ? 0.4f : 0.3f;
+        default: return 1.0f;
+    }
+}
+
+// Wind sway parameters per species (base values, scaled by biome windStrength).
+WindSwayParams BaseWindSwayForSpecies(TreeSpecies species) noexcept {
+    switch (species) {
+        case TreeSpecies::Oak: return {0.45f, 0.12f, 0.0f, 0.9f};
+        case TreeSpecies::Pine: return {0.55f, 0.15f, 0.0f, 1.1f};
+        case TreeSpecies::Palm: return {0.35f, 0.25f, 0.0f, 0.7f};
+        case TreeSpecies::Broadleaf: return {0.50f, 0.10f, 0.0f, 1.0f};
+        case TreeSpecies::Cypress: return {0.40f, 0.08f, 0.0f, 0.8f};
+        case TreeSpecies::Willow: return {0.30f, 0.30f, 0.0f, 0.6f};
+        case TreeSpecies::Acacia: return {0.60f, 0.18f, 0.0f, 1.2f};
+        case TreeSpecies::Birch: return {0.65f, 0.20f, 0.0f, 1.3f};
+        case TreeSpecies::LiveOak: return {0.35f, 0.08f, 0.0f, 0.7f};
+        default: return {0.5f, 0.1f, 0.0f, 1.0f};
+    }
+}
+
 } // namespace
 
 std::vector<std::uint8_t> ProceduralFoliageSystem::GenerateLeafTwigAtlas(
@@ -548,10 +550,22 @@ void ProceduralFoliageSystem::Paint(float centerX, float centerZ, float radius,
         const std::uint32_t index = static_cast<std::uint32_t>(i);
         const float angle = UnitFloat(seed + index * 2u) * 2.0f * Pi;
         const float radial = std::sqrt(UnitFloat(seed + index * 2u + 1u)) * radius;
-        const PaintedFoliage instance{
+        PaintedFoliage instance{
             centerX + std::cos(angle) * radial,
             centerZ + std::sin(angle) * radial,
             heightScale, type, species};
+        // Generate deterministic wind sway params per instance.
+        const auto quantize = [](float position) {
+            return static_cast<std::uint32_t>(
+                static_cast<std::int32_t>(std::floor(position * 31.7f)));
+        };
+        const std::uint32_t instanceSeed = Hash(quantize(instance.x) ^
+            static_cast<std::uint32_t>(
+                static_cast<std::int32_t>(std::floor(instance.z * 57.3f))) ^ seed);
+        instance.windSway = BaseWindSwayForSpecies(species);
+        instance.windSway.phase = UnitFloat(instanceSeed) * 2.0f * Pi;
+        instance.windSway.frequency *= (0.85f + UnitFloat(instanceSeed + 1u) * 0.3f);
+        instance.windSway.amplitude *= (0.85f + UnitFloat(instanceSeed + 2u) * 0.3f);
         m_painted.push_back(instance);
         m_paintedTiles[TileKey(TileCoordinate(instance.x),
                                TileCoordinate(instance.z))].push_back(instance);
@@ -644,6 +658,44 @@ bool ProceduralFoliageSystem::SetRoadExclusions(
     return true;
 }
 
+bool ProceduralFoliageSystem::SetRoadExclusionsFromCityGrid(
+    const ag3d::pcg::CityRoadGrid& grid,
+    float sidewalkExtra) {
+    std::vector<FoliageExclusionSegment> exclusions;
+    exclusions.reserve(grid.roads.size() + grid.intersections.size() * 2);
+
+    // Road segments: width/2 + sidewalkWidth + extra
+    for (const auto& road : grid.roads) {
+        const float halfWidth = road.width * 0.5f;
+        const float exclusionRadius = halfWidth + grid.sidewalkWidth + sidewalkExtra;
+        exclusions.push_back({
+            road.start.x, road.start.z,
+            road.end.x, road.end.z,
+            exclusionRadius
+        });
+    }
+
+    // Intersections: approximate as capsules covering the crossing area
+    for (const auto& inter : grid.intersections) {
+        const float radiusU = inter.axisUWidth * 0.5f + grid.sidewalkWidth + sidewalkExtra;
+        const float radiusV = inter.axisVWidth * 0.5f + grid.sidewalkWidth + sidewalkExtra;
+        const float radius = std::max(radiusU, radiusV);
+        // Add a short segment in each axis direction to form a cross-shaped exclusion
+        exclusions.push_back({
+            inter.position.x - radius, inter.position.z,
+            inter.position.x + radius, inter.position.z,
+            radius
+        });
+        exclusions.push_back({
+            inter.position.x, inter.position.z - radius,
+            inter.position.x, inter.position.z + radius,
+            radius
+        });
+    }
+
+    return SetRoadExclusions(std::move(exclusions));
+}
+
 bool ProceduralFoliageSystem::IsRoadExcluded(float x, float z) const noexcept {
     if (!std::isfinite(x) || !std::isfinite(z) ||
         std::fabs(x) > 1000000.0f || std::fabs(z) > 1000000.0f)
@@ -702,13 +754,19 @@ FoliageMeshData ProceduralFoliageSystem::BuildGrassPatch(
     float automaticCenterX,
     float automaticCenterZ,
     float automaticRadius,
-    const GrassWeightSampler& sampleGrassWeight) const {
+    const GrassWeightSampler& sampleGrassWeight,
+    const BiomeParameters& biome) const {
     FoliageMeshData mesh;
     if (!sampleHeight || bounds.maximumX <= bounds.minimumX ||
         bounds.maximumZ <= bounds.minimumZ)
         return mesh;
 
     automaticClumpCount = std::min(automaticClumpCount, 98304u);
+    // Apply biome density multiplier to automatic clump count
+    const float grassDensityMult = BiomeDensityMultiplier(biome.biome, FoliagePaintType::Grass);
+    automaticClumpCount = static_cast<std::uint32_t>(
+        std::ceil(automaticClumpCount * grassDensityMult));
+
     std::size_t paintedInBounds = 0;
     for (int tileZ = TileCoordinate(bounds.minimumZ);
          tileZ <= TileCoordinate(bounds.maximumZ); ++tileZ) {
@@ -828,8 +886,10 @@ FoliageMeshData ProceduralFoliageSystem::BuildGrassPatch(
                         sampleHeight(x, z + 0.5f) - sampleHeight(x, z - 0.5f);
                     if (slopeX * slopeX + slopeZ * slopeZ > 1.2f)
                         continue;
+                    // Vary clump height and role based on biome wind
+                    const float windRole = biome.windStrength * 0.72f;
                     AppendClump(mesh, x, z, centerHeight, 1.0f, false,
-                                slotSeed, 0.72f);
+                                slotSeed, windRole);
                 }
             }
         }
@@ -882,9 +942,10 @@ FoliageMeshData ProceduralFoliageSystem::BuildGrassPatch(
                     AppendBush(mesh, instance.x, sampleHeight(instance.x, instance.z),
                                instance.z, instance.heightScale, stableSeed);
                 } else {
+                    const float windRole = biome.windStrength * 0.82f;
                     AppendClump(mesh, instance.x, instance.z,
                                 sampleHeight(instance.x, instance.z),
-                                instance.heightScale, true, stableSeed, 0.82f);
+                                instance.heightScale, true, stableSeed, windRole);
                 }
             }
         }
@@ -899,7 +960,8 @@ FoliageMeshData ProceduralFoliageSystem::BuildPaintedTreePatch(
     std::uint8_t lod,
     float cameraX,
     float cameraZ,
-    bool perTreeLod) const {
+    bool perTreeLod,
+    const BiomeParameters& biome) const {
     FoliageMeshData mesh;
     if (!sampleHeight || bounds.maximumX <= bounds.minimumX ||
         bounds.maximumZ <= bounds.minimumZ)

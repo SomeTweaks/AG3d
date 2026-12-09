@@ -404,6 +404,9 @@ void BallisticSim::PushHistory(const BallisticEvent& event) noexcept {
     hash = HashCombine(hash, static_cast<std::uint32_t>(QuantizeBallistic(event.velocity.z)));
     hash = HashCombine(hash, static_cast<std::uint32_t>(event.material));
     hash = HashCombine(hash, event.penetrated ? 1u : 0u);
+    hash = HashCombine(hash, static_cast<std::uint32_t>(QuantizeBallistic(event.jitterOffset.x)));
+    hash = HashCombine(hash, static_cast<std::uint32_t>(QuantizeBallistic(event.jitterOffset.y)));
+    hash = HashCombine(hash, static_cast<std::uint32_t>(QuantizeBallistic(event.jitterOffset.z)));
     hash = HashCombine(hash, static_cast<std::uint32_t>(QuantizeBallistic(event.penetrationRemaining)));
     hash = HashCombine(hash, static_cast<std::uint32_t>(QuantizeBallistic(event.damage)));
     m_historyHash = hash;

@@ -326,6 +326,7 @@ FoliageMeshData ProceduralTreeGenerator::Generate(
     const bool willow = species == TreeSpecies::Willow;
     const bool acacia = species == TreeSpecies::Acacia;
     const bool birch = species == TreeSpecies::Birch;
+    const bool liveOak = species == TreeSpecies::LiveOak;
     const bool conifer = pine || cypress;
     const float treeHeight = palm ? 9.0f + Random01(seed) * 2.0f
                             : pine ? 9.0f + Random01(seed) * 2.5f
@@ -333,20 +334,26 @@ FoliageMeshData ProceduralTreeGenerator::Generate(
                             : willow ? 7.0f + Random01(seed) * 2.0f
                             : acacia ? 7.5f + Random01(seed) * 2.0f
                             : birch ? 8.5f + Random01(seed) * 2.2f
+                            : liveOak ? 8.0f + Random01(seed) * 1.5f
                                     : 7.5f + Random01(seed) * 2.5f;
     float trunkColor[3] = {0.24f, 0.15f, 0.085f};
     if (birch) {
         trunkColor[0] = 0.53f;
         trunkColor[1] = 0.47f;
         trunkColor[2] = 0.34f;
+    } else if (liveOak) {
+        trunkColor[0] = 0.28f;
+        trunkColor[1] = 0.18f;
+        trunkColor[2] = 0.10f;
     }
     const float trunkPhase = Random01(seed + 83u) * 2.0f * Pi;
     const float trunkCurveScale = cypress ? 0.52f : pine ? 0.72f
-                                  : willow ? 1.28f : 1.0f;
+                                  : willow ? 1.28f : liveOak ? 0.6f : 1.0f;
     const float canopyCenterT = palm ? 0.82f
                               : pine || cypress ? 0.69f
                               : willow ? 0.65f
-                              : acacia ? 0.76f : 0.74f;
+                              : acacia ? 0.76f
+                              : liveOak ? 0.58f : 0.74f;
     const float canopyCenterY =
         treeHeight * canopyCenterT - 0.8f * (1.0f - canopyCenterT);
     const auto trunkCenterAt = [&](float t) {
@@ -598,11 +605,12 @@ FoliageMeshData ProceduralTreeGenerator::Generate(
             lod == 0 ? 72u : (lod == 1 ? 30u : 8u);
         const float crownRadiusX = conifer ? (pine ? 1.65f : 1.30f)
                                    : willow ? 2.8f
-                                   : acacia ? 2.7f : 2.45f;
+                                   : acacia ? 2.7f
+                                   : liveOak ? 3.5f : 2.45f;
         const float crownRadiusZ = crownRadiusX *
             (0.82f + Random01(seed + 107u) * 0.32f);
         const float crownRadiusY = treeHeight *
-            (acacia ? 0.18f : conifer ? 0.27f : 0.25f);
+            (acacia ? 0.18f : conifer ? 0.27f : liveOak ? 0.30f : 0.25f);
         for (std::uint32_t cluster = 0; cluster < clusterCount; ++cluster) {
             const std::uint32_t clusterSeed = seed + cluster * 97u + 211u;
             const float vertical = Random01(clusterSeed + 3u) * 2.0f - 1.0f;
@@ -623,6 +631,49 @@ FoliageMeshData ProceduralTreeGenerator::Generate(
         }
     }
     return mesh;
+}
+
+WindSwayParams ProceduralTreeGenerator::ComputeWindSwayParams(
+    TreeSpecies species, std::uint32_t seed) noexcept {
+    WindSwayParams params;
+    switch (species) {
+        case TreeSpecies::Oak:
+            params = {0.45f, 0.12f, 0.0f, 0.9f};
+            break;
+        case TreeSpecies::Pine:
+            params = {0.55f, 0.15f, 0.0f, 1.1f};
+            break;
+        case TreeSpecies::Palm:
+            params = {0.35f, 0.25f, 0.0f, 0.7f};
+            break;
+        case TreeSpecies::Broadleaf:
+            params = {0.50f, 0.10f, 0.0f, 1.0f};
+            break;
+        case TreeSpecies::Cypress:
+            params = {0.40f, 0.08f, 0.0f, 0.8f};
+            break;
+        case TreeSpecies::Willow:
+            params = {0.30f, 0.30f, 0.0f, 0.6f};
+            break;
+        case TreeSpecies::Acacia:
+            params = {0.60f, 0.18f, 0.0f, 1.2f};
+            break;
+        case TreeSpecies::Birch:
+            params = {0.65f, 0.20f, 0.0f, 1.3f};
+            break;
+        case TreeSpecies::LiveOak:
+            params = {0.35f, 0.08f, 0.0f, 0.7f};
+            break;
+        default:
+            params = {0.5f, 0.1f, 0.0f, 1.0f};
+            break;
+    }
+    // Add deterministic per-instance variation
+    params.phase = Random01(seed) * 2.0f * Pi;
+    params.frequency *= 0.85f + Random01(seed + 1u) * 0.3f;
+    params.amplitude *= 0.85f + Random01(seed + 2u) * 0.3f;
+    params.speed *= 0.9f + Random01(seed + 3u) * 0.2f;
+    return params;
 }
 
 } // namespace ag3d::world::foliage

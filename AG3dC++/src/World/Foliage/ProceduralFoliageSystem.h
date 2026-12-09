@@ -5,6 +5,11 @@
 #include <unordered_map>
 #include <vector>
 
+// Forward declaration to avoid dependency on PCG module
+namespace ag3d::pcg {
+struct CityRoadGrid;
+}
+
 namespace ag3d::world::foliage {
 
 struct FoliageBounds {
