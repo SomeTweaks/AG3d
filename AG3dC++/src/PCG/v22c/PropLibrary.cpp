@@ -135,14 +135,14 @@ std::vector<PlacedProp> PlacePropsAlongSpline(
         for (float s = startS; s <= total - 0.5f; s += baseSpacing) {
             if (count >= maxProps) break;
 
-            // Effective lateral bound: keep prop at least cat.clearance m from
-            // centreline, but not beyond the road edge.
-            float effectiveLatBound = latClearance - cat.clearance;
-            if (effectiveLatBound < 0.0f) effectiveLatBound = 0.0f;
+            // Lateral offset: at least cat.clearance m from the centreline,
+            // capped by the road-edge bound and maxLateralOffset.
+            float lateralMag = std::max(cat.clearance,
+                                        std::min(latClearance, params.maxLateralOffset));
 
             // Deterministic side for this type on this spline.
             int side = SideForType(params.seed, t);
-            float lateral = effectiveLatBound * side;
+            float lateral = lateralMag * side;
 
             // Small deterministic jitter along the spline.
             float jitterS = rng.NextFloat01() * params.spacingJitter;
