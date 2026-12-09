@@ -109,7 +109,8 @@ float SmoothstepEditor(float e0, float e1, float x) { // as shipped (127-130)
 }
 
 #pragma warning(pop)
-(float e0, float e1, float x) { // proposed fix
+
+float SmoothstepGuarded(float e0, float e1, float x) { // proposed fix
     if (std::fabs(e1 - e0) < 1.0e-6f)
         return x < e0 ? 0.0f : 1.0f;
     const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);

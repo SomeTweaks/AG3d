@@ -116,7 +116,7 @@ void Test_ReHumanGroom_determinism_and_lods() {
     Check(a.guideCount == b.guideCount && a.cardCount == b.cardCount,
           "same seed should give identical groom counts");
     Check(a.guides.size() == b.guides.size() &&
-          a.guides.front().points == b.guides.front().points,
+          [&]{ const auto& pa = a.guides.front().points; const auto& pb = b.guides.front().points; if (pa.size() != pb.size()) return false; for (std::size_t k = 0; k < pa.size(); ++k) if (pa[k].x != pb[k].x || pa[k].y != pb[k].y || pa[k].z != pb[k].z) return false; return true; }(),
           "same seed should give identical guide geometry");
 
     ReHumanDescriptor bald = MakePreset("male", 12u);

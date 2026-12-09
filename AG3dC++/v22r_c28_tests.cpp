@@ -61,7 +61,9 @@ void TestBuildingVertexSize() {
 //   1. BuildingGenerator emits +Y-up coordinates (ground at y=0, roofs above).
 //   2. MeshEmitter winding is CW in LH: Quad emits indices (0,2,1)/(0,3,2)
 //      which is CW when right x up = outward normal in LH.
-//   3. LocalToWorld rotation is LH around +Y.
+//   3. LocalToWorld rotation is LH around +Y:
+//      - yaw=0:  local +X -> world +X, local +Z -> world +Z
+//      - yaw=+90: local +X -> world -Z, local +Z -> world +X (LH positive rotation)
 // ---------------------------------------------------------------------------
 void TestYUpLHCW() {
     BuildingParams p{};
@@ -92,15 +94,15 @@ void TestYUpLHCW() {
     Check(bmin[1] >= -2.5f, "Local bounds min Y at foundation skirt (~-2.5m)");
     Check(bmax[1] > 0.0f, "Local bounds max Y above ground");
 
-    // 2. Left-handed rotation: LocalToWorld(+X) should map to +X at yaw=0,
-    //    and at yaw=+90 deg (pi/2) local +X should map to world +Z.
+    // 2a. LH rotation at yaw=0: local +X -> world +X
     Vector3 localX{1.0f, 0.0f, 0.0f};
     float worldX[3];
     b.LocalToWorld(&localX.x, worldX);
     Check(Near(worldX[0], 1.0f) && Near(worldX[1], 0.0f) && Near(worldX[2], 0.0f),
           "LH rotation: local +X -> world +X at yaw=0");
 
-    // Left-handed rotation check at yaw=+90 deg (pi/2): local +X -> world +Z
+    // 2b. LH rotation at yaw=+90 deg (pi/2): local +X -> world -Z
+    //     (LH positive rotation around Y: +Z rotates toward +X, so +X rotates toward -Z)
     BuildingParams p90 = p;
     p90.position[0] = 0.0f; p90.position[1] = 0.0f; p90.position[2] = 0.0f;
     p90.yawRadians = ag3d::kHalfPi;
@@ -108,9 +110,15 @@ void TestYUpLHCW() {
     Vector3 localX2{1.0f, 0.0f, 0.0f};
     float worldX2[3];
     b90.LocalToWorld(&localX2.x, worldX2);
-    // LH: RotationY(+90) maps +X to +Z.
-    Check(Near(worldX2[0], 0.0f) && Near(worldX2[2], 1.0f),
-          "LH rotation: local +X -> world +Z at yaw=+90 deg");
+    Check(Near(worldX2[0], 0.0f) && Near(worldX2[2], -1.0f),
+          "LH rotation: local +X -> world -Z at yaw=+90 deg");
+
+    // 2c. LH rotation at yaw=+90 deg: local +Z -> world +X
+    Vector3 localZ{0.0f, 0.0f, 1.0f};
+    float worldZ[3];
+    b90.LocalToWorld(&localZ.x, worldZ);
+    Check(Near(worldZ[0], 1.0f) && Near(worldZ[2], 0.0f),
+          "LH rotation: local +Z -> world +X at yaw=+90 deg");
 
     // 3. CW winding: MeshEmitter::Quad emits indices (0,2,1)/(0,3,2).
     //    In LH with right x up = outward normal, corners (0,1,2,3) are
