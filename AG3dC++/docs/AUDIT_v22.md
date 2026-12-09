@@ -162,3 +162,9 @@ These follow same patterns; recommend same audit pass.
 ---
 
 **End of Report**
+
+---
+
+## ROUND 2 — GAMEPLAY (pointer; full report filed by the b23 session)
+
+A GAMEPLAY round-2 audit (SRC: `Gameplay/Player`, `Gameplay/Animation`, `Gameplay/Weapons` incl. `v22/`, `Gameplay/v22`) completed at 2026-12-10. Headline: **heap-corruption in `BallisticSim()` default ctor (runtime-repro, `BallisticsV22.cpp:53` / `BallisticsV22.h:202`); no swept collision — bullets tunnel through walls at 120 Hz (runtime-repro); `Weapon::Update(0.0f,...)` fires with no time advance (repro); `ProceduralAnimator` does not compile and is in no build target; `WeaponTuningV22` deserializers accept NaN/negative reserves (infinite free reloads); several tick-exactness and event-ordering defects.** Full findings R2-01..R2-26 + fix plan + test plan for `v22r_b23_tests.cpp` are preserved by the authoring session (`F:\WinTemp\b23\add_1.md`, 46 KB) and were delivered in that session's final report. Attempting to inline them here raced a concurrent rewrite of this file (this file changed 3x during the session).

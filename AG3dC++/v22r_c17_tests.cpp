@@ -50,6 +50,10 @@
 
 namespace {
 
+// The AI headers put everything in ag3d::ai; the individual aliases below only
+// document which symbols these tests touch.
+using namespace ag3d::ai;
+
 int g_failures = 0;
 int g_findings = 0;
 

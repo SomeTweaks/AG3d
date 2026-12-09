@@ -64,11 +64,14 @@ F:\WinTemp\v22r_b20_tests.exe
 
 | Config | Checks | Failures | `.agproj` golden FNV-1a | 64-trial `BuildArchive` |
 |---|---|---|---|---|
-| `-O0 -g` (run 1) | 7 977 | 18 | `0x948fb4cb` | **19 distinct payloads** |
-| `-O0 -g` (run 2, same binary) | 7 977 | 18 | `0x5dddce21` | **19 distinct payloads** |
-| `-O2` (run 1) | 7 976 | 14 | `0x74f147c4` | 1 distinct payload |
-| `-O2` (run 2, same binary) | 7 976 | 14 | `0x74f147c4` | 1 distinct payload |
-| `-O0 -g -D_GLIBCXX_ASSERTIONS -D_GLIBCXX_DEBUG` | 7 975 | 17 | — | no additional OOB in the fuzzers |
+| `-O0 -g` (final suite, run 1) | 7 985 | 19 | `0x948fb4cb` | **19 distinct payloads** |
+| `-O0 -g` (final suite, run 2, same binary) | 7 985 | 19 | `0x5dddce21` | **19 distinct payloads** |
+| `-O2` (final suite) | 7 985 | 18 | `0x74f147c4` | 1 distinct payload |
+| `-O2 -Wall -Wextra` (warnings only) | 7 985 | 18 | `0x21929cb5` | 2 distinct payloads |
+| `-O0 -g -D_GLIBCXX_ASSERTIONS -D_GLIBCXX_DEBUG` | 7 985 | 19 | — | no additional OOB in the fuzzers |
+
+The single `-O0` / `-O2` delta is C-1/C-4 (the two round-trip byte comparisons and
+the 64-trial determinism stress).
 
 Two consequences that drive the severity ratings in §1:
 
@@ -118,7 +121,9 @@ math is deliberately changed)
 | C-3 | LOW | `ProjectSerializer.cpp:568-570` | a 0-byte settings section is appended silently; the 256-byte buffer is a hidden constraint | both |
 | C-4 | LOW | `ProjectSerializer.cpp:518` | `payload.data() + 0` is `nullptr + 0` for a zero-size section | both |
 | C-5 | LOW | `ProjectSerializer.cpp:140, 178, 218, 252, 314, 343, 372` | count guards (`size / 12`) are far looser than the real element minima | both |
-| A-5 | LOW | `AGMath.h:295-321` | antipodal `Slerp` divides by `sin(pi) ˜ -8.7e-7` | both |
+| C-6 | MEDIUM | `ProjectSerializer.cpp:39-43` vs `:20, :81` | the writer caps nothing, so a >1 MiB string produces an archive whose own data cannot be decoded | both |
+| A-7 | LOW | `AGMath.h:61-63` | `WrapAngle`'s real range is `[-pi, pi)`, not the documented `(-pi, pi]` | both |
+| A-5 | LOW | `AGMath.h:295-321` | antipodal `Slerp` divides by `sin(pi) — -8.7e-7` | both |
 | B-4 | LOW | `SceneSerializer.cpp:943-949` | `LoadAssetPackage` accepts gaps between payload ranges | both |
 | D-4 | LOW | `EngineSettings.h:229-230` | `SaveEngineSettings` returns `true` even when the stream failed mid-write | both |
 | D-5 | LOW | `EngineSettings.h:233-315` | `LoadEngineSettings` returns `true` for a file with zero recognised keys | both |
@@ -353,6 +358,22 @@ then reads a 0-byte blob and leaves `EngineSettings` at its defaults with no
 error. Fix: `static_assert(sizeof(EngineSettings) <= 256)` and hard-fail when
 `bytes_written == 0`.
 
+### C-6 The writer caps nothing (`ProjectSerializer.cpp:39-43` vs `:20, :81`)
+
+`BinaryWriter::String` has no length cap, while `BinaryReader::String` rejects
+`length > kMaxStringLength` (1 MiB, defined at `:20`, enforced at `:81`). The test
+builds a model reference with a 1 MiB + 1 path, saves it, and reloads it:
+
+```
+note: an archive with a >1MiB string loads = yes
+note: its sections decode = no
+```
+
+So `BuildArchive` accepts input that `ExtractArchiveSections` can never decode —
+an archive that loads but yields no data, with no error surfaced to the caller.
+Fix: cap in `BinaryWriter::String` (or reject in `BuildArchive`) so the writer and
+the reader agree.
+
 ### C-4 / C-5 (low)
 
 `FindSectionPayload:518` computes `payload.data() + 0` for a zero-size section on
@@ -474,10 +495,17 @@ LH while calling an AGMath rotation gets mirrored results with no diagnostic.
 clamped values. `Slerp` (`:313-314`) also routes through it, so it double-clamps.
 Rename to `LerpClamped` or stop saturating in the `Vector3` overload.
 
+### A-7 `WrapAngle`'s range is `[-pi, pi)`, not `(-pi, pi]` (`AGMath.h:61-63`)
+
+`WrapAngle(+-kPi)` both return `-kPi` (a fixed point), so `+kPi` is never produced.
+The source comment documents the half-open interval `(-pi, pi]`. The test pins the
+real behaviour so a future fix is a deliberate, visible change; the comment should
+be corrected.
+
 ### A-5 (low)
 
 Antipodal `Slerp` (`:295-321`) survives only because `Normalized()` rescues the
-~1e7 weights produced by `sin(pi) ˜ -8.7e-7`; any consumer that reads
+~1e7 weights produced by `sin(pi) — -8.7e-7`; any consumer that reads
 `weightA`/`weightB`, or drops `Normalized()`, blows up.
 
 ---
@@ -540,8 +568,10 @@ decoded to a fully finite, self-consistent document.
 
 ### P2 — hygiene
 
-13. **A-3 / A-4** — document (or fix) AGMath's right-handed convention and the
-    saturating `Lerp`.
+13. **C-6** — cap string length in `BinaryWriter::String` so the writer and the
+    reader agree.
+14. **A-3 / A-4 / A-7** — document (or fix) AGMath's right-handed convention, the
+    saturating `Lerp` and the `WrapAngle` range.
 14. **C-2 / C-3 / C-4 / C-5** — remove the redundant `section_count`, hard-fail on
     a 0-byte settings section, tighten the element-count guards.
 15. **D-4 / D-5 / A-5 / B-4 / S-6** — mid-write failure reporting, a meaningful
@@ -550,8 +580,8 @@ decoded to a fully finite, self-consistent document.
 
 ### Verification after each fix
 
-Re-run `v22r_b20_tests.cpp`. The check count stays at ~7 977 and the failure
-count must drop by the number of fixed findings. Add the suite to the release gate:
+Re-run `v22r_b20_tests.cpp`. The check count stays at 7 985 and the failure
+count must drop by the number of fixed findings (19 at `-O0`, 18 at `-O2`). Add the suite to the release gate:
 `tools\v22_verify.cmd` covers the shader matrix, the headless editor and ctest but
 **nothing in the gate exercises the serializers**. The minimal addition is a
 standalone compile of `v22r_b20_tests.cpp` plus a ctest target once the lead wires

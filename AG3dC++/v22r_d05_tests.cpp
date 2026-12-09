@@ -43,6 +43,12 @@
 #include <string>
 #include <vector>
 
+using namespace ag3d;
+using namespace ag3d::pcg;
+using namespace ag3d::pcg::v22;
+using namespace ag3d::pcg::v22b;
+using namespace ag3d::pcg::v22c;
+
 namespace {
 
 int g_failures = 0;
@@ -572,7 +578,7 @@ void TestThemingTables() {
     }
 
     const DistrictType miss = DistrictByName("not-a-district");
-    Check(miss == kDistrictCount, "DistrictByName miss returns the sentinel");
+    Check(static_cast<std::size_t>(miss) == kDistrictCount, "DistrictByName miss returns the sentinel");
     Check(DistrictByName("DOWNTOWN") == DistrictType::DowntownHighRise,
           "DistrictByName is case-insensitive");
     Check(ThemeForDistrict(static_cast<DistrictType>(99)).district ==
@@ -736,4 +742,6 @@ int main() {
               << " PCG round-4 (d05) check(s) failed.\n";
     return 1;
 }
+
+
 
