@@ -1,14 +1,15 @@
-﻿// v22r_a01_tests.cpp — unit tests appended by auditor slice a01 (every 14th file from index 0).
-// Own file only; the lead wires this into CMake later. Never edited existing files.
-// Slice: indices 0,14,28,...,224 of the sorted 225-file list (src/**/*.{cpp,h,hlsl,hlsli} + root *.cpp).
-#include <cstdint>
+﻿#include <cstdint>
 #include <cstdlib>
 #include <cmath>
 #include <cstring>
 #include <iostream>
 #include <string>
 #include <vector>
-
+#include <array>
+#include <algorithm>
+#include <fstream>
+#include <filesystem>
+#include <memory>
 namespace {
 int g_failures = 0;
 void Check(bool condition, const char* message) {

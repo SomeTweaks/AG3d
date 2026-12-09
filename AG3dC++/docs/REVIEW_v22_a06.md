@@ -239,3 +239,79 @@ family is the outlier on both shader generations; characters receive light
 from the opposite hemisphere. Fix scope: flip the sign in those 8 files (or,
 if SunDir semantics ever change, flip the other 30+). Verify via the
 AG3D_SCREENSHOT before/after pair; character goldens unaffected (no CPU sim).
+
+---
+
+# ROUND 3 — fresh-eyes re-review (same slice, second pass)
+
+Method: re-read TaskFSM.cpp end-to-end (linked by the new tests but not in the
+original slice pass), re-derive the trickiest call sites (CapsuleOverlapsAabb
+segment-parameter math, Weapon catch-up loop, FSM event lifetime), and
+re-check every `noexcept` claim against what the function can call.
+
+## R3-01 TaskFSM.cpp — `TaskFSMContext::threatVisible` is dead API
+File: `src/AI/Core/TaskFSM.h:65` declares `threatVisible`;
+`src/AI/Core/TaskFSM.cpp` never reads it (verified L1-329). Combat selection
+(L117-125) uses only `hasThreat` + distance, so a threat that is heard but not
+visible, or a stale `hasThreat` from another module, engages combat. Either
+wire the field into `SelectBehavior` (visible OR close-heard) or remove it —
+today it misleads integrators. LOW-MED, cleanup.
+
+## R3-02 TaskFSM.cpp — one-shot events are dropped when they arrive out of phase
+`Update()` clears the three one-shot latches unconditionally each tick
+(L325, `ClearOneShotEvents`). `UpdatePatrol` consumes `m_waypointReachedEvent`
+only while in `MoveToWaypoint` (L155-158); a `WaypointReached` event that
+arrives while PAUSED (or during Combat/Flee) is silently discarded. Same for
+`ReloadFinished` outside Combat-Reload (L167-172) and `SafePointReached`
+outside Flee-Sprint (L200-205). Deterministic, but an integrator that sends
+`ReloadFinished` one tick early loses it with no feedback. Fix: make the
+latches sticky until consumed by their owning updater (clear per-substate, not
+globally), or document the drop-on-wrong-substate contract in the header.
+LOW-MED.
+
+## R3-03 CameraEffects.h — `noexcept` over virtual calls
+`ResolveCollision` (L138-141) is `noexcept` and invokes
+`ICameraCollisionProvider::Raycast` — a virtual with a user-supplied override
+(L50-58). Any throwing override terminates the process. Same class of issue:
+`CameraTransform ApplyShake(...) const noexcept` is fine (pure), but
+`ResolveCollision` should drop `noexcept` (or document that provider overrides
+must not throw). LOW.
+
+## R3-04 Weapon.cpp — catch-up loop re-verified correct
+Re-derived: `m_fireCooldown` is clamped to 0 at the end of every tick in which
+no shot fired (L244-246), so cooldown cannot go deeply negative while idle;
+within one large-dt tick the while-loop fires at most `delta/shotInterval + 1`
+shots, hard-bounded by `kMaxCatchUpShotsPerUpdate` (L11). Not a bug — recorded
+here so a future refactor of the clamp does not silently enable the
+"hold trigger 10 s -> dump 16 rounds" behavior.
+
+## R3-05 AGMath.h — CapsuleOverlapsAabb re-verified correct
+`IntersectRayAabb(ray, expanded, 1.0f, false)` with `ray.direction = b - a`
+(L815-816): inside the slab test, `tMax` starts at 1.0 and t is the segment
+parameter, so overlap is exactly `tMin in [0,1]` against the radius-expanded
+box; the `normalizedDirection=false` flag only rescales the *reported*
+distance (L644-648), not the decision. Correct. The origin-inside fallback
+`expanded.Contains(capsule.a)` (L817) covers the fully-inside case the slab
+test reports at t=0. Confirmed by v22r_a06_tests group 4.
+
+## R3-06 TaskFSM transition semantics re-verified
+`Update` adds delta to both timers first (L297-298), transitions reset the
+entered state's timers to 0 (L95-102), and the returned output reflects the
+NEW substate with substateSeconds == 0 on the entry tick (matches
+v22r_a06_tests group 5 and AI_tests.cpp timing expectations). The
+`TransitionTo` early-out (L91-93) prevents transition-count inflation on
+self-transitions. Correct.
+
+## Round-3 summary
+No new CRITICAL/HIGH findings. One dead-field cleanup (R3-01), one
+event-lifecycle contract gap (R3-02), one noexcept hazard (R3-03); three
+re-derivations confirming correctness (R3-04/05/06). The open items from
+round 1 stand: A06-01 (corrupt v22r_b15_tests.cpp, CRITICAL), A06-02
+(SelectArchetype distribution, HIGH, pinned by failing tripwire), A06-03
+(ReHuman sun sign, HIGH, scope narrowed to 8 shader files), A06-04/05/06-09.
+
+## Files touched by this audit
+- NEW `F:\AG3D\AG3dC++\v22r_a06_tests.cpp` (regression tests; compiles clean;
+  groups 1-5 pass, group 6 fails on the pinned A06-02 bug by design).
+- NEW `F:\AG3D\AG3dC++\docs\REVIEW_v22_a06.md` (this document).
+- No existing source files were modified.
