@@ -44,7 +44,7 @@ being reported.
 | Determinism | OK with caveats | No `rand()`/time anywhere in PCG; per-module `DeterministicRng`/`Hash01` only. PCG still uses its private xorshift `Rng` with a different zero-seed convention (R2-B2, carried over). |
 | Vertex size / index width | OK | 32-bit indices everywhere; index-range test passes for all 3 building LODs. |
 | AGSC v1-v3 back-compat | OK | `LoadScene` accepts version 1..4; v2/v3/v4 sections are version-gated (SceneSerializer.cpp:525, :554, :594, :617). A hand-crafted v1 payload loads (test 9c). Forward-compat is broken: R2-AG1. |
-| Degenerate inputs | Mixed | Boundary/params validation in `CityRoadGridGenerator::Generate` is strong (:1738-1791); Bridge/Building accept NaN gracefully or not at all (R2-BR1); Interior small-footprint stairs escape the envelope (R2-IN1). |
+| Degenerate inputs | Mixed | Boundary/params validation in `CityRoadGridGenerator::Generate` is strong (:1723-1791); Bridge/Building accept NaN gracefully or not at all (R2-BR1); Interior small-footprint stairs escape the envelope (R2-IN1). |
 
 ## Findings - round 1 (correctness / determinism / contracts)
 
@@ -196,8 +196,8 @@ small authored footprints. Guard panel size by `iw/id` like the walls do.
   points). The `SplitStorefrontGlass` remap (BuildingGenerator.cpp:3779-3829)
   only indexes self-generated indices.
 - **Loader attack surface (AGSC):** `SceneSerializer` remains the reference
-  loader - magic + version range + `payloadSize == Remaining` (:688), strict
-  `Remaining() != 0` tail rejection (:657), `isfinite` on every float, all
+  loader - magic + version range + `payloadSize == Remaining` (:682-684), strict
+  `Remaining() != 0` tail rejection (:643), `isfinite` on every float, all
   counts capped, terrain heightmap count cross-checked against resolution^2
   (:406-416). The one hole is semantic, not memory safety: R2-AG1. Trailing
   byte and bad magic are rejected (test 9d).
@@ -205,7 +205,7 @@ small authored footprints. Guard panel size by `iw/id` like the walls do.
   tripping a cap is boundary coordinate magnitude (R2-CR4) - finite values
   create unbounded grid-line loops. Everything else funnels through
   clamped settings (spacing [40,250] :1793, sidewalk [0.5,6], lotsPerBlockSide
-  [1,8], district <= 3 :1776-1791).
+  [1,8], district <= 3 :1775-1780).
 - **Untrusted-float propagation:** Building position/footprint NaN falls back
   safely (`> 1.0f` test), but bridge endpoints (R2-BR1) and building
   `position` (transform-only, propagates to `WorldBounds` and degrades LOD
@@ -307,4 +307,6 @@ exit code 0, byte-identical output across repeated runs
 8. Flip the eight `KnownIssue(...)` calls in `v22r_b19_tests.cpp` to
    `Require(...)` as each fix lands; the suite then guards all of the above
    permanently.
+
+
 

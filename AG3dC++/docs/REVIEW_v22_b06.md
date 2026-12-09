@@ -132,3 +132,75 @@ Severity: P1 = crash/corruption reachable in normal use; P2 = latent crash/UB or
 
 ---
 (ROUND 2 security audit and ROUND 3 re-review appended below.)
+---
+# ROUND 2 — SECURITY AUDIT (editor attack surface)
+
+Threat model: the editor is a local tool; untrusted inputs are (a) scene/asset files opened via File > Load (.AGSC/.AGPAK/OBJ/textures), (b) files in the browsed asset folders, (c) environment variables (documented dev harness), (d) drag-drop payloads (same-process only). No network, no process launch, no dynamic library loading of user content.
+
+## S1. Untrusted scene files (.AGSC/.AGPAK) — EditorApp.cpp LoadSceneFromPath (5526-6004)
+- Verified guards: terrain resolution/size bounds (5533-5539); AGPAK archive name must be a bare relative file name (5543-5548 — rejects empty/absolute/traversal names); mesh payload stride + divisibility validation before any memcpy (5623-5629); texture payload format/bounds checks (5673-5684, incl. width*4 <= UINT32_MAX); cityBoundaryClosed requires >= 3 points (5815-5816); road type clamped to 0..4 on load (5830-5833, 5941-5943).
+- Residual (accepted, noted): count-prefixed sections are attacker-controlled sizes — `cityBoundary.reserve(document.cityBoundary.size())` (5812), `loadedEntities.reserve(...)` (5595), and the buildings apply loop (5967-5995) have no per-section caps, so a crafted file can force large allocations / long loops (memory-exhaustion DoS only; no memory-unsafety found). The UI-side caps (kMaxCityBoundaryNodes=512) apply to editing, not loading. Recommend load-time caps mirroring the save-side limits.
+- Deep .AGSC/.AGPAK parse robustness is delegated to src\Core\SceneSerializer + ProjectSerializer (validated by SceneSerializer_tests corruption/round-trip cases — dump1 2188-2505); the editor adds the guards above on top.
+
+## S2. Untrusted model/texture files
+- OBJ loader (623-787): negative and out-of-range indices are fixed-then-range-checked (689-698, 706-711); dedup key is a fixed 96-byte snprintf buffer (715-716) — format-bounded, no overflow; face tokens read via istringstream (no fixed buffers). `stbi_load` results are freed on every path (4447→4457, 5478→5500/5507) — no leaks found.
+- `DownscaleRgba` clamps source reads (1723-1724) — pinned by v22r_b06_tests.
+- LoadTexture caches failures as nullptr entries (4448-4451) — safe; see F7 for the CreateTexture side.
+
+## S3. Drag-drop payloads
+- FINDING (P3, robustness): EditorApp.cpp 10908-10910 constructs `std::string path(payload->Data, payload->DataSize - 1)` without checking `payload->Data != nullptr && payload->DataSize > 0`. A zero-size payload makes `DataSize - 1` underflow to SIZE_MAX → std::length_error/bad_alloc → unhandled → crash. EditorWorkspace.h's AcceptTextureDrop (149-167) does this correctly (checks Data && DataSize > 1) — copy that pattern. Payloads are same-process only (the editor itself sets them, always size+1 >= 1), so this is defense-in-depth, not an external vector.
+
+## S4. Environment variables (all documented dev-harness knobs)
+- AG3D_SHADER_DIR (EditorApp 1621-1632): bounded read into a 1024 buffer, rejected when truncated (1623), existence-checked — no injection.
+- AG3D_SCREENSHOT (EditorMain 1584-1594): writes a caller-chosen BMP path — arbitrary file write by design (dev harness; F24). Do not enable in shipped builds.
+- AG3D_QUIT_AFTER / AG3D_SCREENSHOT_FRAME / AG3D_DEMO_CITY / AG3D_NO_POST / AG3D_NO_WATER_COPY / AG3D_RAYTEST: parsed with atol/branch-only — safe.
+- AG3D_QUIT_AFTER is parsed once at startup (1602-1609) — the changelog's per-frame getenv fix is in place.
+
+## S5. Ownership / memory-safety sweep (security lens)
+- No raw `new`/`delete` in any editor file; all GPU objects are ComPtr/unique_ptr/shared_ptr (grep sweep). The only C-style frees are stbi_image_free, all paired.
+- The three ownership defects found in round 1 (F1 destroyed-while-mapped timestamp readbacks, F2 Initialize-failure destroyed-while-mapped CBs, F5 non-deferred frees in scene-mutation paths) are the security-relevant memory-safety items; no double-free was found beyond the fixed whiteTexture case (verified non-owning alias at 1185-1189/2055).
+- frameIndex indexing: complete inventory (3825/3921/8308/9550/9683/12224/13192 guarded; 12231, 12233, 13133, 13149 unguarded — F4).
+
+## S6. Log/status injection (P4)
+- File names from disk and from scene files flow into editor_log.txt and the ImGui console via SetStatus/Log (e.g., 5477, 8609, 5652) without control-character sanitization; a file named "ERROR: ..." can forge log lines that tools\v22_verify.cmd greps. Cosmetic/spoofing only; note for the verify tooling.
+
+## Security verdict
+No remote-reachable or privilege-relevant issues. The exploitable-by-file surface is bounded by the load-time guards verified in S1/S2; residual risks are DoS-by-oversized-section (S1) and the same-process payload underflow (S3). The memory-safety defects (F1/F2/F4/F5/F7) are the items to fix before the next release.
+
+---
+# ROUND 3 — RE-REVIEW (verification pass; exhaustion)
+
+Fresh verification performed this round (no fixes applied — audit only):
+1. F1 re-verified: exhaustive `->Map(` / `->Unmap(` inventory of EditorApp.cpp. There are exactly two Map sites: CreateUploadResource (1691, shared by all upload buffers) and timestampReadback (11847). Every CreateUploadResource mapping has a matching conditional Unmap in Impl::Shutdown (1913/1917/1935/1941/2006/2018/2035/2045/2050) and in every recreate path (2223/2345/2417/3406/4347/4363/4472/4479/4529/4536/4733/9370). The timestamp readback mapping has NO Unmap anywhere in the file and no cleanup in Shutdown (1865-2056 contains no `timestamp` reference — grep-confirmed). F1 stands as the file's only Map/Unmap imbalance.
+2. F3 re-verified by fresh reads of 13386-13397 (hardcoded `StateBefore = DEPTH_WRITE`) and 13574-13585 (hardcoded `StateBefore = PIXEL_SHADER_RESOURCE`), against the tracked `depthResourceState` updates at 13087 (water copy → DEPTH_READ|PSR) and 13323 (cloud resolve → readableDepth). The bug fires on the default scene (water + HDR post chain).
+3. F4 re-verified: complete `frameIndex` inventory across EditorApp.cpp. Guarded: 3825, 3921, 8308, 9550, 9683, 12224, 13192-13193. Unguarded array reads: 12231, 12233 (reached after the log-only 12224 guard), 13133, 13149.
+4. F5 re-verified: retiredTerrainMeshes push sites inventoried (6017, 6155, 6180, 6186, 6230, 6239, 6770, 7734, 7847, 7901); the terrain/water struct-assignment paths (5131-5132, 5728, 5743, 9174-9183, 10044, 10470, 10543) and RebuildWaterMesh's overwrite (8603) are the sites that bypass deferral.
+5. F7 re-verified: cache-hit path (4238-4241) returns incomplete entries emplaced at 4272/4297/4352; contract pinned by v22r_b06_tests.cpp TestFailedTextureCacheContract.
+6. WheelSlicer not in CMakeLists (only EditorMain.cpp/EditorApp.cpp/ReHumanPanel.cpp at 431-436; ag_world_editor.cpp at 442 is a 4-line stub) — F13 downgraded to "dead code, blocks future enablement".
+7. EditorWorkspace.h / ag_world_editor.cpp are legacy-header paths not used by the shipping ag3d_editor target (EditorMain.cpp owns WinMain; the second WinMain in the stub target is a separate executable) — documented to avoid future confusion.
+8. Re-swept for anything missed: getenv inventory complete (S4); no unpaired stbi allocations; ReHumanPanel clean apart from F14; EditorWorkspace legacy issues (F12, P4 InputText-reseed at 335-345) noted.
+
+Exhaustion statement: all Editor-scoped sources (EditorApp.cpp/h, EditorMain.cpp/h, ReHumanPanel.cpp/h, WheelSlicer.cpp/h, EditorWorkspace.h, ag_world_editor.cpp) have been read line-by-line; the targeted re-checks above closed every open question from round 1. The remaining uncovered dump volume is third-party (imgui core/backends, imstb_*, stb) and docs/tests, which were page-skimmed and are out of the audit's edit-scope. No further findings emerged in round 3 — the review is exhausted with 3 x P1, 4 x P2, 9 x P3, 8 x P4 findings.
+
+---
+# SUMMARY
+
+**Round 1 (editor audit):** 24 findings. Highest priority:
+- P1 F1 — Impl::Shutdown never unmaps timestamp readback buffers (fires on every clean shutdown).
+- P1 F2 — EditorApp::Initialize failure path destroys Impl without Shutdown → all persistent-mapped upload CBs destroyed while mapped (fires on every shader-load failure).
+- P1 F3 — composite depth barriers hardcode StateBefore instead of consulting depthResourceState (invalid transitions on the default water+post scene).
+- P2 F4 — unguarded frameIndex array reads (12231, 12233, 13133, 13149).
+- P2 F5 — immediate GPU frees in NewScene/LoadScene/Delete/water-rebuild paths bypass the retired-mesh deferral.
+- P2 F6 — first-chance VEH writes editor_crash.txt on every C++ throw (false-positive crash files can fail the v22_verify gate; SymInitialize(invade) in exception dispatch).
+- P2 F7 — CreateTexture caches failed textures and hands the broken entry back on retry (binds GPU handle 0).
+Plus 9 x P3 (retained upload buffers, SRV ring wrap, silent overlay drop, ignored resize results, EditorWorkspace directory_iterator throw, WheelSlicer dead-but-broken code, moved-from ReHuman preview, dead WorldEditorUI, fog-default mismatch) and 8 x P4.
+
+**Verified-good:** whiteTexture alias fix intact; Map/Unmap balance otherwise complete; frameIndex guards present at 7 sites; per-frame allocation hygiene good (hoisted scratch, sand-particle clamp, mip-footprint guard, cloud-noise thread safety); retired-mesh watermark correctly sequenced; crash handlers present with correct GPU-drain ordering in fatal() and shutdown.
+
+**Round 2 (security):** no remote/privilege issues; load-path guards verified; residuals = oversized-section DoS (S1), same-process payload underflow (S3), env-driven screenshot write (S4/F24), log spoofing (S6). Memory-safety items F1/F2/F4/F5/F7 remain the pre-release fixes.
+
+**Round 3 (re-review):** all round-1 open questions re-verified against fresh reads and exhaustive greps (Map/Unmap inventory, frameIndex inventory, retire-site inventory); no new findings; review exhausted.
+
+**Tests:** F:\AG3D\AG3dC++\v22r_b06_tests.cpp (new file; 13 test groups, self-contained, cl /std:c++20) — VERIFIED: compiles clean and prints `RESULT: ALL TESTS PASSED` (exit 0). Pins vertex-layout contracts (48 B MeshVertex / 28 B LineVertex / 1280 B FoliagePhysicsCB), the sand-particle vertex clamp, deterministic noise, picking primitives, particle/billboard geometry bounds, DownscaleRgba tail clamping, the failed-texture-cache contract (F7), the retired-mesh watermark, and the frameIndex guard contract (F4).
+
+**Recommended fix order:** F1 + F2 (shutdown paths, small diffs) → F3 (state-tracked barriers) → F4 (one early-return guard) → F7 (cache-hit null check) → F6 (exception-code filter) → F5 (route frees through retire list) → P3s opportunistically.

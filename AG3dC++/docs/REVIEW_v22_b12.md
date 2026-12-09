@@ -105,3 +105,18 @@ NOTE: changelog claims several P-items fixed (scratch hoisted, albedo handles ca
 - RoadNetwork.cpp: CRITICAL per-vehicle-per-frame cost chain: FollowLane -> ProjectOntoLane -> (a) LaneLength() re-samples max(32, segs*16) EvaluateLane EVERY call (no cache) [RoadNetwork.cpp:751-768] (b) coarse pass max(48, (n-1)*24) EvaluateLane [784-798] (c) 12-iteration ternary search x2 EvaluateLane [803-814]; EACH EvaluateLane does FindLane = O(lanes) LINEAR SCAN [720-721,653-660]. With L lanes, V vehicles: V*(len+coarse+24)*L flops/frame. 100 veh x ~450 samples x 500 lanes = 22M+ ops/frame -> blows 33.3ms. Fix: hash/vector-index lanes by id, cache LaneLength + arc LUT per lane, incremental projection window around previous t, cache LightForLane lane->intersection map [695-718].
 - PopulationSpawner: IsValidSpawnPosition O(entities)/attempt, capped by maxSpawnsPerUpdate - OK at 64/32.
 - TrafficVehicle.h: v22 traffic network prebuilds cumulative/tangent/curvature tables per lane (good); fixed-timestep + ascending-id deterministic. Verify TrafficVehicle.cpp projection uses tables (dump3).
+### src/Editor/EditorApp.cpp READ RESULTS (13.8k lines; file lines = dump2-33065)
+VERIFIED-FIXED (changelog claims hold):
+- P3: overlayLines/overlayVisibleNodes/visibleBuildingsScratch are Impl members (EditorApp.cpp:1182-1184 area) - per-frame scratch allocs GONE.
+- P2: grassTexturePath cached once (Impl member, :1162-1163); per-entity albedo cached via entity.albedoTexturePath (entity.albedoTexture set only on path change) - per-frame LoadTexture GONE.
+- P8: env parsed once (EditorMain). Height texture + terrain paint + water paint uploads revision/dirty-gated (1MB/frame copy GONE). Water refraction copy is viewport-boxed (~scissor), not 8MB full-copy.
+CONFIRMED STILL PRESENT:
+- P7: EditorApp::Impl::Draw() steps ReHuman animator + hair Verlet + 2 springs for EVERY ReHuman entity EVERY frame and DISCARDS the pose ((void)pose; comment admits 'just tick the simulation'). [EditorApp.cpp:44724-44747 area]
+- P5(nuanced): UploadBuildingLod(i,lod) called INSIDE Render3D when a building first draws at a new LOD -> procedural re-emit of full LOD mesh + CreateCommittedResource + upload memcpy MID-FRAME; one-time per (building,LOD) but unbounded count on first approach; no per-frame budget. [EditorApp.cpp:46030-46036]
+- P4: per-frame particle vertex stream rebuild (AppendParticleOctahedron per particle + dust billboards into sandParticleDrawVertices) + ~memcpy into mapped VB; std::sort of dust pointers with DISTANCE RECOMPUTED IN COMPARATOR (O(n log n) sqrt-free but 2 subs/comp). Capped by kMaxSandParticleVertices. [EditorApp.cpp:46150-46223]
+- P10: foliage collider fill loop uses 'continue' (not 'break') after kMaxFoliageColliders - wasted scans, no overflow. [EditorApp.cpp:41532-41541]
+- RebuildCityRoadMeshes: appendPolygon clips EVERY road quad against EVERY cityRoadGrid.boundaryTriangle (AABB early-out + full Sutherland-Hodgman per overlap) - O(pieces x triangles) gen-time hitch on big boundaries; roadIntersectionCuts O(roads x intersections). [EditorApp.cpp:41860-42080]
+- UpdateWaterInteractions: WaterSurfaceExposedAt() called per entity per frame; each call scans ALL entities (AABB early-out) -> O(entities^2) worst case; plus per-entity OBB fallback. [EditorApp.cpp:41755-41820, 41255-41300]
+- Shadow map hard-coded 4096 (CreateShadowResources, no setting). [EditorApp.cpp:41556]
+- CreateObjLoader dedup keys are strings (snprintf+unordered_map<string>) in LoadObjFile - import-time only. [EditorApp.cpp:33720-33810]
+- Render3D buildingFrameParams recomputed per visible building per draw pass x2 (opaque+glass) - O(tiers) each, minor. [EditorApp.cpp:45935-45990, 46090]

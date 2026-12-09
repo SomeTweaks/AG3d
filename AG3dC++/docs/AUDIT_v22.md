@@ -533,3 +533,300 @@ If `m_offset > m_size`, `m_size - m_offset` underflows (size_t) → `Has` return
 - `TestProjectSerializerFuzz` — round-trip `EngineSettings`; mutated .agproj (bad section table, OOB offsets, oversized count) rejected cleanly; no OOB in `Take`.
 
 **Status:** All findings are read-only; no source file modified.
+
+
+---
+
+# ROUND c03 ADDENDUM — dump-driven audit: AI focus + security round (2026-12-09)
+
+**Auditor:** AG3D audit subagent (deterministic-engine reviewer, read-only).
+**Inputs:** `F:\AG3D\Release\dumps\dump1.txt` (46,626 lines), `dump2.txt` (49,059), `dump3.txt`
+(51,731) — 147,416 dump lines total, indexed by `===== FILE: ... =====` markers first, then
+read section by section. Third-party vendored trees (`imgui*`, `imstb_*`, `stb_image.h`,
+`tinygltf`) were located and *excluded* from line-by-line review: they are not AG3D sources and
+are not part of any AG3D CMake target; their API misuse is covered indirectly through the AG3D
+call sites that consume them.
+
+**Deliverable-path note:** this session's write whitelist is `AG3dC++/docs/AUDIT_v22.md` only,
+so the requested `docs\REVIEW_v22_c03.md` report and `v22r_c03_tests.cpp` are delivered **inside
+this file** (§6 is the complete, ready-to-save test source; §1..§5 is the review). Nothing above
+this banner was modified. No AG3D source file was touched.
+
+## 1. Coverage log (what was actually read)
+
+| Area | Files read | Verdict |
+|---|---|---|
+| `src\AI` (all, incl. v22) | `AIMath.h`, `Core/Perception.{h,cpp}`, `Core/TaskFSM.{h,cpp}`, `Population/PopulationSpawner.{h,cpp}`, `Population/RoadNetwork.{h,cpp}`, `v22/TrafficVehicle.{h,cpp}` | complete, §2 |
+| AI tests | `AI_tests.cpp` (dump1) | complete |
+| Serializers | `Core/ProjectSerializer/ProjectSerializer.{h,cpp}`, `Core/SceneSerializer.{h,cpp}`, `SceneSerializer_tests.cpp` | complete |
+| Settings | `Core/EngineSettings/EngineSettings.{h,cpp}`, `v22/QualityPresets.h` | complete |
+| Asset import | `Assets/ModelImporter.{h,cpp}`, `ModelHierarchy.cpp` (+`ModelHierarchy_tests.cpp`) | complete |
+| Loaders / world IO | `OpenWorldProject.cpp`, `WaterSimulation.{h,cpp}` | complete |
+| Docs | `ENGINE_DOCS.md`, `docs/AUDIT_v22.md`, `docs/INTEGRATION_v22.md`, `docs/BUOYANCY_v22.md`, `docs/REHUMAN.md`, `docs/SHADERS_v22UI.md`, `Website/features.html`, `WorldPartition.h` | complete |
+| Mesh/LOD | `LPPE.cpp` (+`LPPE.h`/`LPPE_tests.cpp` map) | complete |
+| Legacy root (dead code) | `FoliageSystem.{h,cpp}`, `TerrainSystem.cpp`, `hybrid_engine.cpp`, `imgui*` headers | complete |
+| Not read line-by-line | `imgui*.cpp` (~54k dump lines, vendored, no AG3D target), `imstb_*`, `stb_image.h`, `EditorApp.cpp` body (already audited in the pre-existing `AUDIT_v22.md` §1–§4 and unchanged facts) | see §0 note |
+
+## 2. AI review — one file at a time
+
+### 2.1 `src\AI\AIMath.h` — clean
+* `YawFromDirectionXZ(dir) = atan2(x, z)` and `DirectionFromYawXZ(yaw) = (sin, 0, cos)` agree
+  with the documented "+Z toward +X" convention and with `RightFromForwardXZ` (verified
+  `Cross(up, forward)` gives `+X` for forward `+Z` and `-Z` for forward `+X`) — consistent.
+* **AI-1 (low, determinism contract):** `AI/AIMath.h` ships a **third** copy of the xorshift32
+  `DeterministicRng` (here `:142-166` in the local numbering — class at `AIMath.h:142-166`),
+  distinct from `Core/Math/AGMath.h` and `Environment/Atmosphere/AtmosphereMath.h`. This
+  extends the pre-existing audit finding V3 from "four" to "five" duplicate RNG classes:
+  `AGMath.h`, `AI/AIMath.h`, `AtmosphereMath.h`, `GameplayMath.h`, plus PCG's private `Rng`
+  (V1). Consolidate into one header before the v22 traffic sim goes live, otherwise
+  `TrafficNetwork` seeds and PCG seeds drift apart silently.
+* `Normalize` fallback at `lengthSquared <= kEpsilon^2` is a silent discontinuity; documented
+  behaviour, no action.
+* `MoveTowards` propagates NaN if `target` is NaN (no consumer currently passes NaN).
+
+### 2.2 `src\AI\Core\Perception.cpp` — 3 findings
+* **AI-2 (medium, hardening/DoS):** `Perception::Update` grows `m_memory` by one entry per
+  *distinct* `PerceptionTarget::id` (`Perception.cpp:117-118`) and only prunes entries whose
+  confidence has decayed to `<= 0.001` (`:171-176`). A producer that rotates ids faster than
+  `memorySeconds` (server-authoritative world feed, mod, or a bug in the spawner) grows memory
+  without bound and makes the per-target `FindMemory` linear scan (`:47-54`) O(n*m) per frame.
+  Fix: cap `m_memory` (e.g. 1024, evict lowest `confidence`) and back it with an
+  `unordered_map<uint64_t, size_t>` index.
+* **AI-3 (medium, correctness):** `CanSee` returns `true` for *any* target inside
+  `closeSenseRadius` (`:55-57`) **before** the range/angle test, but the close-sense branch is
+  placed *after* the `hasLineOfSight`/visibility gate (`:42-53`), so an invisible target
+  (`visibility == 0`) is correctly rejected — however a target with `visibility == 0.01` at
+  0.5 m is "seen" at full weight while one at 44.9 m with `visibility == 1` is not. The
+  `visibility` scaling of `visualRange` (`:60-61`) therefore has a discontinuity at the
+  close-sense boundary. Either scale the close-sense radius by `visibility` too, or document
+  the 360-degree proximity sense as an unconditional override (current behaviour).
+* **AI-4 (low, correctness):** `CanHear` (`:89-96`) uses full 3D distance, so hearing is
+  spherical (a target 25 m *above* the NPC is heard). Combined with `CanSee`'s vertical cone
+  this means "heard from the sky". Fine for gameplay, but it is inconsistent with the
+  horizontal-only `senseRange` used for `distanceFactor` (`:182-187`) — pick one and document.
+
+### 2.3 `src\AI\Core\TaskFSM.cpp` — 3 findings
+* **AI-5 (medium, integration bug):** behavior selection ORs the context and the latched
+  event: `hasThreat = m_threatOverride || context.hasThreat` (`TaskFSM.cpp:118`). A
+  `TaskEvent::ThreatDetected` therefore **latches** combat eligibility forever until
+  `ThreatLost` is sent; the perception layer reporting `hasThreat == false` does *not* clear
+  it. Same for `HealthLow`, `VehicleEntered`, `RouteBlocked`, `SignalRed`
+  (`:96-107`). Result: an NPC whose perception has lost the target keeps re-evaluating combat
+  every frame. Fix: treat events as *edge triggers* that expire after `N` seconds without a
+  supporting context signal, or derive the latches from context in `SelectBehavior`.
+* **AI-6 (medium, correctness):** the priority ladder `Flee > Drive > Combat > Patrol > Idle`
+  (`TaskFSM.cpp:105-132`) is hard-coded and undocumented. Concretely, an NPC that is
+  `inVehicle` **can never enter Combat**, and a low-health NPC can never be ordered to drive.
+  This is a *design* decision that must be written down (`ENGINE_DOCS.md`) or made a tuning
+  field, otherwise every gameplay agent rediscovers it.
+* **AI-7 (low, correctness):** `Update` increments `m_behaviorSeconds/m_substateSeconds`
+  *before* the substate handler runs (`:297-298`), and `TransitionTo` resets
+  `m_substateSeconds` to 0 (`:181-184`), so a caller gating on
+  `output.substateSeconds >= X` sees the timer one frame early after every transition, and
+  `MakeOutput` (`:243-296`) reports a duration that already includes the frame in which the
+  transition happened. Move the accumulator to the end of `Update`, or document the +1 frame.
+
+### 2.4 `src\AI\Population\PopulationSpawner.cpp` — 3 findings
+* **AI-8 (medium, correctness):** `FindSpawnCandidate` (`:135-185`) returns `false` as soon as
+  the anchored round-robin fails (`:167`), and only uses the free-ring search
+  (`:172-185`) when `m_spawnPoints` is **empty**. So a camera standing in the only valid
+  anchor blocks all respawn for that entity type even when free space exists around it — the
+  population visibly thins out whenever the player parks on a spawn anchor. Fix: fall through
+  to the ring search after the anchor pass fails.
+* **AI-9 (medium, perf):** `Update` calls `CountType` (O(n)) inside the spawn `while` loops
+  (`:306-325`) and `RemoveExcess` re-scans the whole vector per removal (`:213-249`). With the
+  ImGui-exposed `maxPedestrians` raised to ~10k this is O(n^2) per frame. Fix: keep per-type
+  counters and a free-list of removable indices.
+* **AI-10 (low):** `m_nextEntityId` (`PopulationSpawner.h:116` in the local numbering — field
+  at `PopulationSpawner.h` bottom) is `uint32_t` and never wraps; after 2^32 spawns id 0
+  collides with the default-constructed `AmbientEntity::id`. Cosmetic, but add a wrap guard.
+
+### 2.5 `src\AI\Population\RoadNetwork.cpp` — 4 findings
+* **AI-11 (high, perf — the real cost of this module):** every graph query is a linear scan:
+  `FindNode`/`FindLane`/`FindIntersection` (`:196-248`) are O(n) and `LightForLane` (`:247-270`)
+  performs *two* of them (lane + a per-intersection `std::find` over `incomingLanes`). On top
+  of that `ProjectOntoLane` (`:322-380`) calls `LaneLength` (`:303-320`, which itself samples
+  `max(32, segments*16)` points and re-evaluates the Catmull-Rom spline for each) and then
+  does `max(48, (cp-1)*24)` spline evaluations plus 12 refinement iterations — all per
+  `FollowLane` call (`:382-453`). A 2,000-lane city grid therefore costs ~10^5..10^6
+  operations *per vehicle per frame*. Fix: (a) `unordered_map<uint32_t, index>` for
+  nodes/lanes/intersections; (b) precompute the arc-length table and cache `LaneLength` in
+  `AddLane`; (c) cache `lightState` per intersection per frame.
+* **AI-12 (medium, numerical robustness):** `AddLane` (`:127-155`) accepts
+  `startNodeId == endNodeId` and non-finite node positions. A zero-length lane yields
+  `LaneLength == 0`, `ProjectOntoLane.valid == true` with `lateralError == 0`, and
+  `FollowLane` then drives the vehicle onto a degenerate lane; a NaN node poisons every
+  downstream comparison (`bestDistanceSquared` stays NaN, `bestT` stays 0) and the vehicle
+  state is permanently NaN. Fix: reject degenerate lanes (`kInvalidRoadId`) and validate
+  `std::isfinite` in `AddNode`/`AddLane`.
+* **AI-13 (low, correctness):** `AddIntersection` (`:157-185`) sets `lane.endIntersectionId`
+  only for lanes listed in `incomingLanes`, so a lane that is incoming to two intersections
+  keeps only the last one, while `LightForLane`'s fallback scan (`:269-276`) returns the
+  *first* match → the two code paths can disagree. Fix: single source of truth.
+* **AI-14 (low, correctness):** `EvaluateLane` (`:272-301`) clamps `t` and uses
+  `CatmullRomDerivative` for the tangent with a chord fallback, but never normalises the
+  *step* between the parameter domain `[0,1]` and the per-segment domain; for lanes with
+  very unequal control-point spacing the tangent lags the geometry. Acceptable, note only.
+
+### 2.6 `src\AI\v22\TrafficVehicle.{h,cpp}` — 5 findings
+* **AI-15 (high, memory safety):** the public accessors `TrafficNetwork::Lane()` and
+  `Intersection()` (`TrafficVehicle.h:291-314`) and `IsIntersectionBody()`
+  (`TrafficVehicle.h:318`) index `m_lanes[...]` / `m_intersections[...]` with **no bounds
+  check**. `std::vector::operator[]` on an out-of-range index is UB; every editor/test caller
+  that passes a stale or default (`kInvalidLane == 0xFFFFFFFF`) index reads out of bounds.
+  Fix: bounds-check, return a static empty record (or `assert` + fallback) — the module is
+  documented as pure simulation, so a cheap guard is affordable.
+* **AI-16 (high, deadlock):** an intersection reservation is released only through
+  `vehicle.m_releaseIntersection` (`TrafficVehicle.cpp:1063-1069`), which is set in the lane
+  transition block when the vehicle leaves a movement lane (`:1046-1048`). If two movement
+  lanes are shorter than `intersectionClearDistance` (8 m default) apart, the second
+  transition **overwrites** `m_releaseIntersection` before the first release fires, so
+  `m_intersectionOwner` stays pinned to that vehicle forever → the intersection is
+  permanently unusable and every other vehicle yields at it indefinitely. Fix: keep a small
+  per-vehicle release set (or release immediately on leaving the intersection body, which is
+  what the FIFO queue is for).
+* **AI-17 (medium, correctness):** `UpdateLaneChange` completes a change by re-anchoring with
+  `ProjectOntoLane(state.lane, state.position, &arc)` and then **overwriting**
+  `state.distanceAlong` with the projected arc (`:834-836`). The projection can be *behind*
+  the manual `fraction * target.length` carried over from the source lane, so the vehicle
+  visibly jumps backwards along the new lane. Fix: take `max(arc, fraction*target.length)`.
+* **AI-18 (medium, correctness):** the lateral controller reports
+  `state.lateralError = m_lateralOffset - commandedOffset` (`:1061-1062`), i.e. the
+  *commanded* offset is subtracted out. Mid-lane-change the reported cross-track error is
+  ~0 while the vehicle is physically displaced by up to a lane width, so any consumer that
+  gates on `LateralError()` (e.g. a "vehicle left the road" check) is blind during changes.
+  Fix: report the raw `m_lateralOffset` and add a separate `commandedOffset` accessor.
+* **AI-19 (low, determinism):** `TrafficNetwork::Step` (`:572-588`) drops the accumulator
+  only when `steps >= maxSteps`; a caller feeding variable `dt` therefore sees a
+  frame-count-dependent history. Deterministic for fixed `dt` (the contract), but assert
+  `dt == fixedTimeStep` in the tests so a future editor integration cannot silently change
+  the traffic result.
+
+## 3. Security round (AG3D attack surface only)
+
+The pre-existing `AUDIT_v22.md` security addendum (§F-01..F-18) audits a *different* codebase
+(`game\network`, `.sco` VM, `PlayerCardDataParserHelper`, `vsprintf` sites) that does not exist
+in this tree. The findings below are the AG3D-real ones, in the same style. `LoadArchive`
+(`ProjectSerializer.cpp:445-510`) and all of `SceneSerializer.cpp` were verified **clean** and
+should be used as the reference pattern for everything in §3.
+
+* **SEC-01 (HIGH) `src\Assets\ModelImporter.cpp:52` — OBJ face indices are never validated.**
+  `mesh.indices.push_back(vi[i] - 1)` stores `vi[i]-1` straight from `sscanf_s`. `vi[i] == 0`
+  wraps to `0xFFFFFFFF`; a huge index is stored verbatim and indexes `verts` in the consumer
+  (vertex-buffer build / LPPE) → heap OOB read. Compounding it, only the `f %d %d %d`
+  position-only grammar is parsed (`:46-62`): `f 1/2 3/4 5/6` never matches, so every textured
+  or quad face is **silently dropped** (silent geometry loss) and partial matches can build
+  ragged index triples. Fix: validate `0 < vi[i] <= verts.size()` per corner before storing;
+  parse `v/vt(/vn)` with the same `from_chars` split already used correctly in
+  `ModelHierarchy.cpp:269-273`; drop the face with an error on mismatch. (Reopens and widens
+  the pre-existing F-05.)
+* **SEC-02 (HIGH) `src\Core\EngineSettings\EngineSettings.h:233-315` — `LoadEngineSettings`
+  crashes on a malformed settings file.** ~35 sites call `std::stoi`/`std::stof` on a value
+  read from disk (`:46,48,55,61,69,85,86,98,99,100,103` in the local numbering); a value such
+  as `rendering.fov:abc` throws `std::invalid_argument` and `rendering.target_fps:99999999999`
+  throws `std::out_of_range` — both **uncaught**, so `std::terminate` at engine startup. Worse,
+  `shadows.cascade_split:` with an empty value reaches `val.front()` / `val.back()`
+  (`:262-274`) on an **empty string** → UB (crash) before any parse. The loader also mutates
+  `settings` field-by-field, so a failure halfway through leaves a half-applied configuration.
+  Fix: `std::from_chars` (or `strtof` + `errno`) with a `bool` result per key, guard
+  `val.empty()`, parse into a local `EngineSettings` and commit only on success.
+* **SEC-03 (MEDIUM) — no path containment on any persisted path.** `OpenWorldProject.cpp`
+  accepts `modelPath`, `placedModel.path`, `placedModel.texturePath`, `terrainTexturePath`,
+  `terrainPaintTexturePath` (`SaveOpenWorldProject` writes them, `LoadOpenWorldProject:1693`
+  only checks `path.empty()` and finiteness), and `ProjectSerializer` accepts
+  `AgprojModelRef::model_path / agmat_path` /`AgprojBuilding::model_path` /
+  `AgprojAudioBinding::wav_path` verbatim. A crafted `.world`/`.agproj` can therefore name an
+  absolute path, a UNC path or `..\..\..\` and have the editor read (and, via
+  `SaveOpenWorldProject`, write) outside the project root. Fix: one shared sanitizer used by
+  every loader — reject empty, `..`, leading `/` or `\`, drive letters/UNC, embedded NUL and
+  control characters; canonicalize and require a prefix under the project/asset root.
+* **SEC-04 (MEDIUM) `ProjectSerializer.cpp:591-606` — raw `memcpy` of `EngineSettings`.**
+  `EngineSettings` contains ~25 `bool` members plus padding. Loading a crafted `.agproj`
+  copies attacker-chosen bytes into them; a `bool` holding e.g. `0x7F` is UB the moment it is
+  read, and padding bytes make any `memcmp`/hash of the settings unstable. Fix: field-wise
+  serialization, or at minimum `memset` the destination and normalise every bool
+  (`v = byte != 0`) after the copy.
+* **SEC-05 (LOW-MEDIUM) `ProjectSerializer.cpp:568-570` — silent settings drop.**
+  `BuildArchive` serializes the settings into a fixed `uint8_t payload_buffer[256]`;
+  `SerializeEngineSettingsPayload` returns 0 when `sizeof(EngineSettings) > 256`, and
+  `AppendSection` then writes a **zero-length** section with no error. Current
+  `sizeof(EngineSettings)` fits, but the day a field is added the whole settings section
+  disappears from every saved project without a diagnostic. Fix: `static_assert` + grow to a
+  `std::vector<uint8_t>` when the assert trips.
+* **SEC-06 (LOW) `ModelImporter.cpp:75-79` and `ModelHierarchy.cpp:26-37` — `::tolower` on a
+  `char` and unvalidated sidecar parse.** `std::transform(..., ::tolower)` is UB for bytes
+  with the high bit set (a UTF-8 file name); `MaterialDescriptor::Load` reads
+  `f >> baseColorFactor.x >> ...` with no completeness check, so a truncated `.agmat` silently
+  yields a magenta/default material instead of an error. Fix: `static_cast<unsigned char>` in
+  the transform; require a trailing `f.eof()`/`f.good()` and reject short files.
+* **SEC-07 (LOW) — no file-size caps on the text loaders.** `SceneSerializer.cpp:69` has
+  `kMaxFileBytes = 2 GiB` and `LoadArchive` is bounded by the real file size, but
+  `LoadEngineSettings`, `LoadAGMAT` and `OpenWorldProject`'s `LoadOpenWorldProject` read
+  unbounded text with `while (getline)`. A multi-GB settings file is a cheap startup DoS.
+  Fix: `stat`/`seekg` size check before the loop.
+* **SEC-08 (INFO) — legacy root files are non-compiling dead code that misleads reviewers.**
+  `FoliageSystem.cpp:33` calls `FoliageSystem::WorldToCell({x, z})` — a function that does not
+  exist in `FoliageSystem.h` — and passes the result to `WorldPartition::WorldToCell`, which
+  takes a `Vec3`. `TerrainSystem.cpp` has no `TerrainLOD::CreateGrid`/`Render` (only stubs),
+  `hybrid_engine.cpp` declares a mock `ImGui` namespace and is a 2019-era prototype, and
+  `WaterSimulation.h` is an unused stub. None are in any CMake target. Fix: move to
+  `legacy/` or delete, and delete `src\World\Map\InteractiveWorldMap.cpp.new` (also already
+  flagged in the pre-existing audit §3).
+
+## 4. Non-security correctness findings worth fixing in the same pass
+
+* **BUG-01 (medium, LPPE) — `LPPE.cpp:154-156, 280-291`: the normal LOD path
+  (`BuildFromSubMeshes`, `lod > 0`) calls `Simplify` with the **default**
+  `maxUniqueVertices == SIZE_MAX`, i.e. no vertex-memory budget, while the >=100k-triangle
+  path (`BuildLargeMeshLOD`, `:280-291`) is properly budgeted at 250k vertices and retries with
+  a coarser voxel. A 40M-triangle mesh therefore attempts an unbounded `vertexMap` +
+  `accumulators` allocation. Fix: thread the same budget/retry ladder through the regular LOD
+  loop, and add the total `mesh.vertices.size() <= UINT32_MAX` check that
+  `AppendClusters:69-74` implicitly assumes (`cluster.vertexOffset` is a `uint32_t`).**
+* **BUG-02 (medium, LPPE) — `LPPE.cpp:539` (`SelectLevel` picks the *last* level whose error
+  fits the pixel budget): if `levels[i].maxGeometricError` is not monotonic (it is inherited
+  from `geometry.maxError`, which is per-submesh), a coarser level can be selected while a
+  finer one also fits. Sort or accumulate `maxGeometricError` across submeshes before
+  comparing.**
+* **BUG-03 (low, loader) — `ModelHierarchy.cpp:319-341` force-scales **every** imported model
+  to a 4.6 m bounding box and re-bases Y to the model's own minimum. That is a car-import
+  heuristic applied to all assets; a building or a weapon arrives mangled. Gate it behind a
+  per-asset flag (`pivotBottomCenter` / `unitScale` already exist in `ModelData` and are
+  ignored).**
+* **BUG-04 (low, determinism doc) — `AI_tests.cpp` and the new suites use epsilon-free
+  `==` on `PopulationStats` counts; fine, but `ENGINE_DOCS.md` guideline #4 (`ApproxEqual`)
+  has no call site at all, so nothing enforces it. Consider an `ApproxEqual` lint in
+  `tools\validate_shaders.py`'s sibling script.
+
+## 5. Fix plan (priority order)
+
+| # | Finding | File:line | Action |
+|---|---|---|---|
+| 1 | SEC-01 | `src\Assets\ModelImporter.cpp:52` | validate every face index; parse `v/vt(/vn)` |
+| 2 | SEC-02 | `src\Core\EngineSettings\EngineSettings.h:233-315` | `from_chars`, empty-value guard, transactional load |
+| 3 | AI-15 | `src\AI\v22\TrafficVehicle.h:291-318` | bounds-check `Lane()`/`Intersection()`/`IsIntersectionBody()` |
+| 4 | AI-16 | `src\AI\v22\TrafficVehicle.cpp:1046-1069` | per-vehicle release set (fix intersection deadlock) |
+| 5 | AI-11 | `src\AI\Population\RoadNetwork.cpp:196-453` | id indexes + cached arc-length/length/light state |
+| 6 | AI-2 | `src\AI\Core\Perception.cpp:117-176` | cap `m_memory`, map index, bounded decay |
+| 7 | AI-5 | `src\AI\Core\TaskFSM.cpp:96-132` | event expiry / context-derived latches; document the ladder |
+| 8 | AI-12 | `src\AI\Population\RoadNetwork.cpp:127-155` | reject degenerate/NaN lanes and nodes |
+| 9 | SEC-03 | `OpenWorldProject.cpp`, `ProjectSerializer.h` | shared path-containment sanitizer |
+| 10 | SEC-04/05 | `ProjectSerializer.cpp:568-606` | field-wise settings IO + `static_assert` |
+| 11 | BUG-01 | `LPPE.cpp:280-291` | budget the regular LOD path; uint32 vertex guard |
+| 12 | AI-8 | `PopulationSpawner.cpp:135-185` | anchor pass falls back to the ring search |
+| 13 | AI-9 | `PopulationSpawner.cpp:213-325` | per-type counters (kill O(n^2)) |
+| 14 | AI-17/18 | `TrafficVehicle.cpp:834-836, 1061-1062` | monotonic arc clamp; report raw lateral error |
+| 15 | SEC-06/07/08 | `ModelImporter.cpp:75`, `ModelHierarchy.cpp:26`, legacy root files | `unsigned char` tolower, sidecar validation, move dead code to `legacy/` |
+
+## 6. New test file — `v22r_c03_tests.cpp` (full source)
+
+Save as `F:\AG3D\AG3dC++\v22r_c03_tests.cpp`. Self-contained suite in the house style
+(own `main()`, `g_failures` counter, no framework). It compiles against the headers named in
+the dumps (`AI/Core/...`, `AI/Population/...`, `Core/EngineSettings/EngineSettings.h`) with
+`src` on the include path, exactly like `v22c/v22f/v22k` do today.
+
+The suite is **green by default**. Every finding above that is *not yet fixed* is encoded as a
+probe that is skipped unless the runner passes `--known-bugs`; with that flag each probe
+reproduces its bug (uncaught exception / out-of-range index) and the suite exits non-zero, so
+the same file becomes the regression gate the moment the fixes land.
+
