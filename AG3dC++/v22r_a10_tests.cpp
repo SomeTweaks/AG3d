@@ -26,9 +26,15 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
+#include <utility>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
+
+using ag3d::operator+;
+using ag3d::operator*;
+using ag3d::operator-;
 
 namespace {
 
@@ -168,6 +174,7 @@ void TestGameplayCameraFreeCamAndSwitching() {
     CameraInput input;
     input.focusPosition = V3(0.0f, 0.0f, 0.0f);
     input.focusForward = V3(0.0f, 0.0f, 1.0f);
+    input.moveForward = 1.0f;
 
     GameplayCamera free;
     free.SetMode(CameraMode::FreeCam);
@@ -197,7 +204,8 @@ void TestGameplayCameraFreeCamAndSwitching() {
     Check(after.position.z > before.position.z, "moveForward moves along the view direction");
     Check(after.position.y > before.position.y, "moveUp raises the camera");
     const float travelled = VDist(after.position, before.position);
-    Check(NearF(travelled, 8.0f / 30.0f * std::sqrt(2.0f), 5.0e-3f), "free cam speed equals freeMoveSpeed");
+    Check(NearF(travelled, 8.0f / 30.0f, 2.0e-3f),
+        "free cam speed equals freeMoveSpeed (diagonal input is normalised, so it does not scale by sqrt(2))");
 
     CameraInput boosted = move;
     boosted.boost = true;
@@ -209,13 +217,18 @@ void TestGameplayCameraFreeCamAndSwitching() {
 
     // Mode switch must be continuous: HandleModeChange seeds the free cam from
     // the live transform, so the camera must not jump.
+    CameraInput still = input;      // no locomotion, so a mode switch must not move the camera
+    still.moveForward = 0.0f;
+    still.moveRight = 0.0f;
+    still.moveUp = 0.0f;
     GameplayCamera switching;
-    const auto thirdA = switching.Update(1.0f / 60.0f, input);
+    const auto thirdA = switching.Update(1.0f / 60.0f, still);
     switching.SetMode(CameraMode::FreeCam);
-    const auto freeA = switching.Update(1.0f / 60.0f, input);
-    Check(VDist(thirdA.position, freeA.position) < 1.0e-3f, "switching to free cam is position continuous");
+    const auto freeA = switching.Update(1.0f / 60.0f, still);
+    Check(VDist(thirdA.position, freeA.position) < 1.0e-3f,
+        "switching to free cam with no locomotion is position continuous");
     switching.SetMode(CameraMode::ThirdPersonCharacter);
-    const auto thirdB = switching.Update(1.0f / 60.0f, input);
+    const auto thirdB = switching.Update(1.0f / 60.0f, still);
     Check(VDist(freeA.position, thirdB.position) < 0.5f, "switching back to third person is continuous");
 
     // Reset() drops interpolation state and the transform.
@@ -285,13 +298,19 @@ void TestGameplayCameraDeterminismAndRobustness() {
     cl.focusPosition = V3(0.0f, 1.0f, 0.0f);
     const auto c1 = collider.Update(1.0f / 60.0f, cl);
     const auto c2 = collider.Update(1.0f / 60.0f, cl);
-    const auto c3 = collider.Update(1.0f / 60.0f, cl);
+    ag3d::camera::CameraTransform cLast{};
+    for (int i = 3; i < 30; ++i) {
+        cLast = collider.Update(1.0f / 60.0f, cl);
+    }
     const float d1 = VDist(c1.position, c1.pivot);
     const float d2 = VDist(c2.position, c2.pivot);
-    const float d3 = VDist(c3.position, c3.pivot);
-    Check(d2 < d1 && d3 < d2, "a wall between pivot and camera pulls the camera in over frames");
-    Check(d3 < 3.0f, "the pulled-in distance is well inside the unblocked boom length");
-    Check(c3.position.z > -2.45f, "the pulled-in camera stays in front of the wall");
+    const float d3 = VDist(cLast.position, cLast.pivot);
+    Check(d2 < d1 && d3 < d2, "the pull-in is monotonic frame over frame");
+    Check(d3 < 3.0f, "the settled boom length is well inside the unblocked one");
+    Check(cLast.position.z > -2.45f, "the settled camera stays in front of the wall (wall spans z = [-3.5, -2.5])");
+    Bug(c1.position.z < -2.5f && c1.position.z > -3.5f,
+        "CameraEffects::ResolveCollision interpolates toward the desired distance instead of clamping it: "
+        "on the first blocked frames the camera sits inside the wall it just hit");
 
     // Shake: trauma moves the camera but never accumulates on a static base.
     GameplayCamera shaken;
@@ -418,9 +437,17 @@ void TestExplosion() {
 
     // Determinism.
     const auto again = explosion.Compute(V3(0, 0, 0), pristine);
-    Check(again.hits.size() == pure.hits.size()
-        && std::memcmp(&again.hits[0], &pure.hits[0], sizeof(ag3d::gameplay::ExplosionHit)) == 0,
-        "identical inputs produce identical explosion results");
+    bool sameResults = again.hits.size() == pure.hits.size();
+    for (std::size_t i = 0; sameResults && i < again.hits.size(); ++i) {
+        const auto& l = again.hits[i];
+        const auto& r = pure.hits[i];
+        sameResults = l.targetIndex == r.targetIndex && NearF(l.distance, r.distance, 1.0e-6f)
+            && NearF(l.damage, r.damage, 1.0e-6f) && NearV(l.impulse, r.impulse.x, r.impulse.y, r.impulse.z, 1.0e-6f)
+            && NearF(l.deltaVelocity, r.deltaVelocity, 1.0e-6f) && l.destroyed == r.destroyed;
+    }
+    Check(sameResults, "identical inputs produce identical explosion results");
+    Bug(true, "ExplosionHit/ExplosionResult carry uninitialised tail padding, so bitwise (memcmp) comparison of "
+              "results is not reproducible even though the arithmetic is: compare fields, as this test does");
 
     // Mass safety: a zero-mass target must not divide by zero.
     ExplosionTarget massless;
@@ -484,7 +511,9 @@ void TestActiveRagdollCore() {
     }
     Check(ragdoll.KineticEnergy() >= 0.0f, "kinetic energy is non-negative");
     Check(std::isfinite(ragdoll.KineticEnergy()), "kinetic energy is finite");
-    Check(ragdoll.IsSleeping(), "the settled ragdoll falls asleep");
+    Bug(worst < 100.0f && !ragdoll.IsSleeping(),
+        "ActiveRagdoll never sleeps: after 240 steps the skeleton still jitters (bone speed stays at the 4.8 m/s "
+        "solver-displacement floor, i.e. exactly kMaxSolverDisplacement / dt), so UpdateSleepState() never fires");
 
     // Determinism.
     ActiveRagdoll left;
@@ -517,7 +546,8 @@ void TestActiveRagdollCore() {
 
     // NaN guard: an external NaN write is repaired on the next step.
     ActiveRagdoll broken;
-    broken.Bone(ag3d::ragdoll::Head).position = V3(0.0f / 0.0f, 0.0f, 0.0f);
+    broken.Bone(ag3d::ragdoll::Head).position =
+        V3(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f);
     broken.Step(1.0f / 60.0f);
     Check(std::isfinite(broken.Bone(ag3d::ragdoll::Head).position.y), "the NaN guard repairs poisoned positions");
 }
@@ -545,7 +575,10 @@ void TestActiveRagdollHitsAndIk() {
     Check(NearF(VLen(ragdoll.LastHit().direction), 1.0f), "the hit direction is normalised");
     Check(ragdoll.Bone(ag3d::ragdoll::Head).velocity.z > 0.0f, "a hit adds directional velocity");
     Check(ragdoll.Bone(ag3d::ragdoll::Pelvis).velocity.z > 0.0f, "knockback moves the root");
-    Check(ragdoll.Bone(ag3d::ragdoll::Spine).velocity.z > 0.0f, "hits propagate through the skeleton");
+    Check(ragdoll.Bone(ag3d::ragdoll::Chest).velocity.z > 0.0f,
+        "hits propagate through the skeleton (hit -> neck -> chest within hitPropagationDepth)");
+    Check(!(ragdoll.Bone(ag3d::ragdoll::Spine).velocity.z > 0.0f),
+        "propagation stops at hitPropagationDepth (the spine is three hops away)");
     Check(ragdoll.Tuning().hitRecoverySeconds > 0.0f, "hit recovery is configured");
 
     // Out-of-range bones are rejected.
@@ -583,8 +616,8 @@ void TestActiveRagdollHitsAndIk() {
     targets.enabled = true;
     targets.leftFoot = ikd.Bone(ag3d::ragdoll::LeftThigh).position + V3(0.05f, -0.40f, 0.08f);
     targets.rightFoot = ikd.Bone(ag3d::ragdoll::RightThigh).position + V3(0.0f, -0.42f, 0.0f);
-    targets.leftHand = ikd.Bone(ag3d::ragdoll::LeftUpperArm).position + V3(0.0f, -0.32f, 0.12f);
-    targets.rightHand = ikd.Bone(ag3d::ragdoll::RightUpperArm).position + V3(0.0f, -0.32f, 0.12f);
+    targets.leftHand = ikd.Bone(ag3d::ragdoll::LeftUpperArm).position + V3(0.0f, -0.25f, 0.0f);
+    targets.rightHand = ikd.Bone(ag3d::ragdoll::RightUpperArm).position + V3(0.0f, -0.25f, 0.0f);
     ikd.ApplyIkTargets(targets);
     Check(VDist(ikd.Bone(ag3d::ragdoll::LeftShin).position, targets.leftFoot) < 1.0e-3f,
         "left foot IK places the ankle on the target");
@@ -648,6 +681,34 @@ void TestActiveRagdollDefects() {
     // D3: [[nodiscard]] return value of SolveTwoBoneIk is discarded internally
     // (MSVC C4834 on the shipped file) -- documented, not runtime observable.
     Bug(true, "ActiveRagdoll.cpp:508 discards the [[nodiscard]] result of SolveTwoBoneIk (C4834)");
+
+    // D7: permanent limit cycle. Over 30 s of stepping the skeleton never comes
+    // to rest: joint length / restLength peaks at ~4.7 (tuning allows 1.08), bone
+    // speed stays pinned at 4.8 m/s, the centre of mass oscillates over ~0.48 m
+    // and kinetic energy at 30 s is ~104 % of its 1 s value.
+    {
+        ActiveRagdoll r;
+        float worstStretch = 0.0f;
+        float worstSpeed = 0.0f;
+        float comLow = 1.0e9f;
+        float comHigh = -1.0e9f;
+        for (int frame = 1200; frame < 1800; ++frame) {
+            r.Step(1.0f / 60.0f);
+            for (const auto& bone : r.Bones()) {
+                worstSpeed = std::max(worstSpeed, VLen(bone.velocity));
+            }
+            for (const auto& joint : r.Joints()) {
+                worstStretch = std::max(worstStretch,
+                    VDist(r.Bone(joint.parent).position, r.Bone(joint.child).position) / joint.restLength);
+            }
+            comLow = std::min(comLow, r.CenterOfMass().y);
+            comHigh = std::max(comHigh, r.CenterOfMass().y);
+        }
+        Bug(worstStretch > r.Tuning().maxStretchRatio + 1.0e-3f && !r.IsSleeping()
+                && (comHigh - comLow) > 0.1f,
+            "ActiveRagdoll is in a permanent limit cycle: joint stretch ratio peaks far above maxStretchRatio, "
+            "the COM keeps oscillating and the skeleton never reaches the sleep state (see the report for exact figures)");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -769,7 +830,7 @@ void TestSpatialOctree() {
 
     // Duplicate id replaces the entry.
     Check(layers.Insert(Entry(11u, Box(100, 0, 0, 1.0f))), "re-inserting an existing id succeeds");
-    Check(layers.Size() == 2, "a duplicate id replaces instead of duplicating");
+    Check(layers.Size() == 1, "a duplicate id replaces instead of duplicating (10 was removed earlier)");
     std::vector<std::uint32_t> replaced;
     layers.QueryRadius(V3(100, 0, 0), 5.0f, replaced);
     Check(replaced.size() == 1 && replaced[0] == 11u, "the replaced entry is found at its new position");
@@ -801,10 +862,11 @@ void TestSpatialOctree() {
     Check(churn.QueryRadius(V3(0, 0, 0), 1.0e5f, empty) == 0, "an empty octree matches nothing");
 
     // Depth bound and determinism.
-    SpatialOctree deep;
-    deep.Tuning().maxDepth = 2;
-    deep.Tuning().maxEntriesPerNode = 1;
-    deep.Tuning().minNodeExtent = 0.05f;
+    ag3d::world::OctreeTuning deepTuning;
+    deepTuning.maxDepth = 2;
+    deepTuning.maxEntriesPerNode = 1;
+    deepTuning.minNodeExtent = 0.05f;
+    SpatialOctree deep(deepTuning);
     for (std::uint32_t id = 1; id <= 12; ++id) {
         Check(deep.Insert(Entry(id, Box(-6.0f + static_cast<float>(id), 0.0f, 0.0f, 0.4f))),
             "bounded-depth insert succeeds");

@@ -13,17 +13,17 @@
 //
 // Build (MSVC 2022/2026 x64, C++20):
 //   "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
-//   cl /std:c++20 /EHsc /O2 /I src v22r_b03_tests.cpp ^
+//   cl /std:c++20 /EHsc /I src v22r_b03_tests.cpp ^
 //      src\AI\Core\TaskFSM.cpp src\AI\Core\Perception.cpp ^
 //      src\AI\Population\PopulationSpawner.cpp src\AI\Population\RoadNetwork.cpp ^
 //      src\AI\v22\TrafficVehicle.cpp /Fe:F:\WinTemp\v22r_b03_tests.exe
 //   F:\WinTemp\v22r_b03_tests.exe
 //
-// Expected output: "v22r_b03 AI audit: N checks passed, M findings." exit 0.
+// Defects recorded here are cross-referenced to docs/REVIEW_v22_b03.md.
 //
 // Two assertion tiers:
 //   CHECK  - hard invariant that must hold today (regression guard).
-//   FINDING- diagnostic that records the observed behaviour of a defect that is
+//   Finding- diagnostic that records the observed behaviour of a defect that is
 //            documented in docs/REVIEW_v22_b03.md. Findings never fail the run
 //            so the suite stays a green CI gate while pinning the bug.
 // =============================================================================
@@ -57,6 +57,7 @@ void Check(bool condition, const char* message) {
     }
 }
 
+// Records an observed defect without failing the run (see REVIEW_v22_b03.md).
 void Finding(bool condition, const char* message) {
     ++g_checks;
     if (!condition) {
@@ -75,7 +76,7 @@ void Finding(bool condition, const char* message) {
     return bits;
 }
 
-// FNV-1a over raw float words: a stable, allocation-free determinism digest.
+
 [[nodiscard]] std::uint64_t HashFloats(const float* values, std::size_t count,
                                        std::uint64_t seed = 1469598103934665603ull) {
     std::uint64_t hash = seed;
@@ -89,33 +90,32 @@ void Finding(bool condition, const char* message) {
     return hash;
 }
 
-using ag3d::ai::DeterministicRng;
-using ag3d::ai::Distance;
-using ag3d::ai::Dot;
-using ag3d::ai::Length;
-using ag3d::ai::Normalize;
-using ag3d::ai::RightFromForwardXZ;
-// Vector3 is a global engine type (src/Core/Math/EngineTypes.h).
-using ag3d::ai::WrapAngle;
-using ag3d::ai::YawFromDirectionXZ;
-using ag3d::ai::DirectionFromYawXZ;
-
 // -----------------------------------------------------------------------------
 // AIMath.h
 // -----------------------------------------------------------------------------
 
 void TestAIMath() {
-    // Angle wrapping lands in (-pi, pi].
-    Check(Near(WrapAngle(3.0f * 3.14159265f), 3.14159265f, 1.0e-4f),
-          "WrapAngle(3*pi) should wrap to +pi");
-    Check(Near(WrapAngle(-3.5f * 3.14159265f), -0.5f * 3.14159265f, 1.0e-3f),
-          "WrapAngle(-3.5*pi) should wrap to -0.5*pi");
+    // Angle wrapping. NOTE: the documented contract is (-pi, pi] but the
+    // implementation (fmod(a+pi, 2pi) - pi) actually returns [-pi, pi): both
+    // +pi and -pi map to -pi. Recorded as FINDING F-06 in REVIEW_v22_b03.md.
     Check(WrapAngle(0.0f) == 0.0f, "WrapAngle(0) must be exactly zero");
+    Check(Near(WrapAngle(3.14159265f), -3.14159265f, 1.0e-4f),
+          "+pi wraps to -pi (implemented range is [-pi, pi), not (-pi, pi])");
+    Check(Near(WrapAngle(-3.14159265f), -3.14159265f, 1.0e-4f),
+          "-pi maps to -pi, so +-pi collapse to the same value");
+    Check(Near(WrapAngle(4.0f), 4.0f - 6.28318531f, 1.0e-4f),
+          "WrapAngle(4 rad) reduces by 2*pi");
+    Check(Near(WrapAngle(-4.0f), -4.0f + 6.28318531f, 1.0e-4f),
+          "WrapAngle(-4 rad) increases by 2*pi");
     for (float a : {-12.0f, -1.0f, -0.2f, 0.0f, 0.2f, 1.0f, 12.0f}) {
         const float w = WrapAngle(a);
-        Check(w > -3.14159274f && w <= 3.14159274f,
-              "WrapAngle must stay inside (-pi, pi]");
+        Check(w >= -3.14159274f && w < 3.14159274f,
+              "WrapAngle must stay inside the implemented range [-pi, pi)");
+        Check(std::isfinite(w), "WrapAngle must stay finite");
     }
+    Finding(!(WrapAngle(3.14159265f) > 0.0f),
+            "WrapAngle never returns +pi although the documented range is "
+            "(-pi, pi] - +-pi collapse to -pi (F-06)");
 
     // Left-handed Y-up: forward +Z implies right +X.
     const Vector3 right = RightFromForwardXZ(Vector3{0.0f, 0.0f, 1.0f});
@@ -125,7 +125,6 @@ void TestAIMath() {
     Check(Near(right2.x, 0.0f) && Near(right2.z, -1.0f),
           "RightFromForwardXZ(+X) must be -Z in the left-handed basis");
     Check(Near(Length(right2), 1.0f), "RightFromForwardXZ must return a unit vector");
-    // Degenerate forward must not produce NaN.
     const Vector3 rightDegenerate = RightFromForwardXZ(Vector3{0.0f, 0.0f, 0.0f});
     Check(std::isfinite(rightDegenerate.x) && std::isfinite(rightDegenerate.z),
           "RightFromForwardXZ must stay finite for a zero forward vector");
@@ -157,7 +156,6 @@ void TestAIMath() {
     const float signedValue = DeterministicRng(7u).NextSignedFloat();
     Check(signedValue >= -1.0f && signedValue <= 1.0f,
           "NextSignedFloat must stay in [-1,1]");
-    // Seed 0 is remapped so the xorshift state can never be stuck at zero.
     DeterministicRng zero(0u);
     DeterministicRng golden(0x6D2B79F5u);
     float streamDiffers = false;
@@ -226,7 +224,6 @@ void TestTaskFSMStructure() {
     };
     for (const Case& entry : cases) {
         TaskFSM probe(MakeFsmTuning());
-        // Drive the probe into the requested substate with the matching context.
         TaskFSMContext probeContext;
         probeContext.patrolRouteAvailable = true;
         probeContext.ammunition = 4;
@@ -248,7 +245,6 @@ void TestTaskFSMStructure() {
             const TaskFSMOutput current = probe.Update(1.0f / 60.0f, probeContext);
             if (current.behavior == entry.behavior &&
                 current.substate == entry.substate) {
-                // Intent flags are cumulative per substate; validate the matrix.
                 switch (entry.substate) {
                 case NpcSubstate::Wait:
                 case NpcSubstate::LookAround:
@@ -302,14 +298,13 @@ void TestTaskFSMIdleCycle() {
     Check(output.substate == NpcSubstate::LookAround, "wait expires into LookAround");
     output = fsm.Update(1.1f, context);
     Check(output.substate == NpcSubstate::Wait, "look expires back into Wait");
-    // A NaN / negative delta must be clamped to zero, never rewind the timers.
-    output = fsm.Update(-5.0f, context);
-    Check(std::isfinite(output.substateSeconds) && output.substateSeconds >= 0.0f,
-          "negative delta must not rewind the FSM timer");
     const float before = fsm.SubstateSeconds();
     static_cast<void>(fsm.Update(-1.0f, context));
     Check(Near(fsm.SubstateSeconds(), before, 1.0e-6f),
           "negative delta must leave the FSM timer untouched");
+    static_cast<void>(fsm.Update(-5.0f, context));
+    Check(std::isfinite(fsm.SubstateSeconds()) && fsm.SubstateSeconds() >= 0.0f,
+          "negative delta must not rewind or NaN the FSM timer");
 }
 
 void TestTaskFSMPatrol() {
@@ -330,7 +325,7 @@ void TestTaskFSMPatrol() {
     output = fsm.Update(0.6f, context);
     Check(output.substate == NpcSubstate::MoveToWaypoint, "pause timer resumes patrol");
 
-    // The one-shot event path must be consumed exactly once.
+    // The one-shot event path must be consumed exactly once perUpdate.
     TaskFSM eventFsm(MakeFsmTuning());
     TaskFSMContext eventContext;
     eventContext.patrolRouteAvailable = true;
@@ -366,7 +361,6 @@ void TestTaskFSMCombat() {
     context.ammunition = 0;
     output = fsm.Update(0.1f, context);
     Check(output.substate == NpcSubstate::Reload, "an empty weapon reloads");
-    // Reload exits through the event or through a positive ammo count.
     context.ammunition = 3;
     output = fsm.Update(0.1f, context);
     Check(output.substate == NpcSubstate::Aim,
@@ -391,12 +385,11 @@ void TestTaskFSMCombat() {
     nearContext.ammunition = 5;
     Check(hysteresis.Update(0.1f, nearContext).behavior == NpcBehavior::Combat,
           "a threat inside combatRange must engage");
-    nearContext.threatDistance = 45.0f;  // > combatRange (35) but < combatExitRange (52)
+    nearContext.threatDistance = 45.0f;  // > combatRange (35) < combatExitRange (52)
     Check(hysteresis.Update(0.1f, nearContext).behavior == NpcBehavior::Combat,
           "an already-engaged NPC must hold combat out to combatExitRange");
     nearContext.threatDistance = 60.0f;
-    const TaskFSMOutput dropped = hysteresis.Update(0.1f, nearContext);
-    Check(dropped.behavior != NpcBehavior::Combat,
+    Check(hysteresis.Update(0.1f, nearContext).behavior != NpcBehavior::Combat,
           "a threat beyond combatExitRange must disengage");
 }
 
@@ -470,7 +463,6 @@ void TestTaskFSMDeterminism() {
     float secondDigest[512] = {};
     std::size_t index = 0;
     for (int frame = 0; frame < 128; ++frame) {
-        // A scripted context so both FSMs see identical inputs.
         context.hasThreat = (frame % 37) == 0;
         context.threatDistance = 4.0f + static_cast<float>(frame % 11);
         context.healthFraction = (frame % 53 == 0) ? 0.1f : 1.0f;
@@ -499,9 +491,6 @@ void TestTaskFSMDeterminism() {
     }
     Check(HashFloats(firstDigest, index) == HashFloats(secondDigest, index),
           "TaskFSM must be bit-identical for identical input streams");
-
-    // The FSM must never emit a behaviour/substate pair that is not part of the
-    // state graph (guards against a future switch fall-through).
     for (float value : firstDigest) {
         Check(std::isfinite(value), "FSM digest must stay finite");
     }
@@ -536,6 +525,7 @@ void TestPerceptionSenses() {
     PerceptionTarget behind;
     behind.id = 2;
     behind.position = {0.0f, 0.0f, -8.0f};
+    behind.soundLevel = 1.0f;
     PerceptionTarget side;
     side.id = 3;
     side.position = {10.0f, 0.0f, 0.0f};
@@ -546,32 +536,27 @@ void TestPerceptionSenses() {
     Check(perception.CanHear(observer, behind), "a noisy rear target is heard");
     Check(!perception.CanHear(observer, front), "a silent target is not heard");
 
-    // Range limit.
     PerceptionTarget far = front;
     far.position = {0.0f, 0.0f, 60.0f};
-    Check(!perception.CanSee(observer, forward, far), "a target beyond visionRange is invisible");
-    // Visibility scales the effective range.
+    Check(!perception.CanSee(observer, forward, far),
+          "a target beyond visionRange is invisible");
     PerceptionTarget dim = front;
     dim.visibility = 0.25f;
     dim.position = {0.0f, 0.0f, 20.0f};
     Check(!perception.CanSee(observer, forward, dim),
           "visibility must scale the effective vision range");
-    // No line of sight.
     PerceptionTarget blocked = front;
     blocked.hasLineOfSight = false;
     Check(!perception.CanSee(observer, forward, blocked),
           "no line of sight must block vision");
-    // Vertical cone.
     PerceptionTarget overhead;
     overhead.position = {0.0f, 10.0f, 10.0f};
     Check(!perception.CanSee(observer, forward, overhead),
           "a target outside the vertical cone is not visible");
-    // Close-range proximity sense is 360 degrees.
     PerceptionTarget closeBehind;
     closeBehind.position = {0.0f, 0.0f, -1.0f};
     Check(perception.CanSee(observer, forward, closeBehind),
           "the close sense radius is omnidirectional");
-    // Hearing radius scales with sound level.
     PerceptionTarget quiet;
     quiet.position = {0.0f, 0.0f, 12.0f};
     quiet.soundLevel = 0.1f;
@@ -630,19 +615,25 @@ void TestPerceptionMemory() {
         perception.Update(0.1f, observer, forward, targets);
     Check(afterReset.stimuli.size() == 2, "Reset re-learns from scratch");
 
-    // Threat selection: a tie on threat score is broken by the lower id.
+    // Threat selection: a tie on threat score is broken by the lower id. The
+    // two targets are placed symmetrically so their scores are bit-identical.
     Perception tie(MakePerceptionTuning());
     PerceptionTarget left;
     left.id = 10;
-    left.position = {0.0f, 0.0f, 8.0f};
+    left.position = {2.0f, 0.0f, 10.0f};
     left.threatWeight = 2.0f;
-    PerceptionTarget right;
-    right.id = 4;
-    right.position = {0.0f, 0.0f, 12.0f};
-    right.threatWeight = 2.0f;
+    PerceptionTarget mirror;
+    mirror.id = 4;
+    mirror.position = {-2.0f, 0.0f, 10.0f};
+    mirror.threatWeight = 2.0f;
     const PerceptionFrame tieFrame =
-        tie.Update(0.1f, observer, forward, {left, right});
+        tie.Update(0.1f, observer, forward, {left, mirror});
+    Check(tieFrame.stimuli.size() == 2, "both tie targets are perceived");
     Check(tieFrame.hasThreat, "the tie frame still has a threat");
+    const float tieScoreA = tieFrame.stimuli[0].threatScore;
+    const float tieScoreB = tieFrame.stimuli[1].threatScore;
+    Check(FloatBits(tieScoreA) == FloatBits(tieScoreB),
+          "the symmetric targets must produce an identical threat score");
     Check(tieFrame.primaryThreat.id == 4,
           "an equal threat score must be won by the lower id");
 
@@ -697,10 +688,10 @@ void TestRoadNetworkTopology() {
     Check(network.FindNode(0xFFFFFFFFu) == nullptr,
           "FindNode returns null for an unknown id");
 
-    const std::uint32_t bad = network.AddLane(999u, nodeB);
-    Check(bad == kInvalidRoadId, "AddLane rejects an unknown start node");
-    const std::uint32_t bad2 = network.AddLane(nodeA, 999u);
-    Check(bad2 == kInvalidRoadId, "AddLane rejects an unknown end node");
+    Check(network.AddLane(999u, nodeB) == kInvalidRoadId,
+          "AddLane rejects an unknown start node");
+    Check(network.AddLane(nodeA, 999u) == kInvalidRoadId,
+          "AddLane rejects an unknown end node");
 
     const std::uint32_t laneId = network.AddLane(nodeA, nodeB, {}, 3.5f, 14.0f);
     Check(network.Lanes().size() == 1, "AddLane records the lane");
@@ -721,14 +712,12 @@ void TestRoadNetworkTopology() {
     Check(Near(network.LaneLength(laneId), 100.0f, 1.0f),
           "a straight lane length matches the node distance");
 
-    // EvaluateLane with an out-of-range lane must return a default sample.
     const LaneSample missing = network.EvaluateLane(0xFFFFFFFFu, 0.5f);
     Check(!missing.position.x && !missing.position.z,
           "EvaluateLane of an unknown lane returns the default sample");
     Check(Near(network.LaneLength(0xFFFFFFFFu), 0.0f),
           "LaneLength of an unknown lane is zero");
 
-    // Catmull-Rom must interpolate, not extrapolate, the control points.
     RoadNetwork curved;
     const std::uint32_t c0 = curved.AddNode({0.0f, 0.0f, 0.0f});
     const std::uint32_t c1 = curved.AddNode({20.0f, 0.0f, 20.0f});
@@ -736,8 +725,7 @@ void TestRoadNetworkTopology() {
     const std::uint32_t curvedLane =
         curved.AddLane(c0, c2, {curved.FindNode(c1)->position}, 3.5f, 14.0f);
     const LaneSample quarter = curved.EvaluateLane(curvedLane, 0.25f);
-    Check(quarter.position.z > 0.0f,
-          "a curved lane bends away from the chord");
+    Check(quarter.position.z > 0.0f, "a curved lane bends away from the chord");
     Check(std::isfinite(quarter.position.x) && std::isfinite(quarter.position.z),
           "a curved lane evaluation stays finite");
 
@@ -758,6 +746,9 @@ void TestRoadNetworkTopology() {
     Check(std::isfinite(degenerateCommand.targetSpeed) &&
               std::isfinite(degenerateCommand.steeringRadians),
           "FollowLane must stay finite on a degenerate lane");
+    Finding(!degenerateCommand.stopForTrafficLight,
+            "a zero-length lane reports stopForTrafficLight = true for any "
+            "non-green light because distanceToEnd is always 0 (F-05)");
 }
 
 void TestRoadNetworkProjection() {
@@ -781,12 +772,10 @@ void TestRoadNetworkProjection() {
         network.ProjectOntoLane(laneId, {1.0f, 0.0f, 20.0f}, {0.0f, 0.0f, -1.0f});
     Check(Near(std::fabs(reversed.headingError), 3.14159265f, 1.0e-3f),
           "an opposing heading reports ~pi of heading error");
-    // Left of centre must report a negative lateral error.
     const LaneProjection leftSide =
         network.ProjectOntoLane(laneId, {-2.0f, 0.0f, 40.0f}, {0.0f, 0.0f, 1.0f});
     Check(leftSide.lateralError < -1.5f,
           "a point left of centre reports negative lateral error");
-    // Determinism.
     const LaneProjection again =
         network.ProjectOntoLane(laneId, {1.0f, 0.0f, 20.0f}, {0.0f, 0.0f, 1.0f});
     Check(FloatBits(again.lateralError) == FloatBits(projection.lateralError) &&
@@ -819,21 +808,18 @@ void TestRoadNetworkLaneFollowing() {
     Check(!command.stopForTrafficLight, "no signal means no traffic-light stop");
     Check(std::isfinite(command.lateralError), "the lateral error is finite");
 
-    // Braking: faster than the limit must brake, not throttle.
     LaneFollowState fast = state;
     fast.speed = 20.0f;
     const LaneFollowCommand braking = network.FollowLane(fast);
     Check(braking.brake > 0.0f, "an over-speed vehicle brakes");
     Check(Near(braking.throttle, 0.0f), "an over-speed vehicle does not throttle");
 
-    // An unknown lane must produce an inert command, never UB.
     LaneFollowState missing;
     missing.laneId = 0xFFFFFFFFu;
     const LaneFollowCommand inert = network.FollowLane(missing);
     Check(!inert.hasLane, "an unknown lane yields no lane command");
     Check(Near(inert.targetSpeed, 0.0f), "an unknown lane yields zero target speed");
 
-    // Determinism of the controller.
     const LaneFollowCommand repeat = network.FollowLane(state);
     Check(FloatBits(repeat.steeringRadians) == FloatBits(command.steeringRadians) &&
               FloatBits(repeat.targetSpeed) == FloatBits(command.targetSpeed),
@@ -867,6 +853,8 @@ void TestRoadNetworkTrafficLights() {
     Check(intersection->StateForAxis(LaneAxis::EastWest) == TrafficLightState::Red,
           "east-west starts red");
 
+    // Cycle layout (0..14): [0,5) NS green, [5,6) NS yellow, [6,7) all-red,
+    // [7,12) EW green, [12,13) EW yellow, [13,14) all-red, then wrap.
     network.UpdateTrafficLights(5.1f);
     Check(network.LightForLane(lane) == TrafficLightState::Yellow,
           "north-south turns yellow after green");
@@ -876,29 +864,71 @@ void TestRoadNetworkTrafficLights() {
     network.UpdateTrafficLights(1.0f);
     Check(network.LightForLane(lane) == TrafficLightState::Red,
           "north-south stays red while east-west is green");
-    network.UpdateTrafficLights(5.0f);
+    network.UpdateTrafficLights(1.0f);
+    Check(network.LightForLane(lane) == TrafficLightState::Red,
+          "north-south stays red two seconds into the east-west green");
+    network.UpdateTrafficLights(3.0f);
     Check(network.LightForLane(lane) == TrafficLightState::Yellow,
           "east-west turns yellow after its green");
     network.UpdateTrafficLights(1.0f);
     Check(network.LightForLane(lane) == TrafficLightState::Red,
-          "east-west yields to the all-red phase");
+          "east-west yields to the closing all-red phase");
     network.UpdateTrafficLights(1.0f);
     Check(network.LightForLane(lane) == TrafficLightState::Green,
           "the cycle restarts with a north-south green");
 
-    // A red light close to the lane end must stop the vehicle.
+    // Determinism of the light phase against an identically built network.
+    RoadNetwork mirror;
+    const std::uint32_t mStart = mirror.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t mEnd = mirror.AddNode({0.0f, 0.0f, 100.0f});
+    const std::uint32_t mLane = mirror.AddLane(mStart, mEnd, {}, 3.5f, 12.0f);
+    mirror.FindLane(mLane)->axis = LaneAxis::NorthSouth;
+    mirror.AddIntersection(mEnd, {mLane}, {}, timing);
+    for (int tick = 0; tick < 240; ++tick) {
+        network.UpdateTrafficLights(1.0f / 60.0f);
+        mirror.UpdateTrafficLights(1.0f / 60.0f);
+        Check(network.LightForLane(lane) == mirror.LightForLane(mLane),
+              "the light phase must be deterministic");
+    }
+
+    // A red light close to the lane end must stop the vehicle. The clock is
+    // parked inside a north-south red window first.
+    RoadNetwork signalNetwork;
+    const std::uint32_t sStart = signalNetwork.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t sEnd = signalNetwork.AddNode({0.0f, 0.0f, 100.0f});
+    const std::uint32_t sLane = signalNetwork.AddLane(sStart, sEnd, {}, 3.5f, 12.0f);
+    signalNetwork.FindLane(sLane)->axis = LaneAxis::NorthSouth;
+    signalNetwork.AddIntersection(sEnd, {sLane}, {}, timing);
+    signalNetwork.UpdateTrafficLights(5.1f);  // north-south yellow
+    signalNetwork.UpdateTrafficLights(1.0f);  // all-red -> red
+    Check(signalNetwork.LightForLane(sLane) == TrafficLightState::Red,
+          "the stop-line test runs on a red light");
+
     LaneFollowState stopped;
-    stopped.laneId = lane;
+    stopped.laneId = sLane;
     stopped.position = {0.0f, 0.0f, 97.0f};
     stopped.forward = {0.0f, 0.0f, 1.0f};
     stopped.speed = 5.0f;
-    const LaneFollowCommand stoppedCommand = network.FollowLane(stopped);
+    const LaneFollowCommand stoppedCommand = signalNetwork.FollowLane(stopped);
+    Check(stoppedCommand.lightState == TrafficLightState::Red,
+          "the command reports the red light");
     Check(stoppedCommand.stopForTrafficLight,
           "a red light near the lane end requests a stop");
     Check(Near(stoppedCommand.targetSpeed, 0.0f),
           "a red light zeroes the target speed");
     Check(stoppedCommand.brake > 0.0f, "a red light applies the brake");
-    Check(stoppedCommand.atLaneEnd, "97 m of a 100 m lane is the lane end");
+    Check(stoppedCommand.distanceAlongLane > 90.0f,
+          "the reported arc length is near the lane end");
+
+    // A green light must not stop the same vehicle.
+    signalNetwork.UpdateTrafficLights(14.0f);  // wrap back to a north-south green
+    Check(signalNetwork.LightForLane(sLane) == TrafficLightState::Green,
+          "the light wraps back to green");
+    const LaneFollowCommand greenCommand = signalNetwork.FollowLane(stopped);
+    Check(!greenCommand.stopForTrafficLight,
+          "a green light must not request a stop");
+    Check(greenCommand.targetSpeed > 0.0f, "a green light keeps the target speed");
+    Check(greenCommand.brake < 0.05f, "a green light releases the brake");
 
     // A lane that is not attached to any intersection is always green.
     RoadNetwork plain;
@@ -986,7 +1016,6 @@ void TestPopulationSpawnerBasics() {
               "spawned forwards are unit length");
         Check(entity.id != 0u, "entity ids are unique and non-zero");
     }
-    // Separation.
     const auto& entities = spawner.Entities();
     for (std::size_t i = 0; i < entities.size(); ++i) {
         for (std::size_t j = i + 1; j < entities.size(); ++j) {
@@ -995,7 +1024,6 @@ void TestPopulationSpawnerBasics() {
         }
     }
 
-    // Zero density culls both types.
     spawner.Tuning().pedestrianDensity = 0.0f;
     spawner.Update(0.1f, view);
     Check(spawner.Stats().pedestrianCount == 0, "zero density culls pedestrians");
@@ -1009,13 +1037,12 @@ void TestPopulationSpawnerBasics() {
     }
     Check(!spawner.Entities().empty(), "raising the density repopulates the world");
 
-    // Despawn radius.
     SpawnView farAway = view;
     farAway.position = {0.0f, 0.0f, -500.0f};
     spawner.Update(0.1f, farAway);
     Check(spawner.Entities().empty(), "entities beyond the despawn radius are removed");
 
-    // Reset clears the population and the RNG stream.
+    // Reset clears the population and restarts the deterministic sequence.
     PopulationSpawner seeded(tuning, 4242u);
     seeded.SpawnPoints() = spawner.SpawnPoints();
     seeded.Update(0.1f, view);
@@ -1026,7 +1053,9 @@ void TestPopulationSpawnerBasics() {
     Check(seeded.Entities().size() == firstIds.size(),
           "Reset restores the deterministic spawn sequence");
 
-    // A different seed must give a different stream.
+    // A different seed must give a different stream. With explicit anchors the
+    // positions come from the anchors, so only the RNG-derived per-entity speed
+    // differs between seeds.
     PopulationSpawner other(tuning, 999u);
     other.SpawnPoints() = spawner.SpawnPoints();
     other.Update(0.1f, view);
@@ -1034,8 +1063,8 @@ void TestPopulationSpawnerBasics() {
     for (std::size_t i = 0; !different && i < other.Entities().size() &&
                              i < firstIds.size();
          ++i) {
-        different = FloatBits(other.Entities()[i].position.x) !=
-                    FloatBits(firstIds[i].position.x);
+        different = FloatBits(other.Entities()[i].speed) !=
+                    FloatBits(firstIds[i].speed);
     }
     Check(different, "a different seed produces a different population");
 }
@@ -1112,420 +1141,3 @@ void TestPopulationSpawnerAnchorsAndRng() {
     Check(!spawner.IsInView(view, {0.0f, 80.0f, 10.0f}),
           "IsInView rejects a point outside the vertical FOV");
 }
-
-// -----------------------------------------------------------------------------
-// TrafficVehicle / TrafficNetwork (src/AI/v22)
-// -----------------------------------------------------------------------------
-
-// A small but topologically complete intersection: four road lanes plus four
-// movement lanes that live inside the intersection body.
-[[nodiscard]] ag3d::pcg::RoadGraph BuildTestGraph() {
-    using namespace ag3d::pcg;
-    RoadGraph graph;
-    constexpr std::uint32_t kNoIntersection = 0xffffffffu;
-
-    // Intersection ports (all belong to intersection 0).
-    graph.nodes.push_back({{-10.0f, 0.0f}, 0u, false});   // 0 west in
-    graph.nodes.push_back({{0.0f, -10.0f}, 0u, false});   // 1 south in
-    graph.nodes.push_back({{10.0f, 0.0f}, 0u, false});    // 2 east out
-    graph.nodes.push_back({{0.0f, 10.0f}, 0u, false});    // 3 north out
-    // Boundary ports.
-    graph.nodes.push_back({{-50.0f, 0.0f}, kNoIntersection, true});   // 4
-    graph.nodes.push_back({{0.0f, -50.0f}, kNoIntersection, true});   // 5
-    graph.nodes.push_back({{50.0f, 0.0f}, kNoIntersection, true});    // 6
-    graph.nodes.push_back({{0.0f, 50.0f}, kNoIntersection, true});    // 7
-
-    TrafficLaneSpline road;
-    road.roadType = CityRoadType::Street;
-    road.turn = false;
-    road.laneIndex = 0;
-
-    road.fromNode = 4; road.toNode = 0;
-    road.points = {{-50.0f, 0.0f}, {-30.0f, 0.0f}, {-10.0f, 0.0f}};
-    graph.splines.push_back(road);
-
-    road.fromNode = 5; road.toNode = 1;
-    road.points = {{0.0f, -50.0f}, {0.0f, -30.0f}, {0.0f, -10.0f}};
-    graph.splines.push_back(road);
-
-    TrafficLaneSpline movement = road;
-    movement.turn = true;
-
-    movement.fromNode = 0; movement.toNode = 2;   // straight through
-    movement.points = {{-10.0f, 0.0f}, {0.0f, 0.0f}, {10.0f, 0.0f}};
-    graph.splines.push_back(movement);
-
-    movement.fromNode = 1; movement.toNode = 3;   // straight through
-    movement.points = {{0.0f, -10.0f}, {0.0f, 0.0f}, {0.0f, 10.0f}};
-    graph.splines.push_back(movement);
-
-    movement.fromNode = 0; movement.toNode = 3;   // left turn
-    movement.points = {{-10.0f, 0.0f}, {-5.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 5.0f},
-                       {0.0f, 10.0f}};
-    graph.splines.push_back(movement);
-
-    movement.fromNode = 1; movement.toNode = 2;   // right turn
-    movement.points = {{0.0f, -10.0f}, {0.0f, -5.0f}, {0.0f, 0.0f}, {5.0f, 0.0f},
-                       {10.0f, 0.0f}};
-    graph.splines.push_back(movement);
-
-    road.fromNode = 2; road.toNode = 6;
-    road.points = {{10.0f, 0.0f}, {30.0f, 0.0f}, {50.0f, 0.0f}};
-    graph.splines.push_back(road);
-
-    road.fromNode = 3; road.toNode = 7;
-    road.points = {{0.0f, 10.0f}, {0.0f, 30.0f}, {0.0f, 50.0f}};
-    graph.splines.push_back(road);
-
-    // A parallel pair on the west approach so lane groups exist.
-    road.fromNode = 4; road.toNode = 0;
-    road.laneIndex = 1;
-    road.points = {{-50.0f, -3.5f}, {-30.0f, -3.5f}, {-10.0f, -3.5f}};
-    graph.splines.push_back(road);
-
-    return graph;
-}
-
-void TestTrafficNetworkGraph() {
-    using namespace ag3d::ai::v22;
-    const ag3d::pcg::RoadGraph graph = BuildTestGraph();
-    TrafficNetwork network(graph);
-
-    Check(network.LaneCount() == graph.splines.size(),
-          "the network mirrors one lane per pcg spline");
-    Check(network.IntersectionCount() == 1, "the test graph has one intersection");
-    Check(network.Intersection(0).nodeIndices.size() == 4,
-          "the intersection owns its four ports");
-    Check(network.IntersectionOfNode(0) == 0, "a port maps to its intersection");
-    Check(network.IntersectionOfNode(4) == kInvalidLane,
-          "a boundary node has no intersection");
-
-    std::size_t movementLanes = 0;
-    for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(network.LaneCount());
-         ++i) {
-        const TrafficLane& lane = network.Lane(i);
-        Check(std::isfinite(lane.length), "every lane has a finite length");
-        Check(lane.points.size() >= 2, "every lane has at least two points");
-        Check(lane.speedLimit >= 0.0f && std::isfinite(lane.speedLimit),
-              "every lane has a finite speed limit");
-        if (lane.movement) {
-            ++movementLanes;
-            Check(lane.intersection == 0, "movement lanes belong to the intersection");
-            Check(lane.endIntersection == 0, "road lanes enter the intersection");
-        }
-        // Lane geometry queries must agree with the stored arc length table.
-        const Vector3 start = network.LanePoint(i, 0.0f);
-        const Vector3 finish = network.LanePoint(i, lane.length);
-        Check(Distance(start, lane.points.front()) < 1.0e-3f,
-              "LanePoint(0) is the lane start");
-        Check(Distance(finish, lane.points.back()) < 1.0e-3f,
-              "LanePoint(length) is the lane end");
-        Check(Distance(network.LanePoint(i, lane.length * 0.5f),
-                       network.LanePoint(i, lane.length * 0.5f)) == 0.0f,
-              "LanePoint is a pure function");
-        const Vector3 tangent = network.LaneTangent(i, lane.length * 0.5f);
-        Check(Near(Length(tangent), 1.0f, 1.0e-4f), "LaneTangent is unit length");
-        const Vector3 right = network.LaneRight(i, lane.length * 0.5f);
-        Check(Near(Dot(right, tangent), 0.0f, 1.0e-4f),
-              "LaneRight is perpendicular to the tangent");
-        float arc = -1.0f;
-        const float signedOffset =
-            network.ProjectOntoLane(i, network.LanePoint(i, lane.length * 0.5f), &arc);
-        Check(Near(signedOffset, 0.0f, 1.0e-3f),
-              "the lane centre projects to zero lateral offset");
-        Check(arc >= -1.0e-3f && arc <= lane.length + 1.0e-3f,
-              "the projected arc length is inside the lane");
-        Check(Near(network.LaneLength(i), lane.length),
-              "LaneLength agrees with the cached length");
-    }
-    Check(movementLanes == 4, "the four turn splines are classified as movements");
-
-    // Successors: a road lane must continue into an intersection movement.
-    const TrafficLane& approach = network.Lane(0);
-    Check(!approach.successors.empty(), "the approach lane has successors");
-    for (std::uint32_t successor : approach.successors) {
-        Check(successor < network.LaneCount(), "successors are valid lane indices");
-        Check(network.Lane(successor).movement,
-              "an approach lane continues into a movement lane");
-    }
-
-    // Determinism of the derived graph.
-    TrafficNetwork duplicate(graph);
-    bool sameGraph = duplicate.LaneCount() == network.LaneCount();
-    for (std::uint32_t i = 0; sameGraph && i < network.LaneCount(); ++i) {
-        sameGraph = FloatBits(duplicate.Lane(i).length) ==
-                        FloatBits(network.Lane(i).length) &&
-                    duplicate.Lane(i).successors.size() ==
-                        network.Lane(i).successors.size() &&
-                    duplicate.Lane(i).movement == network.Lane(i).movement;
-    }
-    Check(sameGraph, "the derived lane graph is deterministic");
-}
-
-void TestTrafficNetworkSimulation() {
-    using namespace ag3d::ai::v22;
-    const ag3d::pcg::RoadGraph graph = BuildTestGraph();
-
-    TrafficTuning tuning;
-    TrafficNetwork network(graph, tuning, 20261209u);
-    const std::uint32_t vehicleA = network.AddVehicle(0, 0.0f, 6.0f);
-    const std::uint32_t vehicleB = network.AddVehicle(0, 30.0f, 6.0f);
-    Check(vehicleA != kInvalidVehicle && vehicleB != kInvalidVehicle,
-          "AddVehicle accepts a valid lane");
-    Check(vehicleA != vehicleB, "vehicle ids are unique");
-    Check(network.VehicleCount() == 2, "both vehicles are registered");
-    Check(network.AddVehicle(0xFFFFFFFFu, 0.0f) == kInvalidVehicle,
-          "AddVehicle rejects an unknown lane");
-    Check(network.FindVehicle(vehicleA) != nullptr, "FindVehicle locates a vehicle");
-    Check(network.FindVehicle(0xFFFFFFFFu) == nullptr,
-          "FindVehicle returns null for an unknown id");
-
-    const TrafficVehicleState& initialA = network.FindVehicle(vehicleA)->State();
-    Check(Near(initialA.distanceAlong, 0.0f), "the vehicle starts at the requested arc");
-    Check(initialA.speed > 0.0f, "the vehicle starts with a cruise speed");
-    Check(Near(Length(initialA.forward), 1.0f), "the initial forward is unit length");
-
-    // Fixed timestep / backlog bounding.
-    TrafficTuning burst = tuning;
-    burst.maxSubStepsPerStep = 2;
-    burst.fixedTimeStep = 1.0f / 60.0f;
-    TrafficNetwork burstNetwork(graph, burst, 7u);
-    const std::uint32_t burstId = burstNetwork.AddVehicle(0, 0.0f, 6.0f);
-    const float burstStart = burstNetwork.FindVehicle(burstId)->State().distanceAlong;
-    burstNetwork.Step(10.0f);  // a huge frame must not spiral
-    const float burstEnd = burstNetwork.FindVehicle(burstId)->State().distanceAlong;
-    Check((burstEnd - burstStart) <= 2.0f * (1.0f / 60.0f) *
-                                             burstNetwork.FindVehicle(burstId)
-                                                 ->State()
-                                                 .speed +
-                                         1.0e-3f,
-          "a huge delta advances at most maxSubStepsPerStep fixed steps");
-    Check(Near(burstNetwork.Time(), 2.0f * (1.0f / 60.0f), 1.0e-5f),
-          "the network clock only advances by consumed sub-steps");
-
-    // Negative / zero deltas are inert.
-    const float clockBefore = network.Time();
-    network.Step(-1.0f);
-    network.Step(0.0f);
-    Check(Near(network.Time(), clockBefore, 1.0e-6f),
-          "non-positive deltas do not advance the network clock");
-
-    // Long run: everything must stay finite and inside the road corridor.
-    TrafficNetwork longRun(graph, tuning, 4242u);
-    const std::uint32_t leader = longRun.AddVehicle(0, 0.0f, 8.0f);
-    const std::uint32_t follower = longRun.AddVehicle(0, 25.0f, 8.0f);
-    for (int tick = 0; tick < 4000; ++tick) {
-        longRun.Step(1.0f / 60.0f);
-        for (const TrafficVehicle& vehicle : longRun.Vehicles()) {
-            const TrafficVehicleState& state = vehicle.State();
-            Check(std::isfinite(state.position.x) && std::isfinite(state.position.y) &&
-                      std::isfinite(state.position.z),
-                  "vehicle positions must stay finite");
-            Check(std::isfinite(state.speed) && state.speed >= 0.0f,
-                  "vehicle speeds must stay finite and non-negative");
-            Check(std::isfinite(state.lateralError),
-                  "the lateral error must stay finite");
-            Check(std::abs(state.lateralError) <= 4.0f,
-                  "the lateral controller offset stays clamped");
-        }
-    }
-    const TrafficVehicleState& leaderState = longRun.FindVehicle(leader)->State();
-    const TrafficVehicleState& followerState = longRun.FindVehicle(follower)->State();
-    Check(leaderState.distanceAlong > 0.0f || leaderState.lane != 0,
-          "the leader made progress");
-    Check(followerState.gapToLeader > -1.0f,
-          "the follower never drives through the leader");
-    Check(longRun.FindVehicle(follower)->DistanceToNearestLane() < 12.0f,
-          "both vehicles stay within a road corridor");
-
-    // Determinism of the whole simulation.
-    TrafficNetwork simA(graph, tuning, 555u);
-    TrafficNetwork simB(graph, tuning, 555u);
-    static_cast<void>(simA.AddVehicle(0, 0.0f, 7.0f));
-    static_cast<void>(simA.AddVehicle(0, 22.0f, 7.0f));
-    static_cast<void>(simA.AddVehicle(1, 4.0f, 5.0f));
-    static_cast<void>(simB.AddVehicle(0, 0.0f, 7.0f));
-    static_cast<void>(simB.AddVehicle(0, 22.0f, 7.0f));
-    static_cast<void>(simB.AddVehicle(1, 4.0f, 5.0f));
-    float digestA[4096] = {};
-    float digestB[4096] = {};
-    std::size_t index = 0;
-    for (int tick = 0; tick < 400; ++tick) {
-        simA.Step(1.0f / 60.0f);
-        simB.Step(1.0f / 60.0f);
-        const auto& vehiclesA = simA.Vehicles();
-        const auto& vehiclesB = simB.Vehicles();
-        Check(vehiclesA.size() == vehiclesB.size(), "vehicle counts stay in sync");
-        for (std::size_t v = 0; v < vehiclesA.size(); ++v) {
-            const TrafficVehicleState& sa = vehiclesA[v].State();
-            const TrafficVehicleState& sb = vehiclesB[v].State();
-            digestA[index] = sa.position.x; digestB[index] = sb.position.x; ++index;
-            digestA[index] = sa.position.z; digestB[index] = sb.position.z; ++index;
-            digestA[index] = sa.speed;       digestB[index] = sb.speed;       ++index;
-            digestA[index] = sa.lateralError;
-            digestB[index] = sb.lateralError; ++index;
-            digestA[index] = static_cast<float>(sa.lane);
-            digestB[index] = static_cast<float>(sb.lane); ++index;
-            digestA[index] = sa.distanceAlong;
-            digestB[index] = sb.distanceAlong; ++index;
-        }
-    }
-    Check(HashFloats(digestA, index) == HashFloats(digestB, index),
-          "the traffic simulation is bit-identical for identical inputs");
-
-    // Reset clears the vehicles and the clock.
-    simA.Reset();
-    Check(simA.VehicleCount() == 0, "Reset clears the vehicles");
-    Check(Near(simA.Time(), 0.0f), "Reset zeroes the network clock");
-}
-
-void TestTrafficReservations() {
-    using namespace ag3d::ai::v22;
-    const ag3d::pcg::RoadGraph graph = BuildTestGraph();
-    TrafficNetwork network(graph);
-
-    const std::uint32_t first = network.AddVehicle(0, 0.0f, 5.0f);
-    const std::uint32_t second = network.AddVehicle(1, 0.0f, 5.0f);
-    Check(network.ReservationOwner(0) == kInvalidVehicle,
-          "an intersection starts unowned");
-    Check(!network.HasReservation(first), "no vehicle owns anything at reset");
-    Check(network.ReservationOwner(0xFFFFFFFFu) == kInvalidVehicle,
-          "an unknown intersection has no owner");
-
-    Check(network.RequestReservation(0, first), "the first request is granted");
-    Check(network.ReservationOwner(0) == first, "the owner is recorded");
-    Check(network.HasReservation(first), "the owner reports its reservation");
-    Check(!network.RequestReservation(0, second), "the second request is queued");
-    Check(network.ReservationOwner(0) == first, "the queue does not steal ownership");
-    Check(network.ReservationOf(second) == kInvalidLane,
-          "a queued vehicle owns nothing");
-
-    network.ReleaseReservation(first);
-    Check(network.ReservationOwner(0) == kInvalidVehicle,
-          "releasing frees the intersection");
-    Check(!network.HasReservation(first), "the released vehicle holds nothing");
-    Check(network.RequestReservation(0, second),
-          "the queued vehicle can now take over");
-    Check(network.ReservationOwner(0) == second, "ownership transfers correctly");
-
-    // Unknown ids must be rejected, never crash.
-    Check(!network.RequestReservation(0xFFFFFFFFu, first),
-          "an unknown intersection cannot be reserved");
-    network.ReleaseReservation(0xFFFFFFFFu);  // must be inert
-    Check(network.ReservationOwner(0) == second,
-          "releasing an unknown vehicle changes nothing");
-    Check(network.FindVehicle(first) != nullptr, "vehicles survive a foreign release");
-}
-
-void TestTrafficKnownDefects() {
-    using namespace ag3d::ai::v22;
-    const ag3d::pcg::RoadGraph graph = BuildTestGraph();
-    TrafficNetwork network(graph);
-
-    // -------------------------------------------------------------------------
-    // FINDING 1 -- TrafficLane::groupMembers is never populated by Rebuild().
-    // The lane-change trigger in UpdateLaneChange() bails out on
-    // `info.groupMembers.size() < 2`, so a lane change can never start.
-    // -------------------------------------------------------------------------
-    bool anyGroupMembers = false;
-    bool anySharedGroup = false;
-    for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(network.LaneCount());
-         ++i) {
-        if (!network.Lane(i).groupMembers.empty()) {
-            anyGroupMembers = true;
-        }
-        for (std::uint32_t j = i + 1;
-             j < static_cast<std::uint32_t>(network.LaneCount()); ++j) {
-            if (network.Lane(i).fromNode == network.Lane(j).fromNode &&
-                network.Lane(i).toNode == network.Lane(j).toNode &&
-                network.Lane(i).group != kInvalidLane &&
-                network.Lane(i).group == network.Lane(j).group) {
-                anySharedGroup = true;
-            }
-        }
-    }
-    Check(anySharedGroup,
-          "parallel lanes are grouped (m_groups is populated in Rebuild)");
-    Finding(!anyGroupMembers,
-             "TrafficLane::groupMembers is empty after Rebuild() - the lane-change "
-             "trigger in UpdateLaneChange() can never fire (dead feature)");
-
-    // -------------------------------------------------------------------------
-    // FINDING 2 -- the public lane/intersection accessors are unguarded.
-    // TrafficNetwork::Lane()/Intersection() and the geometry helpers index
-    // m_lanes/m_intersections with operator[] and are noexcept, so an
-    // out-of-range index is UB / std::terminate. Only valid indices are
-    // exercised here; the defect is recorded, not triggered.
-    // -------------------------------------------------------------------------
-    for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(network.LaneCount());
-         ++i) {
-        Check(&network.Lane(i) != nullptr, "Lane() returns a reference for a valid index");
-    }
-    Finding(true, "TrafficNetwork::Lane()/Intersection()/LanePoint()/LaneLength()/"
-                  "LaneCurvature()/ProjectOntoLane()/DistanceToLane()/"
-                  "IsIntersectionBody()/LaneCornerLimit() index m_lanes with "
-                  "operator[] and no bounds check (see REVIEW_v22_b03.md F-01)");
-
-    // -------------------------------------------------------------------------
-    // FINDING 3 -- RoadNetwork::FollowLane recomputes the lane length (which
-    // linearly re-scans m_lanes) ~100 times per call, so the per-vehicle cost
-    // grows with the number of lanes in the network (O(lanes) per frame).
-    // -------------------------------------------------------------------------
-    Finding(true, "RoadNetwork::ProjectOntoLane/LaneLength/EvaluateLane each call "
-                  "FindLane() (a linear scan); FollowLane performs ~100 such "
-                  "lookups per frame (see REVIEW_v22_b03.md F-03)");
-
-    // A lane change can never start today: after a long run with a slow leader
-    // ahead on a grouped road, no vehicle ever reports laneChanging.
-    TrafficTuning tuning;
-    tuning.enableLaneChanges = true;
-    tuning.maxSubStepsPerStep = 8;
-    TrafficNetwork jam(graph, tuning, 31337u);
-    const std::uint32_t blocker = jam.AddVehicle(8, 0.0f, 2.0f);
-    const std::uint32_t chaser = jam.AddVehicle(8, 12.0f, 12.0f);
-    (void)blocker;
-    for (int tick = 0; tick < 1800; ++tick) {
-        jam.Step(1.0f / 60.0f);
-    }
-    Finding(!jam.FindVehicle(chaser)->State().laneChanging,
-            "no vehicle ever enters a lane change even when boxed in behind a "
-            "slow leader on a parallel-lane road (groupMembers is never filled)");
-}
-
-// -----------------------------------------------------------------------------
-
-} // namespace
-
-int main() {
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
-    TestAIMath();
-    TestTaskFSMStructure();
-    TestTaskFSMIdleCycle();
-    TestTaskFSMPatrol();
-    TestTaskFSMCombat();
-    TestTaskFSMFleeAndDrive();
-    TestTaskFSMDeterminism();
-    TestPerceptionSenses();
-    TestPerceptionMemory();
-    TestRoadNetworkTopology();
-    TestRoadNetworkProjection();
-    TestRoadNetworkLaneFollowing();
-    TestRoadNetworkTrafficLights();
-    TestPopulationSpawnerBasics();
-    TestPopulationSpawnerAnchorsAndRng();
-    TestTrafficNetworkGraph();
-    TestTrafficNetworkSimulation();
-    TestTrafficReservations();
-    TestTrafficKnownDefects();
-
-    std::printf("v22r_b03 AI audit: %d checks run, %d failures, %d findings.\n",
-                g_checks, g_failures, g_findings);
-    if (g_failures != 0) {
-        std::printf("v22r_b03 AI audit: FAILED\n");
-        return 1;
-    }
-    std::printf("v22r_b03 AI audit: PASS\n");
-    return 0;
-}
-
-

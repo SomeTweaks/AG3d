@@ -17,3 +17,11 @@ Findings below are raw notes; final structured report appended at end (rounds 2 
 - Generates 1M-tri OBJ text at runtime in test — slow test only.
 ### LPPEMesh::SelectLevel
 - Linear over levels (<=16) — fine.
+
+### WorldPartition.h (dump1 ~L691-930)
+- Config: 500m cells, loadRadius 2 (5x5), maxStreamingRequestsPerFrame 4, 256MB ring upload buffer, background streaming thread + shared_mutex cells map. Need .cpp (dump2) for per-frame Update cost.
+- TerrainSystem.cpp (root stub): 49 TerrainLODs (7x7) rendered EVERY frame with zero distance culling/frustum test (Render() loops all m_lodLevels). [TerrainSystem.cpp:27-31 init, :141-147 Render]
+### EditorApp.cpp anchor map (from docs/INTEGRATION_v22.md, measured 2026-12-09)
+- Render3D ~11935; UploadLines ~4758; CreatePipelines ~2550; CreateShaderFromFile ~2070 (fxc D3DCompileFromFile runtime!); ShaderDirectory ~1604; GenerateBuildings switch ~6449-6503; CommitRoadDraft ~6590; DrawMenuBar ~9978; sand particle buffers ~8716; AddAudioEntity ~8692; overlay push ~13579-13745; EditorApp::Draw ~13822; whiteTexture fix; shadow res hard-coded 4096 ~2155; FrameCB/ObjectCB ~132-154; kFrameCount double buffering; meshLayout 48B; lineLayout 28B; skinned 80B.
+- NOTE: runtime compiles shaders with fxc D3DCompileFromFile at editor startup (not per frame) - ok.
+- Draw order shadow->sky->grid->terrain->trees->grass/props->roads->props->buildings->glass->water->sand particles->clouds->post->overlay. 33.3ms budget.

@@ -243,8 +243,9 @@ void TrafficNetwork::Rebuild() {
         if (count < 2) {
             continue;
         }
-        // The shared base polyline is the one of the first member.
-        const std::vector<Vector3>& base = basePoints[members.front()];
+        // The shared base polyline is the one of the first member. It is
+        // copied because the per lane geometry replaces the base entries.
+        const std::vector<Vector3> base = basePoints[members.front()];
         if (base.size() < 2) {
             continue;
         }

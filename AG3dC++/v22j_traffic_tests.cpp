@@ -111,6 +111,8 @@ public:
         m_centres.push_back(CityPoint{kArmLength, 0.0f});
         m_centres.push_back(CityPoint{kArmLength, kArmLength});
         m_centres.push_back(CityPoint{0.0f, kArmLength});
+        m_incomingNode.assign(m_centres.size() * 4, 0xffffffffu);
+        m_outgoingNode.assign(m_centres.size() * 4, 0xffffffffu);
     }
 
     RoadGraph Build() {

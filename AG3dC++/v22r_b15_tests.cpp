@@ -242,3 +242,52 @@ void TestShaderFilesExist() {
         Check(fs::exists(shader), (" shader exists: \ + shader).c_str());
     }
 }
+
+void TestTestFilesExist() {
+    std::vector<std::string> tests = {
+        " AI_tests.cpp\,
+        " Atmosphere_tests.cpp\,
+        " BuildingGenerator_tests.cpp\,
+        " Camera_tests.cpp\,
+        " CityRoadGridGenerator_tests.cpp\,
+        " GameplayWeapons_tests.cpp\,
+        " LPPE_tests.cpp\,
+        " ModelHierarchy_tests.cpp\,
+        " OpenWorldProject_tests.cpp\,
+        " OpenWorldScene_tests.cpp\,
+        " Player_tests.cpp\,
+        " ProceduralFoliage_tests.cpp\,
+        " Ragdoll_tests.cpp\,
+        " ReHuman_tests.cpp\,
+        " SceneSerializer_tests.cpp\,
+        " Streaming_tests.cpp\,
+        " TerrainPartition_tests.cpp\,
+        " WaterSimulation_tests.cpp\,
+        " v22_feature_tests.cpp\,
+        " v22pcgd_tests.cpp\,
+        " v22pcg_tests.cpp\,
+        " v22c_audio_tests.cpp\,
+        " v22f_gameplay_tests.cpp\
+    };
+    for (const auto& test : tests) {
+        Check(fs::exists(test), (" test exists: \ + test).c_str());
+    }
+}
+
+void TestDeterminismCompliance() {
+    std::vector<std::pair<std::string, bool>> checks = {
+        {" src/Core/Math/AGMath.h\, true},
+        {" src/PCG/BuildingGenerator.cpp\, false},
+    };
+    for (const auto& pair : checks) {
+        const auto& file = pair.first;
+        const auto shouldHaveEngineRng = pair.second;
+        if (!fs::exists(file)) continue;
+        std::ifstream f(file);
+        std::string content((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        bool hasEngineRng = content.find(" DeterministicRng\) != std::string::npos || content.find(\ag3d::DeterministicRng\) != std::string::npos;
+        bool hasPrivateRng = content.find(" class Rng\) != std::string::npos || content.find(\struct Rng\) != std::string::npos;
+        if (shouldHaveEngineRng) {
+            Check(hasEngineRng, (file + " uses engine DeterministicRng\).c_str());
+        }
+        if (hasPrivateRng) {

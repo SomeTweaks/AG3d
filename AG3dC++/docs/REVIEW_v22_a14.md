@@ -30,3 +30,16 @@
 ### ReHumanSkeleton Findings
 - RestDirection normalizes zero vector: If restTail == restHead, Normalize() produces NaN/Inf. Should add length check before normalization.
 - m_bones[BoneIndex(bone)] accesses without bounds checking: BoneIndex could return invalid index, causing OOB access.
+### TimeCycle Findings
+- EvaluateCyclic while loops adjusting hours by kHoursPerDay: Could loop infinitely if hour values are extremely far apart.
+- SanitizeKeys sorts keys and removes duplicates within 1.0e-4f tolerance: This changes the data structure and could lose keyframes if not expected.
+### EditorMain Findings
+- PaceFrame uses QueryPerformanceCounter and waitable timers: Verify no infinite loops in the pacing logic. Check that spin margin and sleepTicks are properly calculated.
+- SaveScreenshot writes BMP files: Verify file handling does not cause buffer overflows. Check that rowPitch and pixelBytes calculations are correct.
+### Summary
+The audio test suite provides good coverage for the V22 audio core's determinism, stability, and edge cases. The tests are well-structured and follow the engine's testing conventions (Check/Near pattern, g_failures counter, main() returning failure count).
+### File Summaries
+- AudioV22.cpp: Provides deterministic procedural audio core. Good coverage for oscillator stability, ADSR envelope, Biquad filter stability, occlusion effects, and harmonic stack. Edge cases: kBlockSamples undefined, bandFilter.Process(0.0f) semantics, loose occlusion epsilon.
+- ReHumanSkeleton.cpp: Builds human skeleton from descriptor. Key risks: RestDirection normalizes zero vector (produces NaN/Inf), m_bones[BoneIndex(bone)] OOB access, BoneIndex could return invalid index.
+- TimeCycle.cpp: Provides time cycle with cubic-Hermite interpolation. Edge cases: EvaluateCyclic while loops could loop infinitely, SanitizeKeys removes duplicate keys changing data structure, cubic Hermite interpolation may produce discontinuities.
+- EditorMain.cpp: Platform-specific editor code (Win32 + D3D12 + ImGui). Few determinism/contract issues since it's editor-facing. Key review items: PaceFrame timer resolution, SaveScreenshot file handling.
