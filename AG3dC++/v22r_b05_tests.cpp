@@ -464,3 +464,148 @@ static void TestProjectSerializer() {
     const std::vector<AgprojVehicle> vehicles = {{"veh_1", "Models/car.obj", {16.0f, 0.0f, 17.0f}, 1.25f}};
     const std::vector<AgprojMission> missions = {{"m_1", "Delivery"}};
     const std::vector<AgprojAudioBinding> audio = {{"engine", "Audio/engine.wav", {18.0f, 0.0f, 19.0f}, true}};
+
+    const AgprojArchive archive = BuildArchive(
+        settings, terrain, models, interiors, icons, buildings, splines, vehicles, missions, audio);
+    Check(archive.magic == kExpectedAgprojMagic, "AGPROJ magic == 'AGPJ'"\);
+    Check(archive.version == kExpectedAgprojVersion, "AGPROJ version == 2");
+    Check(archive.section_count == archive.sections.size(), "AGPROJ section count matches table");
+    Check(archive.section_count == 10u, "AGPROJ carries 10 sections");
+
+    Check(SaveArchive(archive, archivePath.string()), "SaveArchive succeeds");
+
+    std::vector<std::uint8_t> bytes;
+    Check(ReadFileBytes(archivePath, bytes), "AGPROJ file readable");
+    Check(bytes.size() >= 12u, "AGPROJ header present");
+    if (bytes.size() >= 12u) {
+        Check(ReadU32Le(bytes, 0) == kExpectedAgprojMagic, "AGPROJ on-disk magic");
+        Check(ReadU32Le(bytes, 4) == kExpectedAgprojVersion, "AGPROJ on-disk version");
+        Check(ReadU32Le(bytes, 8) == archive.section_count, "AGPROJ on-disk section count");
+    }
+
+    AgprojArchive loaded;
+    Check(LoadArchive(loaded, archivePath.string()), "LoadArchive succeeds");
+    Check(loaded.magic == kExpectedAgprojMagic && loaded.version == kExpectedAgprojVersion,
+          "AGPROJ round-trip magic + version");
+
+    AgprojProjectData parsed;
+    Check(ExtractArchiveSections(loaded, parsed), "ExtractArchiveSections succeeds");
+    Check(parsed.terrain_chunks.size() == 1 && parsed.terrain_chunks[0].resolution == 128u,
+          "AGPROJ terrain section round-trips");
+    Check(parsed.model_refs.size() == 1 && parsed.model_refs[0].model_path == "Models/oak.obj",
+          "AGPROJ model section round-trips");
+    Check(parsed.buildings.size() == 1 && parsed.buildings[0].id == "bld_1",
+          "AGPROJ building section round-trips");
+
+    {
+        std::vector<std::uint8_t> future = bytes;
+        future[4] = static_cast<std::uint8_t>(kExpectedAgprojVersion + 1u);
+        future[5] = 0; future[6] = 0; future[7] = 0;
+        Check(WriteFileBytes(futurePath, future), "future AGPROJ writable");
+        AgprojArchive rejected;
+        Check(!LoadArchive(rejected, futurePath.string()), "unknown AGPROJ version rejected");
+    }
+
+    Check(sizeof(EngineSettings) <= 256, "EngineSettings must fit in the 256-byte BuildArchive buffer");
+
+    fs::remove(archivePath);
+    fs::remove(futurePath);
+}
+
+// =============================================================================
+// 9. SpatialSpline: determinism, evaluate/tangent, 2-point degenerate case
+// =============================================================================
+static void TestSpatialSpline() {
+    using namespace ag3d::spline;
+
+    std::vector<Vector3> points = {{0.0f, 0.0f, 0.0f}, {10.0f, 0.0f, 0.0f}, {10.0f, 10.0f, 0.0f}};
+    SpatialSpline spline(points);
+    Check(spline.SegmentCount() > 0, "spline has segments");
+
+    SpatialSpline splineB(points);
+    bool identical = true;
+    for (int i = 0; i < 100; ++i) {
+        const float t = static_cast<float>(i) / 99.0f;
+        const Vector3 p1 = spline.Evaluate(t);
+        const Vector3 p2 = splineB.Evaluate(t);
+        identical = identical && Near(p1.x, p2.x) && Near(p1.y, p2.y) && Near(p1.z, p2.z);
+        const Vector3 ta = spline.Tangent(t);
+        const Vector3 tb = splineB.Tangent(t);
+        identical = identical && Near(ta.x, tb.x) && Near(ta.y, tb.y) && Near(ta.z, tb.z);
+    }
+    Check(identical, "SpatialSpline deterministic for identical inputs");
+
+    const Vector3 start = spline.Evaluate(0.0f);
+    const Vector3 end   = spline.Evaluate(1.0f);
+    Check(Near(start.x, 0.0f) && Near(start.y, 0.0f) && Near(start.z, 0.0f),
+          "spline Evaluate(0) == first control point");
+    Check(Near(end.x, 10.0f) && Near(end.y, 10.0f) && Near(end.z, 0.0f),
+          "spline Evaluate(1) == last control point");
+
+    std::vector<Vector3> twoPoints = {{0.0f, 0.0f, 0.0f}, {5.0f, 0.0f, 0.0f}};
+    SpatialSpline twoPointSpline(twoPoints);
+    const Vector3 mid = twoPointSpline.Evaluate(0.5f);
+    Check(Near(mid.x, 2.5f) && Near(mid.y, 0.0f) && Near(mid.z, 0.0f),
+          "2-point spline midpoint is halfway");
+
+    float t = 0.0f;
+    Check(twoPointSpline.ClosestTime({2.5f, 0.0f, 0.0f}, t), "ClosestTime finds point on spline");
+    Check(Near(t, 0.5f, 0.1f), "ClosestTime t near 0.5 for midpoint");
+
+    SpatialSpline eventSpline(points);
+    eventSpline.AddEvent(0.5f, SplineEvent::Type::SpawnNPC);
+    const auto events = eventSpline.Events();
+    Check(events.size() == 1, "AddEvent records one event");
+}
+
+// =============================================================================
+// 10. RockstarCamera: header compiles (methods declared but not defined in .cpp)
+// =============================================================================
+static void TestRockstarHeaderCompiles() {
+    RockstarCameraSettings cfg;
+    Check(cfg.distance == 10.0f, "RockstarCameraSettings default distance");
+    Check(cfg.min_distance == 3.0f, "RockstarCameraSettings default min_distance");
+    Check(cfg.max_distance == 20.0f, "RockstarCameraSettings default max_distance");
+    Check(cfg.fov_target == 75.0f, "RockstarCameraSettings default fov_target");
+}
+
+// =============================================================================
+// 11. Cross-module RNG divergence (determinism audit V1/V3):
+//     AGMath.h DeterministicRng maps seed 0 -> 0x6D2B79F5. PCG local Rng
+//     (BuildingGenerator.cpp) maps seed 0 -> 0x9e3779b9u. Same seed, different
+//     stream across modules - a cross-module determinism inconsistency.
+//     This test pins the AGMath.h convention.
+// =============================================================================
+static void TestCrossModuleRngConvention() {
+    ag3d::DeterministicRng zero(0u);
+    Check(zero.State() == 0x6D2B79F5u, "AGMath DeterministicRng seed 0 -> 0x6D2B79F5");
+}
+
+constexpr std::uint32_t kGoldenRngU32B[10] = {
+    0x3330A88Du, 0xE202683Du, 0x4FB6685Fu, 0xD504E921u, 0x4C3D4B11u,
+    0x4EBC2E7Eu, 0xA502F327u, 0x97ABBC14u, 0xE500CC00u, 0x6C96FA40u,
+};
+
+} // namespace
+
+int main() {
+    TestDeterministicRngGoldenStream();
+    TestHashDeterminism();
+    TestApproxEqual();
+    TestMathPrimitives();
+    TestEngineSettingsRoundTrip();
+    TestQualityPresets();
+    TestSceneSerializer();
+    TestProjectSerializer();
+    TestSpatialSpline();
+    TestRockstarHeaderCompiles();
+    TestCrossModuleRngConvention();
+
+    if (g_failures == 0) {
+        std::cout << "All v22r_b05 Core audit tests passed.\\n";
+        return 0;
+    }
+    std::cerr << g_failures << " v22r_b05 Core audit test(s) failed.\\n";
+    return 1;
+}
+

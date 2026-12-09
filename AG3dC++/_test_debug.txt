@@ -1,3 +1,0 @@
-line1
-#include "test.h"
-line3
