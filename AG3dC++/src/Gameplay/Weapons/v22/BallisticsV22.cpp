@@ -380,9 +380,12 @@ void BallisticSim::PushHistory(const BallisticEvent& event) noexcept {
     m_history.push_back(event);
 
     // Bounded retention: the oldest events are dropped once the cap is hit.
-    const auto historySize = static_cast<int>(m_history.size());
-    if (historySize > m_tuning.maxEvents) {
-        const auto excess = static_cast<std::size_t>(historySize - m_tuning.maxEvents);
+    // Trimming in batches (to cap/2) amortizes the memmove so a long run
+    // cannot degrade into O(n^2) behaviour.
+    const std::size_t cap = static_cast<std::size_t>(m_tuning.maxEvents);
+    if (m_history.size() > cap) {
+        const std::size_t target = std::max<std::size_t>(16u, cap / 2u);
+        const std::size_t excess = m_history.size() - target;
         m_history.erase(m_history.begin(), m_history.begin() + static_cast<std::ptrdiff_t>(excess));
         const std::size_t queueDrop = std::min(excess, m_queue.size());
         if (queueDrop > 0u) {
