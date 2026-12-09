@@ -254,6 +254,8 @@ void TestSceneSerializerRejectsMalformed() {
         }
     }
     Require(firstDiff + 4 <= a.size());
+    std::printf("  firstDiff=%zu a=%08X b=%08X (a.size=%zu b.size=%zu)\n", firstDiff,
+                LoadLE32(a, firstDiff), LoadLE32(b, firstDiff), a.size(), b.size());
     Require(LoadLE32(a, firstDiff) == 0u);
     Require(LoadLE32(b, firstDiff) == 2u);  // layout self-check
     std::printf("  AGSC entity-count field located at file offset %zu\n", firstDiff);

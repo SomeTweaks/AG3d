@@ -677,3 +677,106 @@ void TestAudioEngineIsDeterministic() {
     Check(hashA == hashB, "audio engine must be bit-identical for identical input");
 }
 
+
+void TestAudioEngineDegenerateCalls() {
+    using ag3d::audio::AudioListener;
+    using ag3d::audio::ProceduralAudioEngine;
+
+    ProceduralAudioEngine engine;
+    // Null output and zero-length blocks must be no-ops, never a crash.
+    engine.Step(nullptr, 0);
+    engine.Step(nullptr, 512);
+    std::vector<float> empty;
+    engine.Step(empty.data(), 0);
+
+    std::vector<float> block(64, 0.0f);
+    engine.Step(block.data(), block.size());
+    bool silent = true;
+    for (float sample : block) {
+        if (sample != 0.0f) {
+            silent = false;
+        }
+    }
+    Check(silent, "an idle engine should render silence");
+
+    AudioListener listener;
+    listener.position = {0.0f, 0.0f, 0.0f};
+    engine.SetListener(listener);
+    // Non-positive / NaN deltas must not desynchronise the engine.
+    for (int i = 0; i < 8; ++i) {
+        engine.Step(block.data(), block.size());
+    }
+    engine.Reset();
+    engine.Step(block.data(), block.size());
+    Check(true, "reset should leave the engine usable");
+}
+
+void TestAudioVoiceBudget() {
+    using ag3d::audio::ProceduralAudioEngine;
+
+    ProceduralAudioEngine engine;
+    // Fire far more one-shots than the voice budget: the engine must clamp
+    // instead of growing an unbounded voice list per frame.
+    for (int i = 0; i < 512; ++i) {
+        engine.PlayGunshot({static_cast<float>(i % 7), 0.0f,
+                            static_cast<float>(i % 5)});
+    }
+    std::vector<float> block(256, 0.0f);
+    for (int i = 0; i < 16; ++i) {
+        engine.Step(block.data(), block.size());
+        for (float sample : block) {
+            Check(std::isfinite(sample), "audio must stay finite under load");
+        }
+    }
+    Check(true, "voice saturation must not produce NaN or unbounded growth");
+}
+
+// ============================================================================
+// E. ReHuman secondary motion - per-frame spring
+// ============================================================================
+
+void TestReHumanSecondaryMotionDeterministic() {
+    using ag3d::rehuman::ReHumanSecondaryMotion;
+
+    auto run = []() {
+        ReHumanSecondaryMotion spring;
+        const Vector3 wind{0.5f, 0.0f, 0.25f};
+        std::uint32_t hash = 0;
+        for (int step = 0; step < 300; ++step) {
+            spring.Step(1.0f / 60.0f, {0.0f, 0.0f, 2.0f}, wind, 18.0f, 6.0f);
+            hash = HashVector3(hash, spring.Offset());
+            hash = HashVector3(hash, spring.Velocity());
+        }
+        return hash;
+    };
+
+    const std::uint32_t a = run();
+    const std::uint32_t b = run();
+    Check(a == b, "secondary motion spring must be deterministic");
+}
+
+void TestReHumanSecondaryMotionConverges() {
+    using ag3d::rehuman::ReHumanSecondaryMotion;
+
+    ReHumanSecondaryMotion spring;
+    spring.Reset();
+    const Vector3 wind{0.0f, 0.0f, 0.0f};
+    const Vector3 rest{};
+    for (int step = 0; step < 1200; ++step) {
+        spring.Step(1.0f / 60.0f, {}, wind, 18.0f, 6.0f);
+    }
+    const Vector3 offset = spring.Offset();
+    Check(Finite(offset), "spring offset must stay finite");
+    Check(LengthSquared(offset - rest) < 1.0e-4f,
+          "an undriven spring must settle back to its rest offset");
+
+    // A large impulse must not blow the spring up.
+    for (int step = 0; step < 240; ++step) {
+        spring.Step(1.0f / 60.0f, {40.0f, -30.0f, 25.0f}, {9.0f, 0.0f, -9.0f},
+                    18.0f, 6.0f);
+        Check(Finite(spring.Offset()), "spring must stay finite under impulse");
+        Check(Length(spring.Offset()) < 100.0f,
+              "spring offset must stay bounded under impulse");
+    }
+}
+

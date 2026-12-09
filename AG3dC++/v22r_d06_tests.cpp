@@ -147,9 +147,11 @@ ag3d::core::SceneDocument MakeScene() {
     document.terrain.heightmap.assign(81, 0.0f);
     for (std::size_t i = 0; i < document.terrain.heightmap.size(); ++i)
         document.terrain.heightmap[i] = static_cast<float>(i) * 0.25f;
-    // The format only accepts an empty splatmap or a full 256x256 one    // (SceneSerializer.cpp:211-217).    std::printf("     before: %zu\n", document.terrain.splatmap.size());
-    document.terrain.splatmap = std::vector<std::array<float, 4>>(256u * 256u, std::array<float, 4>{0.25f, 0.5f, 0.25f, 0.0f});
-    std::printf("     after: %zu (256u*256u=%u)\n", document.terrain.splatmap.size(), 256u * 256u);
+    // The format only accepts an empty splatmap or a full 256x256 one    // (SceneSerializer.cpp:211-217).    // NOTE: assign(count, {..}) resolves to an unexpected overload on
+    // MSVC and silently leaves the vector empty; construct explicitly.
+    document.terrain.splatmap =
+        std::vector<std::array<float, 4>>(256u * 256u,
+                                        std::array<float, 4>{0.25f, 0.5f, 0.25f, 0.0f});
     std::printf("     [inside MakeScene] splatmap=%zu\n", document.terrain.splatmap.size());
 
     document.water.exists = true;
@@ -158,7 +160,9 @@ ag3d::core::SceneDocument MakeScene() {
     document.water.sizeZ = 120.0f;
     // Water paint is either empty or a full 128x128 texture
     // (SceneSerializer.cpp:265-266).
-    document.water.paint.assign(128u * 128u, {0.1f, 0.2f, 0.3f, 1.0f});
+    document.water.paint =
+        std::vector<std::array<float, 4>>(128u * 128u,
+                                        std::array<float, 4>{0.1f, 0.2f, 0.3f, 1.0f});
 
     document.cameraPosition = {1.0f, 2.0f, 3.0f};
     document.cameraYaw = -2.52f;
@@ -219,7 +223,6 @@ void TestSceneRoundTrip() {
     const std::filesystem::path path = TempPath("ag3d_d06_roundtrip.AGSC");
     std::string error;
     const SceneDocument saved = MakeScene();
-    std::printf("     saved splatmap=%zu heightmap=%zu waterPaint=%zu\n", saved.terrain.splatmap.size(), saved.terrain.heightmap.size(), saved.water.paint.size());
     if (!SaveScene(saved, path, error)) {
         Check(false, "SaveScene failed for a well-formed document");
         std::printf("     save error: %s\n", error.c_str());
@@ -238,7 +241,6 @@ void TestSceneRoundTrip() {
     Check(loaded.terrain.heightmap.size() == 81, "round trip: heightmap size");
     CheckNear(loaded.terrain.heightmap[80], 20.0f, 1e-4f, "round trip: heightmap tail");
     Check(loaded.terrain.splatmap.size() == 256u * 256u, "round trip: splatmap size");
-    std::printf("     splatmap loaded=%zu heightmap=%zu waterPaint=%zu\n", loaded.terrain.splatmap.size(), loaded.terrain.heightmap.size(), loaded.water.paint.size());
     Check(loaded.water.exists, "round trip: water exists");
     CheckNear(loaded.water.level, 0.25f, 1e-5f, "round trip: water level");
     Check(loaded.water.paint.size() == 128u * 128u, "round trip: water paint size");
@@ -316,7 +318,8 @@ void TestSerializerRejectsInconsistentTerrain() {
     Check(!SaveScene(document, path, error),
           "SaveScene refuses a heightmap that does not match the resolution");
     document.terrain.heightmap.assign(513u * 513u, 0.0f);
-    document.terrain.splatmap.assign(1000, {1.0f, 0.0f, 0.0f, 0.0f});
+    document.terrain.splatmap =
+        std::vector<std::array<float, 4>>(1000, std::array<float, 4>{1.0f, 0.0f, 0.0f, 0.0f});
     Check(!SaveScene(document, path, error),
           "SaveScene refuses a splatmap that is neither empty nor 256x256");
     std::error_code ec;
@@ -349,8 +352,7 @@ void TestSerializerRejectsCorruptFiles() {
         std::FILE* file = std::fopen(garbage.string().c_str(), "wb");
         Check(file != nullptr, "garbage fixture open");
         if (file) {
-            const char bytes[32] = {'A', 'G', 'S', 'C', '\r', '\n', 0x1a, 0,
-                                    0xff, 0xff, 0xff, 0xff};
+
             std::fwrite(bytes, 1, sizeof(bytes), file);
             std::fclose(file);
         }

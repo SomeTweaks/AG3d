@@ -35,6 +35,8 @@
 
 namespace {
 
+using namespace ag3d::gameplay::weapons::v22;
+
 int g_failures = 0;
 int g_checks = 0;
 
@@ -456,4 +458,5 @@ int main() {
     std::printf("RESULT: FAILURES PRESENT\n");
     return 1;
 }
+
 
