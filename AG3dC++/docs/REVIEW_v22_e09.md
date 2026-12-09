@@ -28,3 +28,9 @@ Only file written: docs\REVIEW_v22_e09.md. No source changes.
  
 ### src\World\Streaming\SpatialOctree.h/.cpp + WorldStreamer 
 - Finding: Octree: radius/AABB/frustum queries, de-duplicated results, deterministic ordering. Streamer: 3 tiers (Interior <60m, Exterior <250m, Proxy >250m), hysteresis 10m, AlwaysLoaded/ProxyOnly classes. Update emits sorted StreamEvents. Large-world test: 625 buildings + interiors, active culling works. Contract OK. 
+ 
+### src\PCG\CityRoadGridGenerator.h/.cpp 
+- Finding: Closed boundary to rotated grid, variable block spacing, 7.5m avenues, 4.5m streets/alleys, lots with district metadata. Traffic lane splines with sampled intersection turns. AGSC v3 persists boundary, grid, lanes, splines, lots. Foliage clearance inside road/sidewalk zone. Grade terrain under roads. Manual polylines, 4-way junctions, Avenue/Street/Alley/Highway/Ramp types. Ramps interpolate elevation; at-grade crossings rebuild geometry. Contract OK. 
+ 
+### src\PCG\BuildingGenerator.h/.cpp 
+- Finding: BuildingVertex 48 bytes (pos3, normal3, uv2, color4), color.a = material slot. Floors, entrance doors, glass, interior rooms, materials, UV in metres. PlaceBuildingPiece with socket grid. Styles 0-13 map to DistrictStyle. Monotonic tier taper enforced (upper footprint subset lower). Downtown/v22 archetypes (4-13) non-destructible. LOD0-2. Contract OK. 
