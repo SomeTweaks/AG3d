@@ -1,11 +1,11 @@
-# AG3D v22 review — slice B20: CORE + SERIALIZATION
+# AG3D v22 review â€” slice B20: CORE + SERIALIZATION
 
-**Auditor:** AG3D audit agent (subagent B20 — respawn of the pass that was lost on
+**Auditor:** AG3D audit agent (subagent B20 â€” respawn of the pass that was lost on
 absolute paths; all paths below are absolute and machine-verified).
 **Date:** 2026-12-09
 **Suite:** `F:\AG3D\AG3dC++\v22r_b20_tests.cpp` (new file, ~1 600 lines, standalone
 `main()`, no CMake edit).
-**Report:** `F:\AG3D\AG3dC++\docs\REVIEW_v22_b20.md` (this file — the only file
+**Report:** `F:\AG3D\AG3dC++\docs\REVIEW_v22_b20.md` (this file â€” the only file
 written by the auditor; no source, header, test or `CMakeLists.txt` was modified).
 
 ---
@@ -68,19 +68,19 @@ F:\WinTemp\v22r_b20_tests.exe
 | `-O0 -g` (run 2, same binary) | 7 977 | 18 | `0x5dddce21` | **19 distinct payloads** |
 | `-O2` (run 1) | 7 976 | 14 | `0x74f147c4` | 1 distinct payload |
 | `-O2` (run 2, same binary) | 7 976 | 14 | `0x74f147c4` | 1 distinct payload |
-| `-O0 -g -D_GLIBCXX_ASSERTIONS -D_GLIBCXX_DEBUG` | 7 975 | 17 | — | no additional OOB in the fuzzers |
+| `-O0 -g -D_GLIBCXX_ASSERTIONS -D_GLIBCXX_DEBUG` | 7 975 | 17 | â€” | no additional OOB in the fuzzers |
 
-Two consequences that drive the severity ratings in §1:
+Two consequences that drive the severity ratings in Â§1:
 
 1. **The 4 delta between `-O0` and `-O2` is entirely C-1** (`BuildArchive` byte
-   determinism ×2, `SaveArchive` byte determinism, the 64-trial stress). The
+   determinism Ã—2, `SaveArchive` byte determinism, the 64-trial stress). The
    `.agproj` golden hash is therefore **a function of the optimisation level**:
    `0x74f147c4` at `-O2` vs `0x948fb4cb` / `0x5dddce21` at `-O0`, for byte-identical
    inputs.
 2. D-2 (the `std::string::front()` UB) **aborts at `-O0` and silently survives at
    `-O2`**. It is undefined behaviour either way.
 
-### Pinned goldens (stable across every configuration — regenerate only when the
+### Pinned goldens (stable across every configuration â€” regenerate only when the
 math is deliberately changed)
 
 | Golden | Value |
@@ -99,8 +99,8 @@ math is deliberately changed)
 | ID | Sev | File:line | Finding | Reproduces at |
 |---|---|---|---|---|
 | S-1 | **HIGH** | `SpatialSpline.cpp:174-180, 211-217` | `Evaluate(1.0f)` returns control point `n-2`, never `n-1` | both |
-| S-2 | **HIGH** | `SpatialSpline.cpp:39, 59` | NaN `t` passes `std::clamp` into `static_cast<std::size_t>(...)` — UB | both |
-| D-2 | **HIGH** | `EngineSettings.h:264` | `val.front()/back()` on an empty `std::string` — UB, aborts at `-O0` | `-O0` only |
+| S-2 | **HIGH** | `SpatialSpline.cpp:39, 59` | NaN `t` passes `std::clamp` into `static_cast<std::size_t>(...)` â€” UB | both |
+| D-2 | **HIGH** | `EngineSettings.h:264` | `val.front()/back()` on an empty `std::string` â€” UB, aborts at `-O0` | `-O0` only |
 | D-3 | **HIGH** | `EngineSettings.h:246-310` | `std::stoi`/`std::stof` on a malformed value throws out of the loader | both |
 | D-1 | **HIGH** | `EngineSettings.h:151-231` | text save/load is not bit-exact (6 significant digits) | both |
 | A-2 | **HIGH** | `AGMath.h:462-463` | `MatrixPerspectiveFov` divides by `(far-near)` unguarded ? NaN | both |
@@ -118,14 +118,14 @@ math is deliberately changed)
 | C-3 | LOW | `ProjectSerializer.cpp:568-570` | a 0-byte settings section is appended silently; the 256-byte buffer is a hidden constraint | both |
 | C-4 | LOW | `ProjectSerializer.cpp:518` | `payload.data() + 0` is `nullptr + 0` for a zero-size section | both |
 | C-5 | LOW | `ProjectSerializer.cpp:140, 178, 218, 252, 314, 343, 372` | count guards (`size / 12`) are far looser than the real element minima | both |
-| A-5 | LOW | `AGMath.h:295-321` | antipodal `Slerp` divides by `sin(pi) ˜ -8.7e-7` | both |
+| A-5 | LOW | `AGMath.h:295-321` | antipodal `Slerp` divides by `sin(pi) Ëœ -8.7e-7` | both |
 | B-4 | LOW | `SceneSerializer.cpp:943-949` | `LoadAssetPackage` accepts gaps between payload ranges | both |
 | D-4 | LOW | `EngineSettings.h:229-230` | `SaveEngineSettings` returns `true` even when the stream failed mid-write | both |
 | D-5 | LOW | `EngineSettings.h:233-315` | `LoadEngineSettings` returns `true` for a file with zero recognised keys | both |
 
 ---
 
-## 2. SpatialSpline.cpp — the worst file in the slice
+## 2. SpatialSpline.cpp â€” the worst file in the slice
 
 ### S-1 `Evaluate(1.0)` never reaches the last control point
 
@@ -156,7 +156,7 @@ note: Evaluate(0) = (0,0,0), Evaluate(1) = (10,0,10)
 ```
 
 `Evaluate(0)` correctly returns `p[0]`; `Evaluate(1)` returns `p[n-2]` instead of
-`p[n-1]` — for a 3-point spline it returns the **middle** point. Every
+`p[n-1]` â€” for a 3-point spline it returns the **middle** point. Every
 spline-driven camera, road and mission path is silently truncated by one control
 point, and `Tangent(1.0)` has the identical defect.
 
@@ -164,9 +164,9 @@ point, and `Tangent(1.0)` has the identical defect.
 existing `n == 2` / `n == 3` guards, or special-case `t >= 1` to return
 `m_points.back()`.
 
-> **Note for the lead:** `docs\GAMEPLAY_v22.md` §7.1 already lists a SpatialSpline
+> **Note for the lead:** `docs\GAMEPLAY_v22.md` Â§7.1 already lists a SpatialSpline
 > defect as "known", but the symptom it describes (a 2-point out-of-bounds read of
-> `p[2]`) **no longer exists** in the current source — `p.size() > 2 ? p[2] : p[1]`
+> `p[2]`) **no longer exists** in the current source â€” `p.size() > 2 ? p[2] : p[1]`
 > at `:172` is guarded. `MissionRunner`'s 3-point workaround is still needed, but
 > for this off-by-one, not for the documented OOB. The doc should be corrected.
 
@@ -178,14 +178,14 @@ executes **before** any bounds check. The test asserts finiteness and observes N
 output for both entry points. Fix: `if (!std::isfinite(t)) t = 0.0f;` (or return
 the first point and a report code).
 
-### S-3 `QueryRadius` (`:96-123`) — three defects at once
+### S-3 `QueryRadius` (`:96-123`) â€” three defects at once
 
 1. `max_t` (`:98`) is **never read**. The test shows an early-range query
    (`max_t = 0.05`) returning the same sample count as the full spline
    (`note: QueryRadius(full) = 1, QueryRadius(max_t=0.05) = 1`).
 2. The return value counts **matches**, not samples written (`:118` increments
    unconditionally), so `QueryRadius(r, tiny_buffer)` can return a value larger
-   than the buffer — callers cannot size a buffer from the result.
+   than the buffer â€” callers cannot size a buffer from the result.
 3. The documented "tube" search compares each sampled point against the segment
    **midpoint** only (`:113-114`). A point near a corner of a long segment is
    never found even though it is well inside the radius; the documented behaviour
@@ -201,7 +201,7 @@ nothing at all, so an out-of-range index is undetectable by the caller
 function (`SpatialSpline.h:52`) is a separate warning-level mistake
 (g++: `'nodiscard' attribute applied to ... with void return type`).
 
-### S-5 `AddEvent` (`:149-153`) — UB plus a false contract
+### S-5 `AddEvent` (`:149-153`) â€” UB plus a false contract
 
 ```cpp
 std::sort(m_events.begin(), m_events.end(),
@@ -211,7 +211,7 @@ std::sort(m_events.begin(), m_events.end(),
 ```
 
 A comparator that returns `false` for every pair violates the strict-weak-ordering
-requirement — undefined behaviour, exercised by any event count above the
+requirement â€” undefined behaviour, exercised by any event count above the
 insertion-sort fast path (the test adds 400 events and survives).
 `t` is accepted and dropped (`SplineEvent` has no time field,
 `SpatialSpline.h:13-23`), and `SpatialSpline.h:57` advertises
@@ -240,12 +240,12 @@ clamping. Fix: initialise `t = 0.0f` and assign unconditionally.
 | `physics.max_delta_time` | 0.03333333507 | 0.03333330154 | 3.3e-8 |
 
 `physics.fixed_time_step` is the engine's fixed simulation step, so a settings
-round-trip silently changes the timestep — enough to break `memcmp`-based
+round-trip silently changes the timestep â€” enough to break `memcmp`-based
 determinism tests and tick-exact replay comparisons downstream.
 **Fix:** `f << std::setprecision(std::numeric_limits<float>::max_digits10())`
 around the float writes (needs `<iomanip>`, currently not included).
 
-### D-2 `val.front()` on an empty string — UB (`:264`)
+### D-2 `val.front()` on an empty string â€” UB (`:264`)
 
 ```cpp
 if (val.front() == '[' && val.back() == ']') {
@@ -258,7 +258,7 @@ user-editable settings file) makes `val` empty. At `-O0` the process **aborts**:
 Assertion '!empty()' failed.  (basic_string::front())
 ```
 
-At `-O2` the call is optimised away and the process survives — which is precisely
+At `-O2` the call is optimised away and the process survives â€” which is precisely
 how undefined behaviour misleads. The sibling `shadows.cascade_split:[]` then calls
 `std::stof("")` (`:272`) and throws at **both** optimisation levels.
 **Fix:** `if (val.size() >= 2 && val.front() == '[' && val.back() == ']')` and
@@ -276,7 +276,7 @@ and validate per-key ranges.
 
 ### D-4 / D-5 (low)
 
-`SaveEngineSettings:229-230` does `f.close(); return true;` — only the open
+`SaveEngineSettings:229-230` does `f.close(); return true;` â€” only the open
 failure is detected, a mid-write failure is reported as success.
 `LoadEngineSettings` returns `true` even when nothing was recognised, so callers
 cannot distinguish "loaded" from "file present but irrelevant".
@@ -348,7 +348,7 @@ AppendSection(archive, AgprojSection::EngineSettings, payload_buffer, bytes_writ
 ```
 
 If `sizeof(EngineSettings)` ever exceeds 256 the serializer returns 0 and every
-save silently produces an archive whose settings section is empty — the load path
+save silently produces an archive whose settings section is empty â€” the load path
 then reads a 0-byte blob and leaves `EngineSettings` at its defaults with no
 error. Fix: `static_assert(sizeof(EngineSettings) <= 256)` and hard-fail when
 `bytes_written == 0`.
@@ -364,9 +364,9 @@ but tighten to the true minima.
 
 ### What ProjectSerializer gets right (verified, not assumed)
 
-* **Unknown versions are rejected, never guessed** — `:503-505`
+* **Unknown versions are rejected, never guessed** â€” `:503-505`
   (`version != 1 && version != 2` ? false). Verified for 0, 3, 100 and 0xFFFFFFFF.
-* **Section ranges are validated twice** — on load (`:500-502`) and again in
+* **Section ranges are validated twice** â€” on load (`:500-502`) and again in
   `FindSectionPayload` (`:517`).
 * **`section >= AgprojSection::Count`** is rejected (`:489`), `count` is checked
   against the remaining file size (`:479`), and the legacy v1 layout (header + raw
@@ -378,7 +378,7 @@ but tighten to the true minima.
 
 ---
 
-## 5. SceneSerializer.cpp — the strongest file in the slice
+## 5. SceneSerializer.cpp â€” the strongest file in the slice
 
 Everything below is a clean bill of health for the reader paths:
 `Reader::Has` (`:139-141`) bounds every read, `ValidCount` (`:203-205`) caps every
@@ -386,7 +386,7 @@ count, `Reader::F32` rejects non-finite (`:103-109`), `LoadScene` demands
 `payloadSize == header.Remaining()` (`:683`), `DeserializeScenePayload` rejects
 trailing bytes (`:643-644`), and `Reader::String` caps length at 1 MB (`:113`).
 8 500+ truncated and bit-flipped inputs (section F) were rejected or produced
-fully finite documents — no crash, no assertion, no non-finite leak, both at
+fully finite documents â€” no crash, no assertion, no non-finite leak, both at
 `-O0` and at `-O2`.
 
 ### B-1 Save/load asymmetry on `cityBoundaryClosed`
@@ -406,7 +406,7 @@ same document cannot be re-saved. Fix: mirror the writer's check in the reader.
 `SerializeScenePayload` and fail at `kMaxFileBytes`.
 
 `ProjectSerializer::AppendSection` (`ProjectSerializer.cpp:405-406`) has the same
-shape at u32 resolution (`offset + size` wraps at 4 GiB) — currently unreachable
+shape at u32 resolution (`offset + size` wraps at 4 GiB) â€” currently unreachable
 only because B-2 blocks it.
 
 ### B-4 (low) AGPAK gap acceptance
@@ -430,7 +430,7 @@ result.m[2][0] = -forward.x;                                            // :442-
 
 For `eye = (0,0,-5)`, `target = (0,0,0)`, `up = (0,1,0)`:
 
-* `forward = (0,0,1)`, `right = Cross((0,0,1),(0,1,0)) = (-1,0,0)` — the X axis is
+* `forward = (0,0,1)`, `right = Cross((0,0,1),(0,1,0)) = (-1,0,0)` â€” the X axis is
   mirrored.
 * `m[2][*] = -forward` puts the world origin at **view z = -5**, i.e. behind the
   camera that is staring at it.
@@ -441,7 +441,7 @@ Test output (both optimisation levels):
 For the engine's left-handed contract the code must be
 `right = Normalize(Cross(up, forward))` and `m[2][*] = +forward`.
 
-**Current blast radius is zero** — `grep` over `F:\AG3D\AG3dC++\src` shows every
+**Current blast radius is zero** â€” `grep` over `F:\AG3D\AG3dC++\src` shows every
 runtime camera uses `XMMatrixLookAtLH` (`src\Editor\EditorApp.cpp:9973`,
 `:12130`); `MatrixLookAt` has no call site. This is a latent landmine for any
 module that follows the ENGINE_DOCS rule "use only the provided math primitives
@@ -477,17 +477,17 @@ Rename to `LerpClamped` or stop saturating in the `Vector3` overload.
 ### A-5 (low)
 
 Antipodal `Slerp` (`:295-321`) survives only because `Normalized()` rescues the
-~1e7 weights produced by `sin(pi) ˜ -8.7e-7`; any consumer that reads
+~1e7 weights produced by `sin(pi) Ëœ -8.7e-7`; any consumer that reads
 `weightA`/`weightB`, or drops `Normalized()`, blows up.
 
 ---
 
 ## 7. Fuzzing (rounds 2 and 3)
 
-### Round 2 — truncated / malformed inputs (section F)
+### Round 2 â€” truncated / malformed inputs (section F)
 
 Deterministic xorshift PRNG (seed `0x12345678`, reset per case, so runs are
-reproducible — never `std::random_device`).
+reproducible â€” never `std::random_device`).
 
 | Target | Cases | Coverage |
 |---|---|---|
@@ -501,7 +501,7 @@ Result: **no crash, no assertion, no non-finite leak** at `-O0`, `-O2` and in a
 accepted was either rejected by the strict magic/version/trailing-byte checks or
 decoded to a fully finite, self-consistent document.
 
-### Round 3 — hand-built (non-fuzz) boundary cases
+### Round 3 â€” hand-built (non-fuzz) boundary cases
 
 * AGSC versions 1 and 4 load, 0 and 5 are rejected, a payload with trailing bytes
   is rejected, a payload/header size mismatch is rejected.
@@ -515,36 +515,36 @@ decoded to a fully finite, self-consistent document.
 
 ## 8. Prioritised remediation plan
 
-### P0 — crash / undefined behaviour (ship blockers)
+### P0 â€” crash / undefined behaviour (ship blockers)
 
-1. **S-2** `SpatialSpline.cpp:39, 59` — reject non-finite `t` before the cast.
-2. **D-2** `EngineSettings.h:264` — guard `val.size() >= 2` before `front()`/`back()`.
-3. **D-3** `EngineSettings.h:246-310` — wrap the parse loop in `try/catch`.
-4. **A-2** `AGMath.h:462-463` — guard `farPlane - nearPlane`.
-5. **S-5** `SpatialSpline.cpp:149-153` — delete the bogus `std::sort` (or give
+1. **S-2** `SpatialSpline.cpp:39, 59` â€” reject non-finite `t` before the cast.
+2. **D-2** `EngineSettings.h:264` â€” guard `val.size() >= 2` before `front()`/`back()`.
+3. **D-3** `EngineSettings.h:246-310` â€” wrap the parse loop in `try/catch`.
+4. **A-2** `AGMath.h:462-463` â€” guard `farPlane - nearPlane`.
+5. **S-5** `SpatialSpline.cpp:149-153` â€” delete the bogus `std::sort` (or give
    `SplineEvent` a real `float t` and compare it).
 
-### P1 — correctness
+### P1 â€” correctness
 
-6. **S-1** `SpatialSpline.cpp:174-180, 211-217` — fix the off-by-one. This changes
+6. **S-1** `SpatialSpline.cpp:174-180, 211-217` â€” fix the off-by-one. This changes
    `Evaluate(1)`, so regenerate any golden built on it (`docs\GAMEPLAY_v22.md`
-   pins `0x44161338`) **in the same commit**, and correct the stale §7.1 note.
-7. **C-1** `ProjectSerializer.cpp:591-605` — stop `memcpy`-ing struct padding.
+   pins `0x44161338`) **in the same commit**, and correct the stale Â§7.1 note.
+7. **C-1** `ProjectSerializer.cpp:591-605` â€” stop `memcpy`-ing struct padding.
    This also removes the `-O0`/`-O2` archive divergence.
-8. **D-1** `EngineSettings.h:151-231` — `setprecision(max_digits10)`.
-9. **A-6** `AGMath.h:430-449` — left-handed `MatrixLookAt`.
-10. **B-1** `SceneSerializer.cpp:550-552` — mirror the writer's closed-boundary check.
-11. **B-2** `SceneSerializer.cpp` — cap the payload byte total on save.
-12. **S-3 / S-4** `SpatialSpline.cpp:96-143` — honour `max_t`, return the written
+8. **D-1** `EngineSettings.h:151-231` â€” `setprecision(max_digits10)`.
+9. **A-6** `AGMath.h:430-449` â€” left-handed `MatrixLookAt`.
+10. **B-1** `SceneSerializer.cpp:550-552` â€” mirror the writer's closed-boundary check.
+11. **B-2** `SceneSerializer.cpp` â€” cap the payload byte total on save.
+12. **S-3 / S-4** `SpatialSpline.cpp:96-143` â€” honour `max_t`, return the written
     count, fix `GetSegment`'s unused `frac`, detect out-of-range indices.
 
-### P2 — hygiene
+### P2 â€” hygiene
 
-13. **A-3 / A-4** — document (or fix) AGMath's right-handed convention and the
+13. **A-3 / A-4** â€” document (or fix) AGMath's right-handed convention and the
     saturating `Lerp`.
-14. **C-2 / C-3 / C-4 / C-5** — remove the redundant `section_count`, hard-fail on
+14. **C-2 / C-3 / C-4 / C-5** â€” remove the redundant `section_count`, hard-fail on
     a 0-byte settings section, tighten the element-count guards.
-15. **D-4 / D-5 / A-5 / B-4 / S-6** — mid-write failure reporting, a meaningful
+15. **D-4 / D-5 / A-5 / B-4 / S-6** â€” mid-write failure reporting, a meaningful
     `LoadEngineSettings` return, antipodal `Slerp`, AGPAK gap detection,
     `ClosestTime` initialisation.
 
@@ -581,4 +581,4 @@ so they cost nothing until someone follows the documented "use AGMath" rule.
 The highest-value single fix in the slice is **S-1**: a one-line index correction
 that silently shortens every spline-driven path in the engine, and one that
 `docs\GAMEPLAY_v22.md` currently reports as already understood for a different
-symptom that no longer exists.
+symptom that no longer exists.

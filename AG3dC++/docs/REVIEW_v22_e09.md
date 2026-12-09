@@ -112,3 +112,62 @@ _snprintf_s truncation | EditorMain.cpp:1406-1409 | Low | Returns -1 on truncati
 - WorldPartition streaming thread: m_streamingRunning atomic, m_requestCV + mutex for queue, m_cellsMutex (shared_mutex) for cell map. ActivateCell/DeactivateCell use isActive.exchange(). GetStats() locks m_statsMutex. Correct. 
 - No data races observed in simulation modules (all single-threaded deterministic step). 
  
+### Resource Limits / DoS Resistance 
+- Hard caps enforced: maxPickups=256, maxPlacementAttemptsPerLot=16, maxPlacementsPerRoad=64, MaxParticles=512 (water), maxSpawnsPerUpdate=10 (population), maxUniqueVertices=250000 (LPPE), 4096 water sources, 100000 placed models, 10000 foliage instances, 10252 terrain vertices. 
+- Allocation-bounded loops (attempt counters, not infinite while-true). 
+- No unbounded allocation paths found. 
+ 
+--- 
+## ROUND 3+ - EXHAUSTED SUMMARY 
+ 
+Area | Status | Notes | 
+------- | ------ | ------- | 
+Core Math / Determinism | PASS | AGMath.h primitives used correctly; xorshift RNG; ApproxEqual epsilons consistent. | 
+Serialization (Scene/Project) | PASS | v2 section table, v1 legacy, corruption tests, bounds validation. | 
+Player / Ragdoll / ReHuman | PASS | Contracts met; ragdoll instability documented WIP. | 
+Atmosphere / Weather | PASS | 24h Hermite, preset blending, wetness/puddles, lightning deterministic. | 
+World Streaming (Octree/Streamer) | PASS | 3 tiers, hysteresis, deterministic events, large-world tested. | 
+City Roads / Buildings | PASS | Grid + manual, AGSC v3, tier taper, non-destructible downtown, road markings. | 
+PCG v22 (Interior/Bridge/Furniture) | PASS | Shared 48-byte vertex, CW winding, UV metres, deterministic. | 
+PCG v22b (Theming/Profiles) | PASS | Pure data, weights sum 1, blend clamped, validation functions. | 
+Gameplay v22 (Mission/Pickup) | PASS | Golden hashes pinned, fixed timestep, exact respawn ticks, FIFO queue. | 
+Buoyancy v22 | PASS | Sample-based, Gerstner match, bounded substeps, energy decay. | 
+Audio v22 | PASS | Deterministic DSP core, no device I/O, golden hash. | 
+Nav v22 | PASS | A* octile, deterministic tie-break, string-pull, LRU cache. | 
+Terrain Partition | PASS | Variable cells, LOD 0-4, frustum culling, valid meshes. | 
+Water / Sand / Foliage | PASS | Camera-centered, deterministic RNG, caps, biome multipliers, wind sway. | 
+LPPE | PASS | Prototype clustered LOD, vertex clustering, screen-space error selection. | 
+Shaders (all v22 sets) | PASS | 72/72 dxc SM5.0, no double gamma, ACES tonemap, HBAO-lite, CAS, vignette. | 
+Editor (CRITICAL) | FAIL | Double-free at shutdown (S1) - must fix before release. S2-S4 defensive. | 
+Security (memory/input/thread/DoS) | PARTIAL | S1 critical; S2-S4 low; all other modules clean. | 
+ 
+--- 
+## ACTIONS REQUIRED (Blocking) 
+ 
+1. Fix whiteTexture double-free (EditorApp.cpp): 
+   - Line 1170: Texture2D* whiteTexture = nullptr; 
+   - Line 3400: whiteTexture = CreateTexture(__white, white, 1, 1); 
+   - Line 12037: Texture2D* white = whiteTexture; 
+   - Line 2038: whiteTexture = nullptr; (or remove; textureCache.clear() is sole owner) 
+ 
+2. Correct misleading comment in EditorMain.cpp:1706-1708 - WaitForGpu() does not fix CPU double-free. 
+ 
+3. Add defensive guards (S2-S4) per AUDIT_v22.md: 
+   - Mip footprint bounds vs uploadSize 
+   - Texture decode size check 
+   - frameIndex < kFrameCount guard 
+   - Sand particle vertex clamp assertion 
+   - _snprintf_s truncation handling 
+ 
+--- 
+## VERDICT 
+ 
+Simulation/Engine Core: PASS - all contracts met, determinism verified, golden hashes pinned, no memory/input/thread/DoS issues in simulation modules. 
+ 
+Editor: FAIL (blocking) - shutdown heap corruption (double-free) must be fixed. Three additional low-severity hardening items recommended. 
+ 
+Shaders: PASS - 72/72 entry points dxc-verified SM5.0, v22 round 2 feature complete. 
+ 
+Release gate: Fix S1 + correct comment to re-run tools\v22_verify.cmd (clean shutdown, no editor_crash.txt, AG3D_QUIT_AFTER reached, RAYTEST maxErr=0.000px). 
+ 
+*End of review. No source files modified.* 
