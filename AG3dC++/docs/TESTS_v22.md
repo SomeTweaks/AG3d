@@ -2,10 +2,10 @@
 
 ## v22 actual run (2026-12-09, build_v22 -> Release\v22)
 
-`ctest --test-dir F:\AG3D\AG3dC++\build_v22 -C Release`: **22/23 passed** (5.76 s).
-New v22 suites all green: `v22_feature_tests`, `v22pcgd_tests`, `v22d_streaming_tests`,
-`v22e_bench_tests`, `v22pcg_tests`, `v22c_audio_tests`. Only `ragdoll_tests` fails —
-the known pre-existing exception (see investigation below).
+`ctest --test-dir F:\AG3D\AG3dC++\build_v22 -C Release`: **25/25 passed (100%)** —
+including `ragdoll_tests`, which is now FIXED (see below), plus all new v22 suites:
+`v22_feature_tests`, `v22pcgd_tests`, `v22d_streaming_tests`, `v22e_bench_tests`,
+`v22pcg_tests`, `v22c_audio_tests`, `v22f_gameplay_tests`.
 
 Headless editor (`Release\v22\ag3d_editor.exe`, AG3D_DEMO_CITY=1 AG3D_RAYTEST=1
 AG3D_QUIT_AFTER=240): **exit code 0, "8. Clean shutdown complete", no
@@ -43,7 +43,21 @@ Run before any v22 source changes (2026-12-08):
 
 Summary: **17/18 passed (94%)**, 1 failed (`ragdoll_tests`), total 10.49 s.
 
-## ragdoll_tests investigation
+## ragdoll_tests — FIXED in v22 (was the last failing suite)
+
+Root causes found and fixed in `ActiveRagdoll.cpp/.h`:
+1. Velocity was derived as `(position - previousPosition)/dt` AFTER the solver,
+   so every positional correction was amplified by 1/dt into velocity — the
+   explosion. Fix: clamp per-frame solver displacement to 0.08 m, cap joint
+   correction at 0.1 m, and align `previousPosition.y` with the ground-corrected
+   height so the ground push no longer becomes velocity.
+2. The animation spring (28) could not beat gravity (18) at weight 0.8, so pose
+   blending sagged. Fix: `animationSpring = 100`, `animationDamping = 18`
+   (critically damped at weight 1).
+Result: skeleton stable (COM settles, KE -> 0), blending pulls COM up
+(1.196 -> 1.271 over 60 frames), `ragdoll_tests` PASSES.
+
+## ragdoll_tests v21 baseline investigation (historical)
 
 Baseline failure mode: the skeleton explodes at frame 2 — all 13 bones jump from
 y ~0–1 m to y = 0.08–424 m; centre of mass rises instead of falling and 12 joint
