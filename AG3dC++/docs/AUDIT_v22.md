@@ -1148,6 +1148,6 @@ Priority: C3/C2 (memory safety, asset pipeline) > C1 > C9 > C4/C5 > the rest.
 | W-H2 | LOW | 6 hygiene | Terrain | `GridNav.h` dead constants (`kOctileDiagonal` typo `kOctiteAxis`), unused `<numeric>`; unreachable `Invalid`; stale rng comment |
 | W-H3 | LOW | 6 hygiene | Terrain | Root-level legacy duplicates (`WorldPartition.*`, `TerrainSystem.*`, `FoliageSystem.*`) — legacy, not in build; quarantine/delete; `FoliageSystem.cpp` would not compile as-is (calls `WorldPartition::WorldToCell` statically, `clearAll` vs `ClearAll`, `type.id` nonexistent) |
 | W-H4 | LOW | 6 hygiene | Wind | Duplicated wind tables (`ComputeWindSwayParams` vs `BaseWindSwayForSpecies`) — same values today; single-source them |
-| W-H5 | INFO | 6 hygiene | API | `MuralFactory`… n/a — see §6 for full list |
+| W-H5 | INFO | 6 hygiene | API | Magic-number-free binary formats lack any versioning; two save formats now exist (`SceneSerializer` AGSC v4 vs `InteractiveWorldMap` ad-hoc) |
 
 (Severity: HIGH = exploitable/corrupting or guaranteed-wrong behavior; MEDIUM = violates robustness/contract, attacker- or tool-misuse reachable; LOW = hygiene/latent; INFO = verified behavior worth recording.)

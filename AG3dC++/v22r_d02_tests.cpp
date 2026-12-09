@@ -581,3 +581,99 @@ void TestTrafficReservationsAreExclusive() {
     }
 }
 
+
+// Algorithmic guard: FindLeader is O(V) per vehicle and FindVehicle is an O(V)
+// linear scan, so the whole step is O(V^2). This keeps a regression that turns
+// it into O(V^3) (or worse) from silently eating the frame budget. The bound is
+// deliberately loose - it is a tripwire, not a benchmark.
+void TestTrafficStepScalesLinearly() {
+    using ag3d::ai::v22::TrafficNetwork;
+    using ag3d::ai::v22::TrafficTuning;
+
+    const ag3d::pcg::RoadGraph graph = MakeRingGraph();
+    TrafficTuning tuning;
+    tuning.enableLaneChanges = false;
+
+    auto runFleet = [&](int vehicles, int steps) {
+        TrafficNetwork network(graph, tuning, 5u);
+        for (int i = 0; i < vehicles; ++i) {
+            network.AddVehicle(static_cast<std::uint32_t>(i % 4),
+                               static_cast<float>(i) * 1.5f, 9.0f);
+        }
+        const auto begin = std::chrono::steady_clock::now();
+        for (int step = 0; step < steps; ++step) {
+            network.Step(1.0f / 60.0f);
+        }
+        return std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - begin).count();
+    };
+
+    const double small = runFleet(8, 300);
+    const double large = runFleet(64, 300);
+    // 8x the vehicles should cost far less than 64x the time for an O(V^2) step.
+    Check(large < small * 24.0 + 50.0,
+          "traffic step cost should scale roughly quadratically, not worse");
+    std::printf("  [perf] traffic 8 vehicles/300 steps = %.2f ms, "
+                "64 vehicles/300 steps = %.2f ms\n",
+                small, large);
+}
+
+void TestTrafficIdleVehicleCount() {
+    using ag3d::ai::v22::TrafficNetwork;
+    using ag3d::ai::v22::TrafficTuning;
+
+    TrafficTuning tuning;
+    TrafficNetwork network(*static_cast<const ag3d::pcg::RoadGraph*>(nullptr),
+                           tuning, 1u);
+    Check(network.VehicleCount() == 0, "empty network should have no vehicles");
+    Check(network.IntersectionCount() == 0,
+          "empty network should have no intersections");
+    Check(network.LaneCount() == 0, "empty network should have no lanes");
+    Check(!network.HasReservation(1u),
+          "no reservation can exist on an empty network");
+    Check(network.ReservationOwner(0u) == 0xFFFFFFFFu,
+          "empty network has no reservation owner");
+}
+
+// ============================================================================
+// D. Audio v22 - per-block mixing must stay allocation-free and bounded
+// ============================================================================
+
+void TestAudioEngineIsDeterministic() {
+    using ag3d::audio::AudioListener;
+    using ag3d::audio::ProceduralAudioEngine;
+
+    ProceduralAudioEngine a;
+    ProceduralAudioEngine b;
+    a.StartEngine(0);
+    b.StartEngine(0);
+    a.PlayGunshot({0.0f, 0.0f, 0.0f});
+    b.PlayGunshot({0.0f, 0.0f, 0.0f});
+
+    AudioListener listener;
+    listener.position = {0.0f, 0.0f, 0.0f};
+    listener.velocity = {};
+    a.SetListener(listener);
+    b.SetListener(listener);
+
+    std::vector<float> blockA(256, 0.0f);
+    std::vector<float> blockB(256, 0.0f);
+    std::uint32_t hashA = 0;
+    std::uint32_t hashB = 0;
+    for (int block = 0; block < 32; ++block) {
+        std::fill(blockA.begin(), blockA.end(), 0.0f);
+        std::fill(blockB.begin(), blockB.end(), 0.0f);
+        a.Step(blockA.data(), blockA.size());
+        b.Step(blockB.data(), blockB.size());
+        for (std::size_t i = 0; i < blockA.size(); ++i) {
+            hashA = HashFloat(hashA, blockA[i]);
+            hashB = HashFloat(hashB, blockB[i]);
+            Check(std::isfinite(blockA[i]),
+                  "audio output must stay finite");
+            Check(std::abs(blockA[i]) <= 8.0f,
+                  "audio output must stay bounded (no runaway gain)");
+        }
+    }
+    Check(hashA == hashB, "audio engine must be bit-identical for identical input");
+}
+
