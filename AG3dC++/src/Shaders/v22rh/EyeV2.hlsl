@@ -204,8 +204,7 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     // The iris disc has a radius of 0.55 eye radii, so the distance from the
     // eye axis normalised by the iris radius is 0 at the pupil and 1 at the
-    // limbus for both submeshes.  Only the front hemisphere of the sclera
-    // can be seen, so the back half is treated as plain sclera.
+    // limbus for both submeshes.
     const float kIrisRadius = 0.55f;
     const float scleraRadius = lateral / kIrisRadius;
     const float radius = lerp(scleraRadius, discRadius, isIrisDisc);
@@ -259,13 +258,15 @@ float4 PSMain(VSOut input) : SV_TARGET
     sclera *= objectTint * 0.5f + 0.5f;
 
     // Procedural veins: a thin ridged network that gets denser towards the
-    // corners of the eye.
+    // corners of the eye.  The vein field is sampled in the eye polar frame
+    // so it wraps the sclera the same way on both submeshes.
     const float veinDensity = saturate(Extra3.x);
-    const float2 veinUV = input.uv * float2(9.0f, 21.0f) + 7.0f;
+    const float2 veinUV = float2(azimuth * 2.4f, radius * 9.0f) + 7.0f;
     const float veinField = 1.0f - abs(ValueNoise(veinUV) * 2.0f - 1.0f);
     const float veinMask = smoothstep(0.86f, 0.995f, veinField) * veinDensity;
-    // Redness concentrates at the corners and around the iris.
-    const float corner = smoothstep(0.55f, 1.0f, abs(uv2.x));
+    // Redness concentrates towards the outer edge of the eyeball, where the
+    // sclera meets the eyelids.
+    const float corner = smoothstep(0.55f, 1.0f, lateral);
     sclera = lerp(sclera, float3(0.72f, 0.26f, 0.22f),
                   saturate(veinMask * 0.45f + corner * saturate(Extra.z) * 0.45f));
 
