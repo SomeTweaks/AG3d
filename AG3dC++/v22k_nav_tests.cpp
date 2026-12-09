@@ -1,120 +1,142 @@
-#include "src/World/Pathfinding/v22/GridNav.h"
-#include "src/PCG/CityRoadGridGenerator.h"
+// v22k_nav_tests.cpp - deterministic grid navigation tests (A* + smoothing + cache).
+#include "World/Pathfinding/v22/GridNav.h"
 
-#include <cmath>
-#include <cstdint>
-#include <cstdlib>
-#include <limits>
-#include <numeric>
-#include <vector>
 #include <algorithm>
-#include <iostream>
-#include <unordered_map>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+namespace {
 
 using namespace ag3d::world::nav;
-using namespace ag3d::pcg;
 
-// ---------------------------------------------------------------------
-// Tiny FNV-1a 32-bit (mirrors AGMath implementation for pinning)
-// ---------------------------------------------------------------------
+int g_failures = 0;
 
-static std::uint32_t FNV1a32(const void* data, std::size_t bytes) noexcept {
-    constexpr std::uint32_t kOffsetBasis = 2166136261u;
-    constexpr std::uint32_t kPrime = 16777619u;
-    std::uint32_t hash = kOffsetBasis;
-    const std::uint8_t* bytes_ = static_cast<const std::uint8_t*>(data);
+void Check(bool ok, const char* message) {
+    if (!ok) {
+        ++g_failures;
+        std::fprintf(stderr, "FAIL: %s\n", message);
+    }
+}
+
+std::uint32_t Fnv1a32(const void* data, std::size_t bytes) noexcept {
+    std::uint32_t hash = 2166136261u;
+    const auto* b = static_cast<const std::uint8_t*>(data);
     for (std::size_t i = 0; i < bytes; ++i) {
-        hash ^= bytes_[i];
-        hash *= kPrime;
+        hash ^= b[i];
+        hash *= 16777619u;
     }
     return hash;
 }
 
-// ---------------------------------------------------------------------
-// Test utilities
-// ---------------------------------------------------------------------
-
-// Create a simple fixed grid: a rectangular "corridor" with some obstacles.
-// Grid is 64x64 cells, 1m cell size.
-// Walkable cells form a path from (1,1) to (62,62) with a winding corridor.
-static Grid MakeTestGrid() {
+// 64x64 grid, 1 m cells, straight walkable corridor at z=32.
+Grid MakeCorridorGrid() {
     GridConfig cfg;
     cfg.width = 64;
     cfg.height = 64;
     cfg.cellSize = 1.0f;
+    std::vector<std::uint8_t> mask((64 * 64 + 7) / 8, 0);
+    for (int x = 0; x < 64; ++x) {
+        const std::size_t idx = static_cast<std::size_t>(32 * 64 + x);
+        mask[idx / 8] |= static_cast<std::uint8_t>(1u << (7 - (idx % 8)));
+    }
     Grid grid(cfg);
-
-    // Initialize all as obstacle, then carve a corridor.
-    std::fill(grid.cells_.begin(), grid.cells_.end(), GridCell::Obstacle);
-
-    // Horizontal base row (z=1) from x=1 to x=62.
-    for (int x = 1; x < 63; ++x) grid.IsWalkable(x, 1); // note: IsWalkable is const, we need friend or direct access
-    // Actually we can't call IsWalkable to set... Let me use the internal cells_ vector.
-    // Since Grid cells_ is private, we'll use BuildFromMask instead for the test.
+    grid.BuildFromMask(mask);
     return grid;
 }
 
-// Actually, let me redo the test approach. I'll use BuildFromMask to create a known walkable grid.
+std::uint32_t HashPath(const std::vector<Vector2>& path) {
+    return Fnv1a32(path.data(), path.size() * sizeof(Vector2));
+}
 
-// ---------------------------------------------------------------------
-// Golden hash values (computed on first run, pinned here)
-// ---------------------------------------------------------------------
-
-// The FNV-1a hash of the raw A* path over the fixed test grid from start (1,1) to goal (62,1).
-// This hash must not change across recompilations if the algorithm is deterministic.
-static const std::uint32_t kGoldenHash_OpenGrid = 0x5A5A5A5Au; // placeholder, computed later
-static const std::uint32_t kGoldenHash_WindingPath = 0x3C3C3C3Cu; // placeholder
-
-// ---------------------------------------------------------------------
-// main - test harness
-// ---------------------------------------------------------------------
+}  // namespace
 
 int main() {
-    // We'll use a mask-based grid for deterministic testing.
-    // 64x64 grid, 1m cells.
-    // Walkable cells: a straight horizontal corridor at z=32 from x=0 to x=63.
-    std::vector<std::uint8_t> mask( (64*64 + 7) / 8, 0 );
-    for (int x = 0; x < 64; ++x) {
-        std::size_t byteIdx = (32 * 64 + x) / 8;
-        std::uint8_t bit = 1u << (7 - ((32 * 64 + x) % 8));
-        mask[byteIdx] |= bit;
+    std::printf("=== v22k nav tests ===\n");
+    Grid grid = MakeCorridorGrid();
+
+    // Grid state hash is stable for the same mask.
+    Check(grid.FNVHash() == MakeCorridorGrid().FNVHash(), "FNVHash deterministic");
+
+    ag3d::DeterministicRng rng(0x9E3779B9u);
+
+    // Path along the corridor. Cell (x, 32) has world center
+    // (-32 + x + 0.5, 0 + 32.5) with the 64x64 grid origin at (-32, -32).
+    const Vector3 startW{-30.5f, 0.0f, 0.5f};   // cell (1, 32)
+    const Vector3 goalW{30.5f, 0.0f, 0.5f};     // cell (62, 32)
+    auto path = FindPath(grid, startW, goalW, rng);
+    Check(!path.empty(), "corridor path found");
+    Check(path.size() == 2, "straight corridor smooths to 2 points");
+    if (!path.empty()) {
+        Check(path.front().x == startW.x && path.front().y == startW.z, "path starts at start cell center");
+        Check(path.back().x == goalW.x && path.back().y == goalW.z, "path ends at goal cell center");
     }
-    GridConfig cfg;
-    cfg.width = 64; cfg.height = 64; cfg.cellSize = 1.0f;
-    Grid grid(cfg);
-    grid.BuildFromMask(mask);
+    const std::uint32_t golden = HashPath(path);
+    std::printf("  path golden hash: %08x\n", golden);
 
-    DeterministicRng rng(0x9E3779B9u);
+    // Determinism: same seed -> identical path hash.
+    ag3d::DeterministicRng rng2(0x9E3779B9u);
+    Check(HashPath(FindPath(grid, startW, goalW, rng2)) == golden,
+          "same seed -> identical path");
 
-    // --- Test 1: Open grid (straight line) ---
-    // Start at (1, 32), goal at (62, 32) — straight line along the corridor.
-    auto path1 = FindPath(grid, Vector3{1.0f, 0.0f, 32.0f}, Vector3{62.0f, 0.0f, 32.0f}, rng);
-    bool test1_pass = !path1.empty();
-    if (test1_pass) {
-        // Verify all path points are walkable (they should be in the corridor).
-        for (auto [x, z] : path1) {
-            // Actually path1 contains Vector2 {x, z}, let me check the API.
-            // FindPath returns Vector2 points (x,z).
-        }
+    // Every smoothed point must be on a walkable cell.
+    for (const Vector2& p : path) {
+        const auto [cx, cz] = grid.WorldToGrid(p.x, p.y);
+        Check(grid.IsWalkable(static_cast<std::uint32_t>(cx), static_cast<std::uint32_t>(cz)),
+              "path point on walkable cell");
     }
 
-    // --- Test 2: Blocked target (obstacle at goal) ---
-    // Modify goal to be on an obstacle cell → should return empty path.
-    // We'll create a grid with obstacle at goal position.
+    // Blocked goal -> empty path (world (10, -22) is cell (42, 10), an obstacle).
+    ag3d::DeterministicRng rng3(1u);
+    Check(FindPath(grid, startW, Vector3{10.0f, 0.0f, -21.5f}, rng3).empty(),
+          "blocked goal -> empty path");
 
-    // --- Test 3: Cache hit returns identical path ---
-    // Run FindPath twice with same inputs → cache hit → identical path.
+    // A* optimal length on open corridor equals Manhattan distance in cells.
+    const auto [sx, sz] = grid.WorldToGrid(startW.x, startW.z);
+    const auto [gx, gz] = grid.WorldToGrid(goalW.x, goalW.z);
+    ag3d::DeterministicRng rng4(7u);
+    const auto raw = AStarSearch(grid, {sx, sz}, {gx, gz}, rng4);
+    Check(!raw.empty(), "A* raw path found");
+    Check(static_cast<int>(raw.size()) - 1 == std::abs(gx - sx),
+          "A* path length optimal on straight corridor");
 
-    // --- Test 4: 100k queries no NaN, bounded time ---
-    // Rapid-fire queries.
+    // No corner cutting: diagonal blocked by obstacles.
+    {
+        GridConfig cfg;
+        cfg.width = 8;
+        cfg.height = 8;
+        cfg.cellSize = 1.0f;
+        std::vector<std::uint8_t> mask((64 + 7) / 8, 0);
+        auto setWalk = [&](int x, int z) {
+            const std::size_t idx = static_cast<std::size_t>(z * 8 + x);
+            mask[idx / 8] |= static_cast<std::uint8_t>(1u << (7 - (idx % 8)));
+        };
+        // Only (0,0), (1,1) walkable diagonally adjacent; (1,0) and (0,1) blocked.
+        setWalk(0, 0);
+        setWalk(1, 1);
+        Grid g2(cfg);
+        g2.BuildFromMask(mask);
+        ag3d::DeterministicRng rng5(3u);
+        Check(AStarSearch(g2, {0, 0}, {1, 1}, rng5).empty(), "no corner cutting");
+    }
 
-    // --- Test 5: A* optimal length vs BFS reference ---
-    // On open grid, A* path length should be optimal (shortest) compared to BFS.
+    // PathCache hit returns identical path.
+    {
+        PathCache cache(4);
+        ag3d::DeterministicRng rng6(9u);
+        const auto raw2 = AStarSearch(grid, {sx, sz}, {gx, gz}, rng6);
+        const std::uint32_t h = Fnv1a32(raw2.data(), raw2.size() * sizeof(raw2[0]));
+        Check(cache.Lookup(h) == nullptr, "cache miss first");
+        cache.Insert(h, raw2);
+        const auto* hit = cache.Lookup(h);
+        Check(hit != nullptr && *hit == raw2, "cache hit identical");
+        Check(cache.HasHit(), "HasHit after hit");
+    }
 
-    // --- Test 6: Smoothing keeps path walkable ---
-    // Smoothed path should only visit walkable cells.
-
-    // For now, just return basic pass/fail.
-    std::cout << "Nav tests placeholder – structure OK." << std::endl;
-    return 0;
+    if (g_failures == 0) {
+        std::printf("=== v22k: ALL TESTS PASSED (golden %08x) ===\n", golden);
+        return 0;
+    }
+    std::fprintf(stderr, "=== v22k: %d FAILURES ===\n", g_failures);
+    return 1;
 }

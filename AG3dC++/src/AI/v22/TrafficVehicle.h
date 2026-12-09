@@ -148,6 +148,8 @@ struct TrafficLane {
     std::uint32_t intersection = kInvalidLane;    // intersection crossed by the lane
     std::uint32_t endIntersection = kInvalidLane; // intersection located at toNode
     bool turn = false;
+    // 0 straight, 1 right, 2 left, 3 u-turn (derived from the spline shape).
+    std::uint8_t turnKind = 0;
     ag3d::pcg::CityRoadType roadType = ag3d::pcg::CityRoadType::Street;
     float speedLimit = 12.0f;
     float length = 0.0f;

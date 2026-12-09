@@ -16,7 +16,7 @@
 //   Object (b1) : World, Tint, Extra, Extra2, Extra3
 //   Bones  (b2) : BoneMatrices[64]  (only when REHUMAN_SKINNED is defined)
 //
-// Object field meaning (v2 semantics)
+// Object field meaning (matches what EditorApp uploads for the skin slot)
 //   Extra.x  roughness        Extra.y  subsurface amount
 //   Extra.z  oiliness         Extra.w  micro normal strength
 //   Extra2.x freckles         Extra2.y moles
@@ -25,14 +25,16 @@
 //   Extra3.z redness          Extra3.w face region weight
 //
 // Resources
-//   t0 Albedo (white in the editor -> neutral), t1 ShadowMap
+//   t0 Albedo (the editor binds a 1x1 white texture), t1 ShadowMap
 //   s0 LinearSampler, s1 ShadowSampler (comparison)
 //
 // Feature highlights
-//   * wavelength dependent subsurface scattering (per channel mean free path)
-//   * pore micro-noise driving the micro normal and the specular breakup
+//   * wavelength dependent subsurface scattering: every channel gets its own
+//     mean free path, so thin parts (ear rims, nostrils, fingers) bleed warm
+//   * pore micro-noise: the pore field drives the micro normal, the roughness
+//     and the specular occlusion
 //   * wetness darkening and gloss from the engine weather proxy
-//   * face region tint and blush driven by the vertex colour channel
+//   * face region tint and blush driven by the vertex colour alpha channel
 // ---------------------------------------------------------------------------
 #pragma pack_matrix(row_major)
 
@@ -126,6 +128,19 @@ VSOut VSMain(VSIn input)
 // Helpers
 // ---------------------------------------------------------------------------
 
+// sRGB swatch to linear reflectance.
+//
+// The character descriptor stores skin, hair and garment colours as display
+// values (a light skin swatch is around 0.8), while the renderer works in
+// linear light.  Converting here keeps the albedo physically meaningful: a
+// linear skin reflectance never exceeds the 0.45 ceiling used below.
+float3 SrgbToLinear(float3 colour)
+{
+    const float3 low = colour / 12.92f;
+    const float3 high = pow((colour + 0.055f) / 1.055f, float3(2.4f));
+    return lerp(low, high, step(0.04045f, colour));
+}
+
 // Sparse round spots (freckles, moles).  One hash decides if a cell owns a
 // spot, two more jitter its position, so the spots never form a grid.
 float SkinV2_Spots(float2 uv, float scale, float coverage)
@@ -133,8 +148,7 @@ float SkinV2_Spots(float2 uv, float scale, float coverage)
     const float2 p = uv * scale;
     const float2 cell = floor(p);
     const float2 local = frac(p) - 0.5f;
-    const float present = Hash21(cell);
-    if (present > coverage)
+    if (Hash21(cell) > coverage)
         return 0.0f;
     const float2 jitter = (float2(Hash21(cell + 17.13f), Hash21(cell + 43.71f)) - 0.5f) * 0.7f;
     const float d = length(local - jitter);
@@ -156,13 +170,13 @@ float SkinV2_Ridge(float2 p)
 // A thin part of the body (ear rim, nostril, finger web) therefore glows
 // warm while the blue component is absorbed almost immediately.
 //
-// The model below is a per-channel Beer-Lambert slab.  Each channel gets its
-// own mean free path, so the transmittance through a thin edge is strongly
-// red tinted while a thick cheek stays close to neutral.
-float3 SkinV2_SssTransmittance(float thickness, float scatterRadius)
+// The model is a per channel Beer-Lambert slab.  Each channel gets its own
+// mean free path, so the transmittance through a thin edge is strongly red
+// tinted while a thick cheek stays close to neutral.
+float3 SkinV2_Transmittance(float depth, float scatterRadius)
 {
     const float3 meanFreePath = float3(1.0f, 0.45f, 0.25f) * max(scatterRadius, 0.05f);
-    return exp(-thickness / meanFreePath);
+    return exp(-depth / meanFreePath);
 }
 
 // Soft shadow lookup: eight comparison taps on a rotated Poisson disc.
@@ -222,6 +236,11 @@ float4 PSMain(VSOut input) : SV_TARGET
                                      normal * dot(input.tangent, normal));
     const float3 bitangent = cross(normal, tangent);
 
+    // The micro detail fades with distance, otherwise the pore field
+    // aliases into a shimmering mess on a character seen from far away.
+    const float cameraDistance = length(CameraPos.xyz - input.worldPosition);
+    const float detailFade = 1.0f - smoothstep(2.0f, 8.0f, cameraDistance);
+
     // ------------------------------------------------------------------------
     // Micro surface: pores, creases, fine skin structure
     // ------------------------------------------------------------------------
@@ -233,23 +252,25 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float3 poreField = Fbm2D4(input.uv * poreFreq);
     const float2 poreSlope = poreField.yz * poreFreq;
 
-    const float3 macroField = Fbm2D4(input.uv * (poreScale * 26.0f));
+    const float macroFreq = poreScale * 26.0f;
+    const float3 macroField = Fbm2D4(input.uv * macroFreq);
+    const float2 macroSlope = macroField.yz * macroFreq;
 
-    const float microStrength = saturate(Extra.w);
+    const float microStrength = saturate(Extra.w) * detailFade;
     const float poreMask = saturate(poreField.x * 1.4f - 0.2f);
 
-    // Pore relief: the analytic gradient of the pore field is a slope in UV
-    // space, so it can be added to the shading normal directly.
     normal = normalize(normal
         - (tangent * poreSlope.x + bitangent * poreSlope.y) * (0.00018f * microStrength));
 
     // ------------------------------------------------------------------------
     // Albedo
     // ------------------------------------------------------------------------
-    // The editor binds a 1x1 white texture here, so the albedo is driven by
+    // The editor binds a 1x1 white texture here, so the albedo comes from
     // the per-vertex skin colour and the object tint.
     float3 albedo = Albedo.Sample(LinearSampler, input.uv).rgb;
-    albedo *= Tint.rgb * input.color.rgb;
+    albedo *= SrgbToLinear(saturate(input.color.rgb)) * saturate(Tint.rgb);
+    // No human skin reflects more than about 45% of the light.
+    albedo = min(albedo, float3(0.45f, 0.45f, 0.45f));
 
     // Melanin variation: low frequency mottling of the base tone.
     const float melanin = Fbm2Low(input.uv * 18.0f + 3.7f);
@@ -268,17 +289,17 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float creaseMask = smoothstep(0.86f, 0.995f, crease) * saturate(Extra2.z);
     albedo *= 1.0f - creaseMask * 0.35f;
     normal = normalize(normal
-        - (tangent * macroField.y + bitangent * macroField.z) * (0.02f * creaseMask * microStrength));
+        - (tangent * macroSlope.x + bitangent * macroSlope.y) * (0.0006f * creaseMask * microStrength));
 
     // Tan and redness.
     albedo = lerp(albedo, albedo * float3(1.12f, 0.96f, 0.82f), saturate(Extra3.y));
     albedo = lerp(albedo, albedo * float3(1.16f, 0.90f, 0.88f), saturate(Extra3.z));
 
     // Face region tint.
-    // COLOR0.a carries the region mask written by the mesh tool: 1.0 means
-    // "body" (the default the ReHuman mesh generator writes), lower values
-    // mark the face region.  Extra3.w scales how strongly the tint is
-    // applied, so the effect is off until both are authored.
+    // COLOR0.a carries the face region mask: the character tool writes 1.0
+    // for the body and a lower value on the face.  Extra3.w scales how
+    // strongly the tint is applied, so the effect is off until both the mask
+    // and the weight are authored.
     const float faceRegion = saturate(1.0f - input.color.a) * saturate(Extra3.w);
     const float blush = faceRegion * (0.35f + 0.65f * Fbm2Low(input.uv * 9.0f + 21.0f));
     albedo = lerp(albedo, albedo * float3(1.22f, 0.72f, 0.70f), saturate(blush) * 0.55f);
@@ -288,7 +309,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     // ------------------------------------------------------------------------
     // WeatherSystem.wetness is not on the frame constant buffer, so the
     // shader visible wetness is the live cloud / storm coverage control in
-    // SkyParams.w (same proxy as PropPBR and BuildingPBR).
+    // SkyParams.w (the same proxy as PropPBR and BuildingPBR).
     const float wet = WeatherWetness01(SkyParams.w);
     albedo *= lerp(1.0f, 0.72f, wet);
     // A water film also fills the pores, so the pore contrast collapses.
@@ -306,12 +327,13 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float NdotH = saturate(dot(normal, halfVector));
     const float VdotH = saturate(dot(viewDirection, halfVector));
 
-    // Thickness proxy: silhouettes are thin, surfaces facing the camera are
-    // thick.  There is no thickness buffer, so this is the standard cheap
-    // approximation used for ears, nostrils and finger webs.
-    const float thinness = pow(1.0f - NdotV, 2.0f);
-    const float thickness = saturate(0.18f + 0.82f * thinness + 0.25f * saturate(-NdotL));
-    const float3 transmittance = SkinV2_SssTransmittance(thickness, Extra3.x);
+    // Tissue depth proxy.  There is no thickness buffer, so the depth is
+    // derived from how grazing the view is: a silhouette is a thin edge and
+    // light passes through it, while a surface facing the camera is deep.
+    const float grazing = 1.0f - NdotV;
+    const float thinness = grazing * grazing;
+    const float depth = lerp(0.55f, 0.03f, thinness);
+    const float3 transmittance = SkinV2_Transmittance(depth, Extra3.x);
 
     // Wrapped diffuse: light diffuses sideways under the skin, so the
     // terminator is soft instead of hard.
@@ -341,7 +363,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float F = 0.028f + 0.972f * pow(1.0f - VdotH, 5.0f);
     // Pores kill the specular lobe; that is what makes pores read as pores.
     const float specularOcclusion = lerp(1.0f, 0.55f, poreMask * poreContrast);
-    const float3 specular = float3(D * vis * F, D * vis * F, D * vis * F) * specularOcclusion;
+    const float3 specular = float3(D * vis * F) * specularOcclusion;
 
     // Oil layer: a second, much smoother lobe weighted by oiliness.
     const float oil = saturate(Extra.z) * (1.0f - 0.5f * wet);
@@ -351,26 +373,28 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float oilDenom = NdotH * NdotH * (oilA2 - 1.0f) + 1.0f;
     const float oilD = oilA2 / max(3.14159265f * oilDenom * oilDenom, 1.0e-7f);
     const float oilF = 0.05f + 0.95f * pow(1.0f - VdotH, 5.0f);
-    const float3 oilSpecular = float3(oilD * vis * oilF * oil, oilD * vis * oilF * oil, oilD * vis * oilF * oil);
+    const float3 oilSpecular = float3(oilD * vis * oilF * oil);
 
     // Ambient: hemisphere sky irradiance, occluded by the cavities.
     const float3 ambient = HemisphereAmbient(normal, Ambient.rgb) * ao;
 
-    // Diffuse: the sun contribution is tinted by the per channel
-    // transmittance, which is what turns thin edges warm.
-    const float3 sunDiffuse = albedo * (wrap * transmittance + 0.25f * (1.0f - transmittance)) *
-                              SunColor.rgb * NdotL * shadow;
+    // Diffuse: the surface term is the plain albedo, the scattering term
+    // carries the wavelength dependent bleed.
+    const float3 diffuse = albedo * (wrap + 0.15f * saturate(Extra.y)) *
+                            SunColor.rgb * NdotL * shadow;
 
-    // Back-scatter: light that entered the other side of a thin part.
+    // Transmission: light that entered the other side of a thin part and
+    // scattered through.  This is the classic glow of a backlit ear.
     const float back = pow(saturate(dot(viewDirection, -lightDirection)), 5.0f);
     const float3 transmission = albedo * back * transmittance * thinness *
                                 SunColor.rgb * saturate(Extra.y) * shadow;
 
-    // Fresnel rim: the classic red glow around the silhouette of a limb.
-    const float rim = pow(1.0f - NdotV, 4.0f);
+    // Fresnel rim: the warm glow around the silhouette of a limb.  The
+    // per channel transmittance keeps the rim red.
+    const float rim = pow(grazing, 4.0f);
     const float3 rimLight = albedo * rim * transmittance * 0.45f * SunColor.rgb * shadow;
 
-    float3 color = sunDiffuse
+    float3 color = diffuse
                  + transmission
                  + rimLight
                  + specular * SunColor.rgb * NdotL * shadow
