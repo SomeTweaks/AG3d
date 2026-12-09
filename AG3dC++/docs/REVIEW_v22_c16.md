@@ -64,3 +64,21 @@
 | 377 | Velocity threshold 0.5f for ground snap — arbitrary | Minor |
 | 402 | Normalize(direction, {0,0,1}) fallback Z-axis — may bias hits | Minor |
 | 431 | Propagation uses powf per neighbor per depth — expensive, deterministic but slow | Perf |
+
+### 2. src/Physics/Vehicles/VehicleHandling — **Grade: F (Non-functional Stub)**
+
+#### Code Analysis (VehicleHandling.cpp:1-24)
+`cpp
+void VehicleHandling::ApplyHandling() {
+    static const float dt = 0.016f; // 60 FPS  // VIOLATION: hard-coded dt
+    m_currentSpeed += acceleration * dt;
+    if (m_currentSpeed > maxSpeed) m_currentSpeed = maxSpeed;
+    float turnStep = turnRadius * dt;  // NONSENSE: turnRadius is meters, not rad/s
+    m_turnAngle += turnStep;
+    for (auto &wheel : wheels) {
+        wheel.position.x += std::sin(m_turnAngle) * turnStep;
+        wheel.position.y += std::cos(m_turnAngle) * turnStep;  // Y is UP, not forward
+    }
+    std::cout << " debug\; // DEBUG OUTPUT IN SIMULATION
+}
+`
