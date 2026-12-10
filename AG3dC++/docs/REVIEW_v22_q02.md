@@ -64,15 +64,6 @@ fraction of a traffic tick.
 repeats, but a cache miss still pays the full allocation.
 **Fix:** keep per-`Grid` scratch buffers (cleared, not reallocated) as members.
 
-### P7 — `src\Editor\EditorApp.cpp:11733-11757` (per frame, per ReHuman entity)
-The full ReHuman animation pose (bone transforms, breathing, blink, jaw, hair
-sway, cloth flutter) is computed every frame and then discarded — `(void)pose`
-at `:11755`; the eval only exists to tick the hair/cloth physics. On top of
-that, 11 `rehumanAnimInput` fields are rewritten per entity per frame
-(`:11737-11748`) although they are constant idle inputs.
-**Fix:** cache the idle input once; gate `Update()` behind a "preview visible"
-flag and/or skip the pose when nothing consumes it (skinned rendering is still
-unwired — see docs\REHUMAN.md). Same finding as AUDIT_v22.md §4.7, still open.
 ### P6 — checked and clean (no action)
 `WorldStreamer::Update` (`src\World\Streaming\WorldStreamer.cpp:199-264`) uses
 member scratch + `std::sort` on ids; `WeatherSystem::Update` is allocation-free;
@@ -85,6 +76,15 @@ on spawn (`:209`).
 
 2. Round 2 — security
 
+### P7 — `src\Editor\EditorApp.cpp:11733-11757` (per frame, per ReHuman entity)
+The full ReHuman animation pose (bone transforms, breathing, blink, jaw, hair
+sway, cloth flutter) is computed every frame and then discarded — `(void)pose`
+at `:11755`; the eval only exists to tick the hair/cloth physics. On top of
+that, 11 `rehumanAnimInput` fields are rewritten per entity per frame
+(`:11737-11748`) although they are constant idle inputs.
+**Fix:** cache the idle input once; gate `Update()` behind a "preview visible"
+flag and/or skip the pose when nothing consumes it (skinned rendering is still
+unwired — see docs\REHUMAN.md). Same finding as AUDIT_v22.md §4.7, still open.
 ## 2. Round 2 — security
 ### S1 — `AG3dC++\hybrid_engine.cpp` (legacy root file, out of any target)
 Hard-coded `0.016f` in `RigidBody::AddForceAtPos` (`:5472`), `worldPos`
