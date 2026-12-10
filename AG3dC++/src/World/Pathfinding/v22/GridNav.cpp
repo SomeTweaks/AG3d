@@ -183,11 +183,10 @@ std::vector<std::pair<std::int32_t, std::int32_t>> AStarSearch(
         const std::int32_t z = idx / static_cast<std::int32_t>(cfg.width);
         const std::int32_t dx = std::abs(x - target.first);
         const std::int32_t dz = std::abs(z - target.second);
-        // Admissible octile heuristic (scaled x1000): h = 1000*max + 414*min
-        // (D2-2D = sqrt(2)-2 < 0, so the min term must SHRINK, not grow: 1412
-        // made it inadmissible and A* returned non-minimal paths).
+        // Admissible octile heuristic (scaled x1000): h = 1000*max + 412*min
+        // (D=1000 axis, D2=1412 diagonal: h = D*(dx+dy) + (D2-2D)*min).
         return static_cast<std::int32_t>((std::max(dx, dz) * 1000) +
-                                          (std::min(dx, dz)) * 414);
+                                          (std::min(dx, dz)) * 412);
     };
 
     gScore[static_cast<std::size_t>(startIdx)] = 0;
