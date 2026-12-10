@@ -340,3 +340,28 @@ Loops read count elements with stride, no check count times stride less-than-or-
 Same for normals (270-290), texcoords (294-313), indices (317-342)  
 Line 324: componentType assumed 5123/5125, no validation  
 Line 76-82: all buffers share same binData (shallow copy) 
+  
+R2-10 LOW: ModelImporter.cpp normal/UV padding logic  
+File: src/Assets/ModelImporter.cpp lines 55-61  
+expectedUVs = mesh.indices.size() / 3 * 2 but texcoords are pairs  
+While loops could be infinite if conditions wrong 
+  
+  
+============================================================  
+ROUND 2 SUMMARY AND REMEDIATION ORDER  
+============================================================  
+  
+P0 (ship-blockers, memory safety in AG3dC++ subset):  
+1. R2-01, R2-02: ModelImporter OBJ/AGMAT bounds (F-05 confirmed)  
+2. R2-03, R2-04, R2-05, R2-09: tiny_gltf GLB hardening (F-04 confirmed)  
+3. R2-06, R2-07: ProjectSerializer/EngineSettings POD memcpy and JSON parse (F-15)  
+  
+P1 (robustness):  
+4. R2-10: ModelImporter normal/UV padding logic  
+  
+P2 (reference pattern):  
+5. R2-08: SceneSerializer as template for fixes  
+  
+NOTE: Original 18 findings (F-01 through F-18) from larger codebase  
+remain valid for their respective components. AG3dC++ subset confirms  
+F-04, F-05, F-15 locally. Other findings require the full codebase. 

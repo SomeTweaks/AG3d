@@ -239,13 +239,14 @@ void TrafficNetwork::Rebuild() {
     // `laneMergeDistance` at both ends of the lane, so every lane still starts
     // and ends exactly at its port node.
     for (std::size_t g = 0; g < m_groups.size(); ++g) {
-        const std::vector<std::uint32_t>& members = m_groups[g];
-        const std::uint32_t count = static_cast<std::uint32_t>(members.size());
+        const std::uint32_t count = static_cast<std::uint32_t>(m_groups[g].size());
         for (std::uint32_t k = 0; k < count; ++k) {
-            const std::uint32_t laneIndex = members[k];
+            const std::uint32_t laneIndex = m_groups[g][k];
             TrafficLane& lane = m_lanes[laneIndex];
+            lane.group = static_cast<std::uint32_t>(g);
             lane.groupIndex = k;
             lane.groupSize = count;
+            lane.groupMembers = m_groups[g];
             if (count < 2) {
                 continue;
             }

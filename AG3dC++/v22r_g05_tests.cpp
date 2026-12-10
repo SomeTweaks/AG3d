@@ -40,6 +40,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -59,8 +61,8 @@ void Check(bool condition, const char* message) {
 bool SameBits(float a, float b) {
     std::uint32_t ia = 0, ib = 0;
     static_assert(sizeof(float) == sizeof(std::uint32_t), "float must be 32 bit");
-    __builtin_memcpy(&ia, &a, sizeof(float));
-    __builtin_memcpy(&ib, &b, sizeof(float));
+    std::memcpy(&ia, &a, sizeof(float));
+    std::memcpy(&ib, &b, sizeof(float));
     return ia == ib;
 }
 
@@ -616,3 +618,4 @@ int main() {
     std::printf("RESULT: FAILURES PRESENT\n");
     return 1;
 }
+

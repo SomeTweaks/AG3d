@@ -788,3 +788,364 @@ void TestSceneSerializerCorruption() {
     std::filesystem::remove(path, ec);
 }
 
+// ---------------------------------------------------------------------------
+// Mesh / texture / package asset formats (Core)
+// ---------------------------------------------------------------------------
+void TestAssetFormats() {
+    using namespace ag3d::core;
+    std::string error;
+
+    MeshAssetBuffers mesh;
+    mesh.vertexStride = 12;
+    mesh.vertices = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+                     13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24};
+    mesh.indexStride = 2;
+    mesh.indices = {0, 1, 2, 1, 3, 2};
+    std::vector<std::uint8_t> payload;
+    Check(EncodeMeshAsset(mesh, payload, error), "mesh encode succeeds");
+    MeshAssetBuffers decoded;
+    Check(DecodeMeshAsset(payload, decoded, error), "mesh decode succeeds");
+    Check(decoded.vertexStride == 12 && decoded.vertices.size() == 24 && decoded.indices.size() == 6 &&
+              std::memcmp(decoded.indices.data(), mesh.indices.data(), 6) == 0,
+        "mesh payload round-trips");
+
+    MeshAssetBuffers bad = mesh;
+    bad.vertexStride = 0;
+    std::vector<std::uint8_t> junk;
+    Check(!EncodeMeshAsset(bad, junk, error), "zero vertex stride rejected on encode");
+    Check(!DecodeMeshAsset(std::vector<std::uint8_t>(payload.begin(), payload.begin() + 10), decoded, error),
+        "truncated mesh payload rejected");
+    std::vector<std::uint8_t> badMagicPayload = payload;
+    badMagicPayload[2] ^= 0xFF;
+    Check(!DecodeMeshAsset(badMagicPayload, decoded, error), "bad mesh magic rejected");
+
+    TextureAssetBuffer texture;
+    texture.width = 4;
+    texture.height = 4;
+    texture.bytesPerPixel = 4;
+    texture.pixelFormat = 1;
+    texture.rowPitch = 16;
+    texture.pixels.assign(64, 0x7F);
+    std::vector<std::uint8_t> texPayload;
+    Check(EncodeTextureAsset(texture, texPayload, error), "texture encode succeeds");
+    TextureAssetBuffer texDecoded;
+    Check(DecodeTextureAsset(texPayload, texDecoded, error), "texture decode succeeds");
+    Check(texDecoded.width == 4 && texDecoded.rowPitch == 16 && texDecoded.pixels.size() == 64,
+        "texture payload round-trips");
+
+    TextureAssetBuffer badPitch = texture;
+    badPitch.rowPitch = 12;
+    Check(!EncodeTextureAsset(badPitch, texPayload, error), "row pitch below width*bpp rejected on encode");
+    Check(!DecodeTextureAsset(std::vector<std::uint8_t>(texPayload.begin(), texPayload.begin() + 12),
+                              texDecoded, error),
+        "truncated texture payload rejected");
+
+    std::vector<AssetPackageEntry> entries;
+    AssetPackageEntry a;
+    a.name = "a.bin";
+    a.type = AssetEntryType::RawFile;
+    a.data = {1, 2, 3, 4};
+    AssetPackageEntry b;
+    b.name = "b.tex";
+    b.type = AssetEntryType::RawTexture;
+    b.data = {5};
+    entries = {a, b};
+    const std::filesystem::path packagePath = std::filesystem::temp_directory_path() / "ag3d_m04.apak";
+    Check(SaveAssetPackage(entries, packagePath, error), "package save succeeds");
+    std::vector<AssetPackageEntry> loaded;
+    Check(LoadAssetPackage(loaded, packagePath, error), "package load succeeds");
+    Check(loaded.size() == 2 && loaded[0].name == "a.bin" && loaded[0].data.size() == 4 &&
+              loaded[1].type == AssetEntryType::RawTexture,
+        "package entries round-trip");
+
+    std::vector<AssetPackageEntry> duplicate = entries;
+    duplicate[1].name = "a.bin";
+    Check(!SaveAssetPackage(duplicate, packagePath, error), "duplicate entry names rejected on save");
+
+    // Craft an AGPAK whose two entries point at overlapping payload ranges.
+    const std::filesystem::path overlapPath = std::filesystem::temp_directory_path() / "ag3d_m04_overlap.apak";
+    {
+        std::vector<std::uint8_t> file;
+        auto appendU32 = [&file](std::uint32_t value) {
+            file.push_back(static_cast<std::uint8_t>(value));
+            file.push_back(static_cast<std::uint8_t>(value >> 8));
+            file.push_back(static_cast<std::uint8_t>(value >> 16));
+            file.push_back(static_cast<std::uint8_t>(value >> 24));
+        };
+        auto appendU64 = [&file](std::uint64_t value) {
+            for (unsigned i = 0; i < 8; ++i) file.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+        };
+        const char magic[8] = {'A', 'G', 'P', 'A', 'K', '\r', '\n', 0x1A};
+        file.insert(file.end(), magic, magic + 8);
+        appendU32(1);  // version
+        appendU32(2);  // count
+        const std::uint64_t directorySize = 2u * (4u + 4u + 1u + 8u + 8u); // type + len + name + offset + size
+        appendU64(directorySize);
+        const std::uint64_t dataStart = 24 + directorySize;
+        for (const char name : {'a', 'b'}) {
+            appendU32(0);              // type RawFile
+            appendU32(1);              // name length
+            file.push_back(static_cast<std::uint8_t>(name));
+            appendU64(dataStart);      // offset (identical for both entries)
+            appendU64(4);              // size
+        }
+        file.insert(file.end(), {9, 9, 9, 9});
+        std::ofstream out(overlapPath, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    }
+    std::vector<AssetPackageEntry> overlapSink;
+    Check(!LoadAssetPackage(overlapSink, overlapPath, error), "overlapping payload ranges rejected");
+    std::error_code ec;
+    std::filesystem::remove(packagePath, ec);
+    std::filesystem::remove(overlapPath, ec);
+}
+
+// ---------------------------------------------------------------------------
+// ProjectSerializer (Core/ProjectSerializer)
+// ---------------------------------------------------------------------------
+void TestProjectSerializerRoundTrip() {
+    using namespace ProjectSerializer;
+    using ag3d::Vector3;
+
+    AgprojTerrainChunk chunk{{0.0f, 0.0f, 0.0f}, {64.0f, 0.0f, 64.0f}, 129};
+    AgprojModelRef model;
+    model.model_path = "assets/city/building_a.obj";
+    model.agmat_path = "assets/city/building_a.agmat";
+    model.transform_position = {1.0f, 0.0f, 2.0f};
+    model.transform_rotation = {0.0f, 0.5f, 0.0f};
+    model.transform_scale = {1.0f, 1.0f, 1.0f};
+    AgprojInteriorZone interior;
+    interior.id = "interior_1";
+    interior.preset_type = 2;
+    interior.position = {5.0f, 0.0f, 6.0f};
+    interior.dimensions = {4.0f, 3.0f, 4.0f};
+    interior.rotation = 0.25f;
+    interior.prop_overrides["sofa"] = Vector3{1.0f, 0.0f, 0.0f};
+    AgprojMapIcon icon;
+    icon.type = 3;
+    icon.id = "icon_a";
+    icon.position = {9.0f, 0.0f, 9.0f};
+    icon.label = "Mission";
+    icon.rotation = 1.0f;
+    AgprojBuilding building;
+    building.id = "bldg_1";
+    building.model_path = "assets/city/building_b.obj";
+    building.position = {2.0f, 0.0f, 3.0f};
+    building.interior_zone_id = "interior_1";
+    AgprojSplinePoint splinePointA{{0.0f, 0.0f, 0.0f}, 7.5f, 0.0f};
+    AgprojSplinePoint splinePointB{{0.0f, 0.0f, 10.0f}, 7.5f, 1.0f};
+    AgprojVehicle vehicle;
+    vehicle.id = "car_1";
+    vehicle.model_path = "assets/cars/sedan.obj";
+    vehicle.spawn_position = {3.0f, 0.0f, 4.0f};
+    vehicle.heading = 1.5f;
+    AgprojMission mission;
+    mission.id = "mission_1";
+    mission.name = "Delivery";
+    AgprojAudioBinding audio;
+    audio.sound_name = "ambient_crickets";
+    audio.wav_path = "audio/crickets.wav";
+    audio.position = {0.0f, 1.0f, 0.0f};
+    audio.loop_enabled = false;
+
+    const EngineSettings settings = DefaultEngineSettings();
+    const AgprojArchive archive = BuildArchive(settings, {chunk}, {model}, {interior}, {icon},
+                                               {building}, {splinePointA, splinePointB}, {vehicle},
+                                               {mission}, {audio});
+    Check(archive.version == 2, "built archive is format v2");
+    Check(archive.sections.size() == 10, "all ten sections are written by BuildArchive");
+    Check(archive.section_count == archive.sections.size(), "section count matches section table");
+
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "ag3d_m04.agproj";
+    Check(SaveArchive(archive, path.string()), "SaveArchive succeeds");
+
+    AgprojArchive loaded;
+    Check(LoadArchive(loaded, path.string()), "LoadArchive succeeds");
+    Check(loaded.version == 2 && loaded.sections.size() == 10, "archive header round-trips");
+
+    const uint8_t* data = nullptr;
+    uint32_t size = 0;
+    Check(FindSectionPayload(loaded, AgprojSection::EngineSettings, data, size),
+        "EngineSettings section present");
+    Check(size == sizeof(EngineSettings), "EngineSettings section is sizeof(EngineSettings)");
+    Check(FindSectionPayload(loaded, AgprojSection::Terrain, data, size) && size >= 28,
+        "Terrain section present with payload");
+    Check(FindSectionPayload(loaded, AgprojSection::Models, data, size), "Models section present");
+    Check(FindSectionPayload(loaded, AgprojSection::Interiors, data, size), "Interiors section present");
+    Check(FindSectionPayload(loaded, AgprojSection::MapIcons, data, size), "MapIcons section present");
+    Check(FindSectionPayload(loaded, AgprojSection::Buildings, data, size), "Buildings section present");
+    Check(FindSectionPayload(loaded, AgprojSection::Splines, data, size), "Splines section present");
+    Check(FindSectionPayload(loaded, AgprojSection::Vehicles, data, size), "Vehicles section present");
+    Check(FindSectionPayload(loaded, AgprojSection::Missions, data, size), "Missions section present");
+    Check(FindSectionPayload(loaded, AgprojSection::AudioBindings, data, size),
+        "AudioBindings section present");
+
+    EngineSettings roundTripped = DefaultEngineSettings();
+    roundTripped.rendering.fov = 1.0f;
+    Check(DeserializeEngineSettingsPayload(data, size, roundTripped) == sizeof(EngineSettings),
+        "settings payload decodes");
+    Check(roundTripped.rendering.fov == settings.rendering.fov, "settings fov round-trips");
+
+    AgprojProjectData project;
+    Check(ExtractArchiveSections(loaded, project), "ExtractArchiveSections succeeds");
+    Check(project.terrain_chunks.size() == 1 && project.terrain_chunks[0].resolution == 129,
+        "terrain chunk round-trips");
+    Check(project.model_refs.size() == 1 && project.model_refs[0].model_path == "assets/city/building_a.obj",
+        "model ref round-trips");
+    Check(project.interiors.size() == 1 && project.interiors[0].prop_overrides.size() == 1 &&
+              project.interiors[0].prop_overrides.count("sofa") == 1,
+        "interior prop overrides round-trip");
+    Check(project.map_icons.size() == 1 && project.map_icons[0].label == "Mission", "map icon round-trips");
+    Check(project.buildings.size() == 1 && project.buildings[0].interior_zone_id == "interior_1",
+        "building round-trips");
+    Check(project.splines.size() == 2 && project.splines[1].width == 7.5f, "spline points round-trip");
+    Check(project.vehicles.size() == 1 && project.vehicles[0].id == "car_1", "vehicle round-trips");
+    Check(project.missions.size() == 1 && project.missions[0].name == "Delivery", "mission round-trips");
+    Check(project.audio_bindings.size() == 1 && project.audio_bindings[0].loop_enabled == false,
+        "audio binding round-trips");
+
+    // The v1 legacy layout: header + a single raw EngineSettings blob.
+    const std::filesystem::path legacyPath = std::filesystem::temp_directory_path() / "ag3d_m04_legacy.agproj";
+    {
+        std::vector<uint8_t> file;
+        const uint32_t magic = 0x47504A41;
+        const uint32_t version = 1;
+        const uint32_t count = 0;
+        file.insert(file.end(), reinterpret_cast<const uint8_t*>(&magic),
+                    reinterpret_cast<const uint8_t*>(&magic) + 4);
+        file.insert(file.end(), reinterpret_cast<const uint8_t*>(&version),
+                    reinterpret_cast<const uint8_t*>(&version) + 4);
+        file.insert(file.end(), reinterpret_cast<const uint8_t*>(&count),
+                    reinterpret_cast<const uint8_t*>(&count) + 4);
+        std::vector<uint8_t> blob(sizeof(EngineSettings), 0);
+        Check(SerializeEngineSettingsPayload(settings, blob.data(),
+                                             static_cast<uint32_t>(blob.size())) ==
+                  sizeof(EngineSettings),
+            "settings serialize into exact-size buffer");
+        file.insert(file.end(), blob.begin(), blob.end());
+        std::ofstream out(legacyPath, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    }
+    AgprojArchive legacy;
+    Check(LoadArchive(legacy, legacyPath.string()), "legacy v1 archive loads");
+    Check(legacy.sections.size() == 1 &&
+              legacy.sections[0].section == AgprojSection::EngineSettings,
+        "legacy payload is exposed as the EngineSettings section");
+    std::error_code ec;
+    std::filesystem::remove(legacyPath, ec);
+
+    // Malformed archives.
+    const std::filesystem::path badOffset = std::filesystem::temp_directory_path() / "ag3d_m04_badoffset.agproj";
+    {
+        std::vector<uint8_t> file;
+        const uint32_t magic = 0x47504A41;
+        const uint32_t version = 2;
+        const uint32_t count = 1;
+        const uint32_t section = 1;  // Terrain
+        const uint32_t offset = 0xFFFFFFF0u;
+        const uint32_t sectionSize = 4;
+        auto append = [&file](const void* pointer, size_t bytes) {
+            file.insert(file.end(), static_cast<const uint8_t*>(pointer),
+                        static_cast<const uint8_t*>(pointer) + bytes);
+        };
+        append(&magic, 4); append(&version, 4); append(&count, 4);
+        append(&section, 4); append(&offset, 4); append(&sectionSize, 4);
+        std::ofstream out(badOffset, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    }
+    AgprojArchive badOffsetSink;
+    Check(!LoadArchive(badOffsetSink, badOffset.string()), "section range outside payload rejected");
+    std::filesystem::remove(badOffset, ec);
+
+    const std::filesystem::path badVersionPath = std::filesystem::temp_directory_path() / "ag3d_m04_badver.agproj";
+    {
+        std::vector<uint8_t> file(12, 0);
+        const uint32_t magic = 0x47504A41;
+        const uint32_t version = 3;
+        std::memcpy(file.data(), &magic, 4);
+        std::memcpy(file.data() + 4, &version, 4);
+        std::ofstream out(badVersionPath, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    }
+    AgprojArchive badVersionSink;
+    Check(!LoadArchive(badVersionSink, badVersionPath.string()), "unknown future version rejected");
+    std::filesystem::remove(badVersionPath, ec);
+
+    const std::filesystem::path badMagicPath = std::filesystem::temp_directory_path() / "ag3d_m04_badmagic.agproj";
+    {
+        std::vector<uint8_t> file(12, 0);
+        const uint32_t magic = 0x12345678;
+        std::memcpy(file.data(), &magic, 4);
+        std::ofstream out(badMagicPath, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    }
+    AgprojArchive badMagicSink;
+    Check(!LoadArchive(badMagicSink, badMagicPath.string()), "bad magic rejected");
+    std::filesystem::remove(badMagicPath, ec);
+
+    // Duplicate section IDs load today; lookup silently returns the first.
+    AgprojArchive duplicated = archive;
+    duplicated.sections.push_back(loaded.sections.front());  // second EngineSettings entry
+    const std::filesystem::path duplicatePath = std::filesystem::temp_directory_path() / "ag3d_m04_dup.agproj";
+    Check(SaveArchive(duplicated, duplicatePath.string()), "duplicate-section archive saves");
+    AgprojArchive duplicateLoaded;
+    Check(LoadArchive(duplicateLoaded, duplicatePath.string()), "duplicate-section archive loads");
+    KnownIssue(duplicateLoaded.sections.size() == duplicated.sections.size(),
+        "PS-5 (open): duplicate section IDs are accepted and FindSectionPayload silently returns the first");
+    std::filesystem::remove(duplicatePath, ec);
+    std::filesystem::remove(path, ec);
+}
+
+void TestProjectSerializerEngineSettingsPayload() {
+    using namespace ProjectSerializer;
+    Check(sizeof(EngineSettings) <= 256,
+        "sizeof(EngineSettings) still fits BuildArchive's 256-byte stack buffer (PS-2 tripwire)");
+
+    const EngineSettings settings = DefaultEngineSettings();
+    std::vector<uint8_t> buffer(sizeof(EngineSettings) - 1, 0);
+    Check(SerializeEngineSettingsPayload(settings, buffer.data(),
+                                         static_cast<uint32_t>(buffer.size())) == 0,
+        "undersized buffer is refused with zero bytes written");
+
+    std::vector<uint8_t> garbage(sizeof(EngineSettings), 0xFF);
+    EngineSettings out = DefaultEngineSettings();
+    const uint32_t bytes = DeserializeEngineSettingsPayload(garbage.data(),
+                                                            static_cast<uint32_t>(garbage.size()), out);
+    Check(bytes == sizeof(EngineSettings), "payload of exactly sizeof(EngineSettings) is consumed");
+    KnownIssue(out.rendering.target_fps != settings.rendering.target_fps,
+        "PS-1 (open): DeserializeEngineSettingsPayload memcpys unvalidated bytes - garbage field values are accepted");
+
+    Check(SerializeEngineSettingsPayload(settings, nullptr, 4096) == 0, "null buffer refused");
+    Check(DeserializeEngineSettingsPayload(nullptr, 4096, out) == 0, "null source refused");
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+} // namespace
+
+int main() {
+    TestAgMathScalars();
+    TestAgMathVectorQuaternion();
+    TestAgMathMatrix();
+    TestAgMathIntersections();
+    TestAgMathRngHash();
+    TestQualityPresets();
+    TestQualityPresetSerializeParse();
+    TestEngineSettingsRoundTrip();
+    TestEngineSettingsMalformed();
+    TestSpatialSpline();
+    TestSceneSerializerRoundTrip();
+    TestSceneSerializerCorruption();
+    TestAssetFormats();
+    TestProjectSerializerRoundTrip();
+    TestProjectSerializerEngineSettingsPayload();
+
+    if (g_failures == 0) {
+        std::cout << "All v22r_m04 CORE tests passed. Known issues documented: "
+                  << g_knownIssues << ".\n";
+        return 0;
+    }
+    std::cerr << g_failures << " v22r_m04 test(s) failed.\n";
+    return 1;
+}
