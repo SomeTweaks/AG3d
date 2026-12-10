@@ -1403,10 +1403,17 @@ static LONG WINAPI CrashVectoredHandler(EXCEPTION_POINTERS* info) {
                 lineNumber = line.LineNumber;
             }
         }
-        written += _snprintf_s(buffer + written, sizeof(buffer) - written,
-                               _TRUNCATE, "  frame[%u] %s+0x%llX %s %s:%u\n", i,
-                               moduleName, offset, symbolName, sourceFile,
-                               lineNumber);
+        // _snprintf_s returns -1 on truncation; adding it unchecked made
+        // `written` negative and `sizeof(buffer) - written` wrap to a huge
+        // size_t -> stack overflow inside the crash handler itself.
+        const int n = _snprintf_s(buffer + written,
+                                  sizeof(buffer) - static_cast<size_t>(written),
+                                  _TRUNCATE, "  frame[%u] %s+0x%llX %s %s:%u\n", i,
+                                  moduleName, offset, symbolName, sourceFile,
+                                  lineNumber);
+        if (n < 0)
+            break;  // buffer full: stop appending frames
+        written += n;
     }
     if (symbolsReady)
         SymCleanup(process);

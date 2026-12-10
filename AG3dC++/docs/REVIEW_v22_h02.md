@@ -266,7 +266,7 @@ cl /nologo /EHsc /std:c++20 /permissive- /I F:\AG3D\AG3dC++ /Fe:v22r_h02_tests.e
    rate re-query + `nextFrameDeadline` reset.
 5. **F-09/F-10/F-11** — key-cached dust sort, building-LOD prewarm/budget, gate the
    12 per-frame QPC reads.
-6. **F-12/F-15/F-16** — delete the dead sources or remove them from the build;
+6. **F-12/F-15/F-16/F-20** — delete the dead sources (`FoliageSystem`, `ProceduralAnimator`, `PathCache`) or remove them from the build;
    wire in or delete `ProceduralAnimator`.
 7. **F-17** — one `DeterministicRng`, one zero-seed convention, adopt
    `ApproxEqual`.
@@ -418,5 +418,6 @@ asset-loader/map-loader holes (F-02/F-03/F-19) and the crash-handler overflow
 for the serializer, atmosphere, RNG and secondary-motion contracts. Remaining
 work is the ordered fix plan in §7 plus re-dumping the `Othersource\`/`game\`
 trees so the previous security addendum can be re-verified.
+
 
 

@@ -1,7 +1,7 @@
 ﻿// v22r_i02_tests.cpp - AG3D v22 round i02 audit tests.
 // Focus: full re-read of Release\dumps\dump1.txt (this round) plus a live-tree
 // PERF round 9 walk over src\ + src\Editor\Main. Findings are reported in
-// docs\REVIEW_v22_i02.md (S1..S4, A1..A4, E1..E2).
+// docs\REVIEW_v22_i02.md (S1..S3, A1..A5, E1..E2).
 //
 // Two check classes are used on purpose:
 //   CHECK(...)          hard regression guard - a failure is a real contract
@@ -137,18 +137,18 @@ void TestSplineEndpointContinuity() {
     CHECK(LengthSquared(Sub(spline.Evaluate(1.0f), points.back())) < 1.0e-6f,
           "S3: Evaluate(1) must return the final control point");
 
-    // The mid-point of the final segment must interpolate between p[n-2] and
-    // p[n-1]; a wrong control-point selection makes the spline jump instead.
+    // The last segment must begin exactly on p[n-2] and end on p[n-1].
+    // Catmull-Rom segment i is P0=p[i-1], P1=p[i], P2=p[i+1], P3=p[i+2], so the
+    // final segment (i = n-2) has to use p1 = p[n-2]; the implementation uses
+    // p[last-2] = p[n-3] and jumps back one control point instead.
     const float segmentStart =
         static_cast<float>(points.size() - 2) / static_cast<float>(points.size() - 1);
-    const Vector3 mid = spline.Evaluate((segmentStart + 1.0f) * 0.5f);
-    const float previousZ = points[points.size() - 2].z;
-    const float lastZ = points.back().z;
-    if (!(mid.z > previousZ && mid.z < lastZ)) {
+    const Vector3 segmentStartPoint = spline.Evaluate(segmentStart);
+    const Vector3& expectedStart = points[points.size() - 2];
+    if (LengthSquared(Sub(segmentStartPoint, expectedStart)) > 1.0e-4f) {
         DEVIATION("S3",
-            "last spline segment uses the wrong control points and jumps instead "
-            "of interpolating (src/Core/Spline/SpatialSpline.cpp:174-189 and "
-            ":214-228)");
+            "the last spline segment starts on the wrong control point "
+            "(src/Core/Spline/SpatialSpline.cpp:174-189 and :214-228)");
     }
 }
 
@@ -218,7 +218,7 @@ void TestPlayerControllerInvariants() {
     player::PlayerCollisionWorld world;
     world.AddSolid(Aabb{{-40.0f, -2.0f, -40.0f}, {40.0f, 0.0f, 40.0f}});
     // A 0.15 m ledge the player must be able to climb (stepHeight = 0.35).
-    world.AddSolid(Aabb{{4.0f, 0.0f, -2.0f}, {6.0f, 0.15f, 2.0f}});
+    world.AddSolid(Aabb{{-1.0f, 0.0f, 4.0f}, {1.0f, 0.15f, 6.0f}});
 
     player::PlayerTuning tuning;
     tuning.stepHeight = 0.35f;
@@ -238,14 +238,19 @@ void TestPlayerControllerInvariants() {
           "A2: player must walk forward along +Z");
     CHECK(controller.State().position.y >= -0.01f,
           "A2: player must not fall through the floor");
-    CHECK(controller.State().position.y > 0.05f,
-          "A2: player must step up onto the 0.15 m ledge");
+    if (controller.State().position.y <= 0.05f || controller.State().position.z < 3.9f) {
+        DEVIATION("A5",
+            "PlayerController::MoveHorizontal returns early after an axis move "
+            "that changed nothing (displacement.x == 0 still sets moved = true), "
+            "so the step-up branch is never reached "
+            "(src/Gameplay/Player/PlayerController.cpp:267-288)");
+    }
 
     player::PlayerController tinyInput(tuning, &world);
     tinyInput.Reset(Vector3{0.0f, 0.05f, 0.0f}, 0.0f);
     player::PlayerInput negligible;
     negligible.moveForward = 1.0e-9f;
-    tinyInput.Step(negligible, 1.0f / 60.0f);
+    static_cast<void>(tinyInput.Step(negligible, 1.0f / 60.0f));
     if (tinyInput.State().speed > 0.0f) {
         DEVIATION("A3",
             "PlayerController::Step gates movement on `moveForward != 0.0f` "
@@ -285,6 +290,8 @@ void TestRagdollStability() {
 // section is silently written with size 0 (round-trip data loss).
 // ---------------------------------------------------------------------------
 void TestEngineSettingsPayloadCapacity() {
+    std::printf("E1: sizeof(EngineSettings) = %zu (BuildArchive scratch buffer = 256)\n", sizeof(EngineSettings));
+", sizeof(EngineSettings));
     static_assert(sizeof(EngineSettings) <= 256,
                   "E1: sizeof(EngineSettings) must stay within the 256-byte "
                   "BuildArchive scratch buffer");
