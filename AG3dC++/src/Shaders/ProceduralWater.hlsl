@@ -326,8 +326,10 @@ float4 PSMain(VSOut input) : SV_TARGET
     float sceneDepth = SceneDepthTexture.SampleLevel(
         LinearSampler, screenUV, 0.0f);
 
-    // v22: rain wetness from the live storm control. Rain roughens the
-    // surface with fine ring ripples on top of the Gerstner normal field.
+    // v22r: rain wetness from the live storm control. Rain roughens the
+    // surface with fine expanding ring ripples on top of the Gerstner normal
+    // field - two scales so it reads as a proper rain-hit sea, not just
+    // uniform roughness.
     const float rainWet = WeatherWetness01(SkyParams.w);
 
     // High-frequency ripple detail.
@@ -337,9 +339,17 @@ float4 PSMain(VSOut input) : SV_TARGET
                                       0.28f + rainWet * 0.20f));
     if (rainWet > 0.001f)
     {
+        // Medium rain rings: concentric sin rings advected across the surface.
+        float ringPhase = length(input.wpos.xz * 3.1f) - Misc.x * 6.5f;
+        float rainRings = sin(ringPhase) * 0.5f + 0.5f;
+        rainRings = smoothstep(0.75f, 1.0f, rainRings);
         N = normalize(N + ProceduralBumpD(
             input.wpos.xz * 3.1f + float2(Misc.x * 0.9f, -Misc.x * 0.7f),
-            1.0f, 0.30f * rainWet));
+            1.0f, (0.22f + 0.10f * rainRings) * rainWet));
+        // Fine rain speckle on top.
+        N = normalize(N + ProceduralBumpD(
+            input.wpos.xz * 9.7f + float2(Misc.x * 2.3f, Misc.x * 1.7f),
+            1.0f, 0.16f * rainWet));
     }
 
     // ------------------------------------------------------------------
@@ -437,10 +447,11 @@ float4 PSMain(VSOut input) : SV_TARGET
         reflectionConfidence = screenReflectionHit.a;
     }
 
-    // Sun glitter. v22: GGX distribution over the perturbed Gerstner wave
+    // Sun glitter. v22r: GGX distribution over the perturbed Gerstner wave
     // normals with Schlick Fresnel on H.V - a tight glint lobe plus a broad
-    // sheen. This reads as a proper sun path on the water instead of the
-    // Blinn-Phong blobs the old pow() lobes produced.
+    // sheen, plus a second wider lobe so the sun path shimmers across the
+    // whole wave field instead of a single hot spot. This reads as a proper
+    // tropical sun path on the water.
     float3 H = normalize(L + V);
     float NdotH = saturate(dot(N, H));
     const float HdotV = saturate(dot(H, V));
@@ -450,9 +461,13 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float a2g = 0.0036f;  // alpha = 0.06: tight lobe from the wave facets
     const float dG = NdotH * NdotH * (a2g - 1.0f) + 1.0f;
     const float Dg = a2g / max(AG_PI * dG * dG, 1e-5f);
-    const float glitter = Dg * fresG * 2.2f;
-    float3 specular = SunColor.rgb * (glitter + pow(NdotH, 24.0f) * 0.08f);
-    float3 broadSpecular = SunColor.rgb * pow(NdotH, 6.0f) * 0.015f;
+    // Second, wider lobe (alpha 0.18) for the shimmering mid-field sparkle.
+    const float a2w = 0.0324f;
+    const float dW = NdotH * NdotH * (a2w - 1.0f) + 1.0f;
+    const float Dw = a2w / max(AG_PI * dW * dW, 1e-5f);
+    const float glitter = Dg * fresG * 2.6f + Dw * fresG * 0.55f;
+    float3 specular = SunColor.rgb * (glitter + pow(NdotH, 24.0f) * 0.10f);
+    float3 broadSpecular = SunColor.rgb * pow(NdotH, 6.0f) * 0.022f;
     float cloudShadow = SampleCloudShadow(input.wpos);
 
     float causticTime = Misc.x * 0.035f;
@@ -476,23 +491,34 @@ float4 PSMain(VSOut input) : SV_TARGET
     float crestSubsurface = smoothstep(0.04f, 0.24f, input.crest) *
                             transmission * viewScatter * (1.0f - fresnel);
 
-    // White foam: thin shoreline band, wave crests and prop contact rings.
+    // White foam. v22r: thin shoreline band, wave crests, prop contact rings
+    // and rain whitecaps - with a two-scale noise so the foam reads as
+    // broken bubbles rather than a flat white wash. The shoreline band is
+    // wider and lacy so the beach transition looks like real surf.
     float foamNoise = Fbm2(input.wpos.xz * 1.6f + float2(Misc.x * 0.15f, 0.0f));
-    float shoreline = 1.0f - smoothstep(0.0f, 0.55f, thickness);
+    float foamNoise2 = Fbm2(input.wpos.xz * 5.5f - float2(Misc.x * 0.22f, Misc.x * 0.31f));
+    float shoreline = 1.0f - smoothstep(0.0f, 0.85f, thickness);
+    // Lace edge: modulate the shoreline band with the fine noise so it breaks
+    // into tendrils instead of a solid stripe.
+    shoreline *= 0.55f + 0.65f * smoothstep(0.35f, 0.75f, foamNoise2);
     float crestFoam = smoothstep(0.08f, 0.28f, input.crest) *
                       smoothstep(0.50f, 0.78f, foamNoise);
     float velocityFoam = smoothstep(0.08f, 0.55f, abs(input.waveVelocity));
     float curvatureFoam = smoothstep(0.08f, 0.45f, input.waveCurvature);
     float dynamicFoam = max(velocityFoam, curvatureFoam * 0.75f);
     float foamDetail = Fbm2(input.wpos.xz * 4.2f + float2(Misc.x * 0.3f, Misc.x * 0.2f));
-    float foam = saturate(shoreline * (0.15f + foamNoise * 0.55f + foamDetail * 0.30f) +
-                          crestFoam * 0.70f +
+    // Rain whitecaps: small scattered blobs on open water during storms.
+    float whitecap = rainWet * smoothstep(0.62f, 0.85f, foamNoise2) *
+                     smoothstep(1.2f, 3.5f, thickness);
+    float foam = saturate(shoreline * (0.20f + foamNoise * 0.55f + foamDetail * 0.30f) +
+                          crestFoam * 0.75f +
                           dynamicFoam * 0.65f +
-                          interactFoam * 0.90f);
-    // v22: sharpen the foam edge (less milky wash) and let rain whip up more
+                          interactFoam * 0.90f +
+                          whitecap * 0.55f);
+    // v22r: sharpen the foam edge (less milky wash) and let rain whip up more
     // whitecaps on the open water.
-    foam = smoothstep(0.30f, 0.72f, foam);
-    foam *= saturate(Extra2.z) * (0.8f + 0.45f * rainWet);
+    foam = smoothstep(0.26f, 0.68f, foam);
+    foam *= saturate(Extra2.z) * (0.85f + 0.5f * rainWet);
 
     float2 refractionOffset = N.xz * (0.0018f + 0.010f * saturate(thickness / 6.0f)) *
                               (1.0f - fresnel);

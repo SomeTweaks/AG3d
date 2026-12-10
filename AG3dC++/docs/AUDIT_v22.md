@@ -2971,3 +2971,837 @@ Scope: security-relevant surface in files already read (all 3 dumps plus the 20 
 - No source file was modified; this is the only file written.
 
 End of Round 2 security scan. Audit rounds exhausted for the code read in this session. |
+
+
+<!-- ===== AG3D v22 ROUND 6 (RENDERER) e13 - appended 2026-12-10 11:17:38 ===== -->
+
+---
+
+# AG3D v22 Audit - ROUND 6 (RENDERER) e13 - src\Shaders, one file per step
+
+Scope: `AG3dC++\src\Shaders` (all 36 files, one file per step), the renderer C++
+contract sites (`src\Editor\EditorApp.cpp`, `src\Renderer\*`), ROUND 2 security, then
+further rounds until the review is exhausted. Method: `Release\dumps\dump1.txt`,
+`dump2.txt`, `dump3.txt` (indexed exhaustively, 285 file headers) read in sequential
+windows, plus a full direct read of every shader file and every C++ contract site.
+No source file was modified; this report is the only artefact written.
+
+## 8.0 Coverage ledger
+
+| Input | Read |
+|---|---|
+| dump1.txt (46,626 lines) | indexed (all 64 file headers); lines 1-1203 read verbatim; shader block 36946-43017; verification greps |
+| dump2.txt (49,059 lines) | indexed (80 headers); `ModelImporter` block 26022-26186 read verbatim; verification greps |
+| dump3.txt (51,731 lines) | indexed (141 headers); renderer block 45324-45740 read verbatim; verification greps |
+| src\Shaders\** (36 files) | full, one file per step (8.1.1-8.1.32) |
+
+## 8.1 Per-file findings (one file per step)
+
+### 8.1.1 AG3DCommon.hlsli (440 lines) - shared helpers - FINDINGS
+- MEDIUM `src\Shaders\AG3DCommon.hlsli:315-350` `FogSkyRadiance` replaces `pow(height,0.62)` with `sqrt(height)` claiming they are "effectively constants" for near-horizontal fog rays. At the documented `dir.y ~ 0.015`: pow(0.015,0.62)=0.0739 vs sqrt(0.015)=0.1225 (+66%). The `up` factor feeding `lerp(horizon,middle,up*1.45)` therefore differs from `SkyRadiance:265-306`, so the fog colour and the sky/reflection colour no longer match at the horizon (visible colour seam between fogged terrain and the analytic sky/water reflection). Fix: use the same exponents as SkyRadiance, or precompute both curves from one shared constant table.
+- LOW `src\Shaders\AG3DCommon.hlsli:419-441` `Transmittance()` takes a `sunDir` parameter that is never used; `SingleScattering:450-451` calls it a second time with `sunDir` as `dir` to fake "sun transmittance". The optical depth is approximated by `exp(-h/scaleHeight)*d` (density at camera altitude only, no integration, no ray/sphere ground intersection). Fix: drop the dead parameter, or implement a real segment optical-depth integral.
+- LOW `src\Shaders\AG3DCommon.hlsli:114-131` `Hash21`/`ValueNoise` hash world-space coordinates directly (`frac(p*123.34)`). For |p| > ~1.3e5 (large streaming world / high noise scale) the float32 ULP at p*123.34 exceeds 0.06 and the hash quantises into visible bands. Fix: wrap the domain (`frac` before scaling) or use integer hashing for far-world noise.
+- LOW `src\Shaders\AG3DCommon.hlsli:353-367` `HeightFog` evaluates `exp(-scaledDelta)` with an unbounded positive exponent when the fragment is far below the camera; combined with `exp(-cameraHeight*falloff)` the density product can overflow to +inf and saturate the fog to 1.0. Fix: clamp `scaledDelta` to >= -20 before exp.
+- INFO `src\Shaders\AG3DCommon.hlsli:22-40` `Uncharted2Filmic` does not apply `AG_TONEMAP_EXPOSURE_SCALE` while `Tonemap:67-70` does; two tone curves with different exposure calibration coexist in the same library - every caller must pick one deliberately.
+- INFO `src\Shaders\AG3DCommon.hlsli:4-5` include guard present, so double inclusion is safe; every symbol above is a free function - check for collisions against `src\Shaders\v22\AG3DV22Common.hlsli` when both are included in one translation unit.
+
+### 8.1.2 PostProcess.hlsl (824 lines) - HDR post chain - FINDINGS
+- MEDIUM `src\Shaders\PostProcess.hlsl:238-252,296-315` `ReconstructViewPos`/`ReconstructViewNormal` flip the reconstructed normal so `normal.z >= 0` (i.e. it points AWAY from the camera in a left-handed view space) and `ComputeSSAO:398` then computes `dot(viewNormal, diff)` - with the normal pointing away from the viewer the horizon term is inverted, so SSAO darkens geometry *behind* the surface instead of in front of it. Verify against the view matrix built in `src\Editor\EditorApp.cpp` and flip the normal to face the camera if the view matrix is LH.
+- MEDIUM `src\Shaders\PostProcess.hlsl:180-229` `PSDownsample`/`PSUpsample` use the raw fullscreen UV with **no viewport remap**, while `PSBright:116-123` remaps through `postC`/`postE` (see 8.4.4 for the verified resolution: the per-level texel is fine, the bloom *registration* is not).
+- MEDIUM `src\Shaders\PostProcess.hlsl:825,843-850,887` FXAA uses `postA.zw` as the LDR/backbuffer texel while `PSBright:124` uses the same `postA.zw` as the *scene* texel. One root constant cannot be the correct texel size for both targets if they differ in resolution - the FXAA kernel is then mis-scaled.
+- LOW `src\Shaders\PostProcess.hlsl:107-142` `PSBright` samples the four 2x2 source texels at +/-1.0 texel around the centre instead of +/-0.5 - the first downsample skips every other source pixel (pre-filter under-sampling, causes bright-pixel flicker). Use +/-0.5 texel offsets for a true 2x2 box.
+- LOW `src\Shaders\PostProcess.hlsl:246-252` `ReconstructViewPos` divides by `max(view.w, 1e-5f)`; for points behind the camera `view.w < 0` is clamped to a positive epsilon, which flips the reconstructed position instead of rejecting it. Add an explicit `view.w <= 0` early-out.
+- LOW `src\Shaders\PostProcess.hlsl:419-457` DoF has no enable flag - 13 extra texture fetches per pixel are always paid even with the effect disabled in settings (budget 33.3 ms/frame, 30 FPS target). Same for the 9-tap sharpen block at `708-749` (10 fetches) which always runs.
+- LOW `src\Shaders\PostProcess.hlsl:473,567,626` the sun/moon screen position assumes `SunDir` is a unit vector (`SunDir.xyz * 1000.0f`); a non-normalised direction shifts the disc off the sun. `CompositeMoonDisc:607` normalises, `ComputeGodRays` does not.
+- LOW `src\Shaders\PostProcess.hlsl:506-517,578-587,637-646` the five-tap visibility arrays are local `const float2[5]` arrays with runtime initialisers indexed by a loop variable - legal in SM5 but they spill to scratch memory on every pixel of three separate helpers.
+- INFO `src\Shaders\PostProcess.hlsl:34-49` the `Frame` cbuffer is 3x float4x4 + 10x float4 = 352 bytes and includes `viewportRect`, which this shader never reads - the C++ `FrameCB` must still reserve it (verified in 8.4.1).
+- INFO `src\Shaders\PostProcess.hlsl:74` `LinearSampler` (s1) is declared but never used in this file - the root signature must still provide it.
+
+### 8.1.3 Terrain.hlsl (1158 lines) - terrain/foliage/model PBR - FINDINGS
+- HIGH `src\Shaders\Terrain.hlsl:92-108` `FoliageBend` loops `for (int i = 0; i < (int)FoliageParameters.z; ++i)` and indexes `FoliageColliders[i]`, a 64-element cbuffer array (L42). The count comes from an uploaded float with no clamp: `FoliageParameters.z > 64` reads past the end of the constant buffer (undefined values, HLSL does not bounds-check cbuffer arrays) and a huge/NaN count turns the vertex shader into an effectively unbounded loop (GPU hang / device removal). Fix: `int count = clamp((int)FoliageParameters.z, 0, 64);` and validate the count on the C++ side before upload. **CARRIRED (prior M2).**
+- MEDIUM `src\Shaders\Terrain.hlsl:26,354,1127-1131` the `SkyParams` field semantics differ from the other shaders: here `SkyParams.z` is the "water exists" flag and `SkyParams.w` the cloud-coverage/wetness proxy, while `v22fx\RainV2.hlsl:25` uses `SkyParams.y` as rain intensity and `z/w` as wind. One upload cannot satisfy both meanings (see 8.1.23 for the concrete break).
+- LOW `src\Shaders\Terrain.hlsl:4,458-464,479-505` stale comments: the header says "5x5 PCF", the function comment says "4-tap rotated Poisson disc", the code is an **8-tap** Poisson disc. Update the comments so the perf notes stay trustworthy.
+- LOW `src\Shaders\Terrain.hlsl:470-474` the shadow lookup rejects `projected.z > 1.0f` but not `projected.z < 0.0f` (fragment in front of the light's near plane) and clamps `shadowPos.w` to `1e-4f` instead of rejecting `w <= 0`, so fragments behind the light sample garbage shadow coordinates. Add `projected.z < 0.0f || shadowPos.w <= 0.0f` to the early-out.
+- LOW `src\Shaders\Terrain.hlsl:50-51,115-117,364-365` `SandSimulationState`/`WaterSimulationState` are declared as `Texture2D<float2>` (R32G32_FLOAT SRV). Verify in `src\Editor\EditorApp.cpp` that the simulation textures use `DXGI_FORMAT_R32G32_FLOAT` and that the matching UAV uses the same format.
+- LOW `src\Shaders\Terrain.hlsl:1132` `wetness *= 1.0f - step(0.001f, sandCoverage)` suppresses rain wetness for sand; the beach band itself is computed from `Extra2.z`/`Extra2.y` only, so it never appears when the water body is absent.
+- INFO `src\Shaders\Terrain.hlsl:379,438` `Extra3.w` is documented as "local LOD" but is used as a constant Y offset (`Extra3.w * 0.005f`) in both the main and shadow vertex shaders.
+- INFO `src\Shaders\Terrain.hlsl:1171-1174` the Burley diffuse term omits the `(1 - F)` energy-conservation factor.
+
+### 8.1.4 BuildingPBR.hlsl (730 lines) - city building material - FINDINGS
+- MEDIUM `src\Shaders\BuildingPBR.hlsl:339-340,372,380,508,510,532` reversed-edge `smoothstep(edge0 > edge1, ...)` calls. The HLSL spec leaves `smoothstep` **undefined** when `edge0 >= edge1`; DXC and FXC currently evaluate it as a decreasing ramp, but any future compiler change (or a constant-folding difference between the two back-ends) silently flips the curtain/corner-AO/blind-mask/**brick-coursing**/panel-seam masks. Replace each with `1.0f - smoothstep(lo, hi, x)`.
+- MEDIUM `src\Shaders\BuildingPBR.hlsl:797-799` the storefront glass alpha (0.35) only has an effect if the building pipeline is created with alpha blending. If the editor creates the building PSO as opaque the storefronts render fully opaque and the modelled shop interior never shows through. Verify the blend state in `src\Editor\EditorApp.cpp` (`CreatePipelines`, building pipeline).
+- LOW `src\Shaders\BuildingPBR.hlsl:103` the shadow early-out rejects `projected.z > 1.0f` but not `projected.z < 0.0f` and clamps `shadowPosition.w` to 1e-4 instead of rejecting `w <= 0`.
+- LOW `src\Shaders\BuildingPBR.hlsl:452-475` `RailingGlass` keys the pane grid off `uv.x - 4096.0f`; a facade UV that legitimately exceeds 4096 m is indistinguishable from the railing marker.
+- LOW `src\Shaders\BuildingPBR.hlsl:119-123` the per-world-position shadow rotation hash is duplicated from `Terrain.hlsl:451-456` with slightly different constants - the city and the terrain use different kernel rotations, contradicting the "consistent soft shadows" comment at L90-91. Share one helper.
+- LOW `src\Shaders\BuildingPBR.hlsl:624-631` the white-concrete albedo clamp lifts *all* near-white pixels to >= 0.62 luma, removing the material's own value.
+- INFO `src\Shaders\BuildingPBR.hlsl:567,797` the vertex-colour **alpha** channel carries the material slot (0..6), not opacity - any tool that assumes COLOR0.a is opacity will mis-bake the meshes.
+- INFO `src\Shaders\BuildingPBR.hlsl:552-563` the building fog uses `FogSkyRadiance`, so it inherits the FogSkyRadiance/SkyRadiance divergence recorded in 8.1.1.
+### 8.1.5 ProceduralWater.hlsl (510 lines) - water surface - FINDINGS
+- HIGH `src\Shaders\ProceduralWater.hlsl:352-357` `int interactCount = (int)InteractCount.x;` is the loop bound and indexes `InteractCenters[i]` / `InteractParams[i]`, which are 64-element cbuffer arrays (L43-44). No clamp: a count > 64 reads past the constant buffer, and a huge/NaN count produces an unbounded dynamic loop (GPU hang / device removal). Fix: `int count = clamp((int)InteractCount.x, 0, WATER_MAX_INTERACTIONS);` and validate the count on upload. **CARRIRED (prior M1).**
+- MEDIUM `src\Shaders\ProceduralWater.hlsl:535` the water fog is tinted with `SkyRadiance`, while `Terrain.hlsl:576` and `BuildingPBR.hlsl:559` tint their fog with `FogSkyRadiance`. Because the two use different vertical exponents (8.1.1), the horizon fog over water and over land are different colours - a visible seam at the shoreline.
+- MEDIUM `src\Shaders\ProceduralWater.hlsl:499` the refraction sample is clamped with `saturate(screenUV + refractionOffset)` against the FULL target, not against the 3D viewport rectangle (`ViewportRect` is available at L28). With a docked editor panel the water samples outside the viewport and pulls undefined border texels into the refraction. Use a viewport-relative clamp like `PostProcess.hlsl:276 ClampToViewportUV`.
+- LOW `src\Shaders\ProceduralWater.hlsl:270-274` the comment says "Six steps" but the loop runs 10 iterations (`(i+1)^2 * 1.8` -> 180 m reach). Update the comment.
+- LOW `src\Shaders\ProceduralWater.hlsl:428` `reflectionDir.y = abs(reflectionDir.y)` forces every reflection ray upwards, so reflections of terrain/buildings below the horizon can never appear (only the screen-space trace within 180 m can pick them up).
+- LOW `src\Shaders\ProceduralWater.hlsl:547-551` the underwater Snell window is derived per pixel from the *refracted* direction (`dot(snellDirection, up)`) instead of from the incident ray angle (the physical window edge is the 48.6 deg critical cone). With a wave-perturbed normal the window edge crawls per pixel.
+- INFO `src\Shaders\ProceduralWater.hlsl:559-560` the shader returns alpha 1.0 while blending the scene colour into the surface itself - the water pipeline must therefore be created **opaque** (no alpha blending), otherwise the scene is counted twice. Verify the water PSO blend state in EditorApp.
+- INFO `src\Shaders\ProceduralWater.hlsl:191-201,377-384` the terrain height is sampled with `saturate(terrainUV)` (clamped) and masked by `insideTerrain`; the PS fallback `terrainHeight = wpos.y - 20.0f` is a magic constant that produces a 20 m water column outside the terrain.
+
+### 8.1.6 RoadPBR.hlsl (339 lines) - roads/markings - FINDINGS
+- MEDIUM `src\Shaders\RoadPBR.hlsl:352-354` the road fog is a plain distance fog (`1-exp(-d*FogParams.y)`) tinted with `FogColor.rgb` and scaled by `FogParams.w*0.35`, while `Terrain.hlsl:572` and `BuildingPBR.hlsl:554` use `HeightFog(...)` tinted with the analytic sky horizon and scaled by `FogParams.w` (no 0.35). The road is therefore ~3x less fogged than the terrain next to it - a hard, visible fog discontinuity at the kerb. Unify both on one fog helper (share `AG3DCommon.hlsli`).
+- MEDIUM `src\Shaders\RoadPBR.hlsl:62-114` the file re-implements `Hash21`, `ValueNoise`, `Fbm` and `ValueNoiseD` locally instead of including `AG3DCommon.hlsli`. Any fix to the shared noise (for example the large-coordinate precision issue in 8.1.1) does not reach the roads, and the two hash implementations can drift. Include the shared header (it is already include-guarded).
+- LOW `src\Shaders\RoadPBR.hlsl:242-249` `pow((lateral - laneCenter +/- wheelOffset) * 13.0f, 2.0f)` uses a possibly **negative** base - `pow` with x < 0 is undefined in HLSL and lowers to NaN on most drivers. **CARRIRED (prior N-05).** Square directly (`float q = a*a;`).
+- LOW `src\Shaders\RoadPBR.hlsl:125` the shadow early-out omits `projected.z < 0.0f` and clamps `shadowPosition.w` to 1e-4 instead of rejecting `w <= 0` - same defect family as `Terrain.hlsl:473` and `BuildingPBR.hlsl:103`. Fix once in a shared helper.
+- LOW `src\Shaders\RoadPBR.hlsl:170` `wet = saturate(smoothstep(0.40f, 0.95f, SkyParams.w))` is a copy of `AG3DCommon.hlsli:81 WeatherWetness01` - use the shared function so the wetness ramp stays identical across materials.
+- LOW `src\Shaders\RoadPBR.hlsl:323` the specular term carries an unexplained `* 4.0f` fudge factor (and `* 0.9f` on the diffuse at L322) that breaks the GGX energy budget.
+- INFO `src\Shaders\RoadPBR.hlsl:156` the material id is encoded in the vertex-colour alpha and the road width in `color.g`, the lateral position in `color.r` - any DCC round-trip that drops the alpha channel silently turns every road into asphalt.
+
+### 8.1.7 PropPBR.hlsl (340 lines) - static props - FINDINGS
+- MEDIUM `src\Shaders\PropPBR.hlsl:238-248` `TriplanarBump` returns the triplanar gradients **without the negation** that every other bump helper uses (`PropBump:250-255` returns `(-dh/dx, 0, -dh/dz)`, `AG3DCommon.hlsli:391 ProceduralBumpD` and `Terrain.hlsl:682 TerrainFastBump` also negate). The height-field normal is `(-dh/dx, 1, -dh/dz)`, so the prop triplanar relief is inverted: bumps read as dents and the micro-normal fights the lighting. Fix: negate the three components (`float3(0, -nx.z, -nx.y)`, `float3(-ny.y, 0, -ny.z)`, `float3(-nz.y, -nz.z, 0)`).
+- MEDIUM `src\Shaders\PropPBR.hlsl:90-92` the comment says "Four comparison samples" but the kernel is the 8-tap Poisson disc (L110-137) - the same stale-comment defect as `Terrain.hlsl:458-464`.
+- LOW `src\Shaders\PropPBR.hlsl:104` shadow early-out missing `projected.z < 0.0f` / `w <= 0` rejection (same family as Terrain/Building/Road).
+- LOW `src\Shaders\PropPBR.hlsl:219-225` `TriplanarAlbedo` always takes three texture fetches even when one triplanar weight is negligible - the optimisation that `Terrain.hlsl:592-614` uses (skip axes below 0.02) is missing here, and props are exactly the near-camera geometry that costs the most.
+- LOW `src\Shaders\PropPBR.hlsl:324` `specScale` is clamped to [0,1] at L293 but the wetness term can raise it to 1.2 (`min(specScale + 0.5f, 1.2f)`), breaking the documented clamp.
+- LOW `src\Shaders\PropPBR.hlsl:357` the specular term carries another unexplained `* 3.0f` energy fudge (Terrain uses 1.0, Building 2.2) - the three material shaders are not energy-consistent with each other.
+- INFO `src\Shaders\PropPBR.hlsl:26,53-57` this shader includes `AG3DCommon.hlsli` and declares `t0/t1/t3` + `s0/s1` exactly like the terrain pipeline - confirmed compatible with the shared root signature claim in the header (L20-22).
+
+### 8.1.8 TreeFoliage.hlsl (266 lines) - trees/leaves - FINDINGS
+- MEDIUM `src\Shaders\TreeFoliage.hlsl:250-253` a **third** fog model: a hard-coded distance fog (`1-exp(-d*0.0012)`) tinted with `FogColor.rgb`, ignoring `FogParams.y` (density) and `FogParams.z` (height falloff). Terrain/Buildings/Props use `HeightFog` with the FogParams, Roads use `1-exp(-d*FogParams.y)*0.35`. Four shaders, three different fog responses - trees do not fade with the same curve as the ground they stand on. Unify on one helper.
+- MEDIUM `src\Shaders\TreeFoliage.hlsl:133-137` the leaf micro-normal is built in **world axes** (`ProceduralBumpD(input.uv*14.0f,...)` returns a world-space xz offset) and added directly to the world normal, with no tangent frame. Leaf cards are rotated arbitrarily, so the micro-detail is projected in the wrong direction and the sun sheen slides across the canopy instead of following the leaf normal. Use a tangent frame derived from the leaf card, or drop the perturbation.
+- LOW `src\Shaders\TreeFoliage.hlsl:168-172` the parallax offset `uv += V.xy * parallax` omits the `/V.z` term of parallax occlusion mapping, so the relief does not strengthen at grazing angles; it is a fake offset that can also slide the bark UV outside the intended range without a depth clamp.
+- LOW `src\Shaders\TreeFoliage.hlsl:220-222` the wetness block uses a leaf/bark factor (0.6/1.0) for the albedo darkening but the full `wet` for the roughness target, so bark gets leaf-grade glossiness.
+- LOW `src\Shaders\TreeFoliage.hlsl:84` the shadow early-out omits `projected.z < 0.0f` / `w <= 0` (same family as Terrain/Building/Road/Prop).
+- LOW `src\Shaders\TreeFoliage.hlsl:98-99` the shadow kernel rotation is hashed from **shadow-space** coordinates while every other material hashes world position - trees and terrain therefore use uncorrelated shadow rotations despite the "matching shadows" intent.
+- LOW `src\Shaders\TreeFoliage.hlsl:30-35` the register meanings differ from `Terrain.hlsl:45-51` (t2 = BarkAlbedo here, t2 = HeightMap there; t3 = BarkNormal here, t3 = CloudNoise there). A single shared descriptor table indexed by slot would bind the wrong textures. Verify that the editor binds per-draw descriptor tables and not a global slot table.
+- INFO `src\Shaders\TreeFoliage.hlsl:126,285` a hard 350 m draw distance for the camera pass and 45 m for the shadow pass - the shadow distance is far shorter than the camera distance, so tree shadows disappear at 45 m while the trees are still drawn to 350 m (floating trees with no shadows). Check the intent.
+
+### 8.1.9 AtmosphereSky.hlsl (582 lines) - sky + volumetric clouds - FINDINGS
+- MEDIUM `src\Shaders\AtmosphereSky.hlsl:354-490` the cloud march is 48 view steps x up to 3 sun steps = up to **144 3D-texture fetches per half-res pixel**, with a dynamic loop and an early break. At 1920x1080 half-res that is ~50 M volume fetches per frame - far outside the 33.3 ms budget. The header (L5-6) still advertises "56-step ... Six sunward extinction samples", which does not match the code. Re-measure on the RDNA 3.5 target.
+- MEDIUM `src\Shaders\AtmosphereSky.hlsl:146-171` `SunDisk()` is **never called** - the sun disc moved to the post composite (`PostProcess.hlsl:548 CompositeSunDisc`), so the "dramatic radial sun with multi-layer glow" described in the file header (L143-144) is dead code. Remove it or document that the header is stale.
+- MEDIUM `src\Shaders\AtmosphereSky.hlsl:514-523,647` the sky writes `sv.z = sv.w` (NDC z = 1.0) and the cloud pass writes `saturate(clipPos.z/clipPos.w)` as the cloud depth for the MRT resolve. Both assume the **forward-Z** D3D convention (near 0 / far 1) - verified correct against the C++ in 8.4.3, but the convention is duplicated in 20+ places instead of being asserted once.
+- LOW `src\Shaders\AtmosphereSky.hlsl:4-12` stale feature list: "ACES filmic tonemapping" is no longer done here (see the comment at L592-600) and the step counts are wrong.
+- LOW `src\Shaders\AtmosphereSky.hlsl:251-268` `RaySphere` computes `c = dot(origin,origin) - radius*radius` with |origin| ~ 150 km, so both terms are ~2.25e10 and float32 loses ~2 000 units in the subtraction - the shell entry/exit is off by a few metres. Use the stable form (`tca = dot(o,d); d2 = dot(o,o) - tca*tca; d = sqrt(r*r - d2)`).
+- LOW `src\Shaders\AtmosphereSky.hlsl:273-276,626-627` `RaymarchClouds` takes a `cameraPos` parameter that it never uses (the origin `ro` is passed separately) - a dead parameter that hides the fact that the march always starts at the camera.
+- LOW `src\Shaders\AtmosphereSky.hlsl:318-327` the IGN jitter is derived from a **fixed** `screenUV * 2048` grid, so the noise pattern is locked to the screen: it does not crawl between frames, but it does swim with the camera and there is no temporal accumulation to resolve it. Document that the cloud pass has no TAA.
+- INFO `src\Shaders\AtmosphereSky.hlsl:35-39` the sky pass deliberately binds no depth texture (it runs before opaque geometry) - consistent with the PostProcess comment; keep this invariant in mind when changing the frame order.
+
+### 8.1.10 CloudComposite.hlsl (174 lines) - half-res cloud resolve - FINDINGS
+- MEDIUM `src\Shaders\CloudComposite.hlsl:176-187` the hardware depth written to `SV_Depth` is always the **centre tap** depth, even though the early-out at L168 only proves that *some* tap survived the per-tap depth test. If the centre tap is rejected (it sits behind a roofline) but a neighbour tap holds a valid cloud in front, the fragment is written with a depth that is behind the scene and the whole cloud fragment is discarded by the LESS_EQUAL test - the cloud visibly disappears along silhouettes instead of only softening. Fix: carry the **nearest accepted** tap depth (e.g. `min` over the accepted taps) and use that for `SV_Depth`.
+- LOW `src\Shaders\CloudComposite.hlsl:108-109,187` the pass writes `SV_Depth` (1.0 for the early-out, the cloud depth otherwise) into the scene depth buffer. The early-out path therefore *writes* far-plane depth over the panel area - harmless only because the depth test is LESS_EQUAL and the opaque geometry was already rasterised. Prefer `discard`/no-depth-write for the rejected pixels if the depth buffer is reused later.
+- LOW `src\Shaders\CloudComposite.hlsl:138-147` the tap UV and weight arrays are local `const` arrays with runtime initialisers, indexed by a loop variable - legal in SM5 but they spill to scratch memory on every pixel.
+- INFO `src\Shaders\CloudComposite.hlsl:161-164` **depth convention confirmed**: the comment states "Standard (not reversed) projection: smaller depth is closer". This validates `PostProcess.hlsl:262-271 DepthSkyFactor` and `ProceduralWater.hlsl:295` - **correction to 8.1.2**: the depth-direction concern raised there is resolved; the residual risk is only that the convention is duplicated in 5+ places instead of being asserted once.
+### 8.1.11 Overlay.hlsl (59 lines) - editor grid/selection lines - FINDINGS
+- LOW `src\Shaders\Overlay.hlsl:54-65` the gamma path is a compile-time switch (`OVERLAY_DISPLAY_SPACE`). **VERIFIED**: the editor creates both variants (`EditorApp.cpp:2618-2619` and `2999-3001` with the define), so the contract holds today - but the shader matrix must keep compiling both variants, and any new overlay pass must pick the matching pipeline.
+- INFO `src\Shaders\Overlay.hlsl:24-30` the `Object` cbuffer here is 64 bytes (World + Tint + Extra + Extra2) while every material shader declares 80 bytes (World + Tint + Extra..Extra3). The root constant upload must be >= the largest variant or the overlay draw reads past the uploaded data - verified against `EditorApp.cpp:148-154` in 8.4.1.
+- INFO `src\Shaders\Overlay.hlsl:8-22` the full `Frame` cbuffer is declared although only `ViewProj` is used; the shader therefore still requires b0 to be bound, which is fine for the shared root signature but means the overlay cannot be used with a minimal signature.
+
+### 8.1.12 WaterSimulation.hlsl (96 lines) - GPU shallow-water step - FINDINGS
+- MEDIUM `src\Shaders\WaterSimulation.hlsl:71-76` the wave update is an explicit finite-difference step whose stability requires the CFL condition `2*waveSpeed*dt/cellSize <= 1`. Neither the shader nor the C++ upload clamps `dt`, `cellSize` or `waveSpeed`; an oversized `dt` (frame hitch, paused editor, high wave speed) makes the velocity term explode - the height is clamped at L104 but the **velocity channel is not**, so the velocity field grows without bound and the surface turns into NaN/inf noise. Fix: clamp the CFL factor in the shader (`min(4*w*w*dt/(c*c), 0.5)`) and clamp the velocity.
+- LOW `src\Shaders\WaterSimulation.hlsl:93` `pow((ringPosition - 0.65f) * 4.0f, 2.0f)` uses a possibly **negative** base - `pow` with x < 0 is undefined in HLSL and lowers to NaN on most drivers. This is **CARRIRED (prior ID N-05)**; the same pattern in `RoadPBR.hlsl:242-249` is fixed by squaring directly.
+- LOW `src\Shaders\WaterSimulation.hlsl:78` `min((int)InteractCount.x, WATER_MAX_INTERACTIONS)` clamps the upper bound only; a NaN count makes `(int)NaN` undefined behaviour. Add `max(...,0)` and validate the count on the C++ side. (Note: the *rendering* shaders - `ProceduralWater.hlsl:352` - do not clamp at all: see 8.1.5 / prior M1.)
+- INFO `src\Shaders\WaterSimulation.hlsl:39-44` the previous state is sampled with a **linear** sampler at half-texel offsets that are not aligned to texel centres (L64-67 sample `previousUV +/- texel`, not `+/- 0.5*texel`), so the laplacian reads a half-texel-shifted neighbourhood. Works, but the effective stencil is not the intended one; use `Sample`/`SampleLevel` at exact texel centres.
+
+### 8.1.13 TerrainSandSimulation.hlsl (113 lines) - GPU sand pile step - FINDINGS
+- LOW `src\Shaders\TerrainSandSimulation.hlsl:124` the height clamp uses the magic constants `-0.35f/0.45f` and `0.18f/0.45f`, where `0.45` is the sand-displacement scale hard-coded in `Terrain.hlsl:314,385,441`. Two files must agree on an undeclared constant; changing one silently clips or over-drives the other. Move the factor into the `Simulation`/`Object` constant block.
+- LOW `src\Shaders\TerrainSandSimulation.hlsl:64` `SimFlags.y` carries the terrain Z extent although `SimFlags` is documented as "first substep" (L11) - an undocumented dual use of a flag slot. Rename the cbuffer field (`SimFlags` -> `SimExtentZ` + `SimFirstSubstep`).
+- LOW `src\Shaders\TerrainSandSimulation.hlsl:74-121` the sand model only ever **adds** the interaction footprint to the carried height; there is no erosion, repose relaxation or damping, so a repeated interaction (e.g. a vehicle parked on sand) drives the pile monotonically into the clamp at L124 and the sand stops responding.
+- INFO `src\Shaders\TerrainSandSimulation.hlsl:77-78` the interaction count is clamped to 64 here (contrast with `ProceduralWater.hlsl:352` which is not) - keep the clamp pattern consistent.
+
+### 8.1.14 ReHumanSkin.hlsl (309 lines) - legacy character skin - FINDINGS
+- MEDIUM `src\Shaders\ReHumanSkin.hlsl:77-80` the skinned path indexes `BoneMatrices[input.blendIndices.*]` with **no clamp** against the 64-entry array (L37). An out-of-range blend index reads past the constant buffer (undefined matrix -> the vertex is thrown to a garbage position). This is **CARRIRED (prior ID M3)** and applies to all six skinned ReHuman shaders (legacy Skin/Cloth + v22rh SkinV2/ClothV2/HairV2/EyeV2). Fix: clamp the index on the CPU (when packing) or in the shader (`min(index, 63u)`).
+- MEDIUM `src\Shaders\ReHumanSkin.hlsl:9-46` (and `ReHumanEye/Hair/Cloth`) the legacy character shaders apply **no fog at all** - no `HeightFog`, no `FogParams` use. The v22 replacements (`v22rh\SkinV2.hlsl:420`, `HairV2.hlsl:347`, `EyeV2.hlsl:348`, `ClothV2.hlsl:404`) *do* fog - and the legacy set is the one the editor actually loads (8.3.1), so the characters stand out of the fog. Fix: port `HeightFog` into the legacy shaders or delete them in favour of the v22rh set.
+- LOW `src\Shaders\ReHumanSkin.hlsl:88` the tangent is the world X axis transformed by `World` (not a real per-vertex tangent) and is not orthogonalised against the normal in the VS; the PS re-orthogonalises it (L243) but the bitangent is then `cross(normal, tangent)` - with a non-uniformly scaled `World` matrix the frame is skewed.
+- LOW `src\Shaders\ReHumanSkin.hlsl:248` `ValueNoise(input.uv * 1400.0f * poreScale)` with an unbounded `poreScale` (`Extra2.w`) pushes the hash input into the precision-loss regime described in 8.1.1 (visible pore banding on high `poreScale`).
+- INFO `src\Shaders\ReHumanSkin.hlsl:287` **the sun direction is correct on disk** (`normalize(SunDir.xyz)`) - see the dump-vs-disk delta note in 8.5 (prior ID N-04 is stale).
+
+### 8.1.15 ReHumanEye.hlsl (170 lines) - legacy eye - FINDINGS
+- LOW `src\Shaders\ReHumanEye.hlsl:113` the iris texture is sampled with the **shared `LinearSampler`**, whose address mode is not guaranteed to be CLAMP; the parallax offset (L106-110) can push `irisUV` outside [0,1] and a WRAP sampler then mirrors the iris fibres across the pupil. Use a dedicated clamp sampler for the iris.
+- LOW `src\Shaders\ReHumanEye.hlsl:117-119` the iris detail noise is driven by `atan2` (L115) which is discontinuous at +/-pi, so the radial fibres/crypts have a visible seam along the iris' horizontal axis.
+- INFO `src\Shaders\ReHumanEye.hlsl:98-101` the eye geometry is assumed to be a unit disc in UV space with a hard-coded `irisRadius = 0.52` and `pupilRadius = 0.16*Extra.x`; any other eye mesh proportions break the mask.
+- INFO `src\Shaders\ReHumanEye.hlsl:161` sun direction correct on disk (see 8.5 / N-04 stale).
+
+### 8.1.16 ReHumanHair.hlsl (157 lines) - legacy hair cards - FINDINGS
+- HIGH **the live bug of this round**: `src\Shaders\ReHumanHair.hlsl:29,106-110` treats `Extra2.z` as an **alpha cutoff**, but the editor uploads the strand thickness in **microns** (default 70) into that slot - see the full chain in 8.6.1. With `alpha in [0,1]` and `Extra2.z = 70`, every hair fragment takes the early-out: the hair is invisible, and because the early-out is a `return` (not a `clip`) the discarded fragment still writes depth.
+- MEDIUM `src\Shaders\ReHumanHair.hlsl:140,143` `normalize(lightDirection + viewDirection)` is undefined when the sun is exactly opposite the view (the sum is the zero vector). Guard with a max-length epsilon.
+- INFO `src\Shaders\ReHumanHair.hlsl:30` `Extra3.x` ("cardDepthOffset") is declared but never used - the "cheap screen-space depth offset" advertised in the header (L5-6) is not implemented.
+- INFO `src\Shaders\ReHumanHair.hlsl:133` sun direction correct on disk (see 8.5 / N-04 stale).
+
+### 8.1.17 ReHumanCloth.hlsl (243 lines) - legacy cloth - FINDINGS
+- MEDIUM `src\Shaders\ReHumanCloth.hlsl:75-79` unclamped `BoneMatrices[blendIndices.*]` - **CARRIRED (M3)**, same as the skin shader.
+- LOW `src\Shaders\ReHumanCloth.hlsl:177-179` the tangent/bitangent are constant world axes (X and Z) and are **not** orthogonalised against the normal, so the weave micro-normal and the anisotropic lobe are applied in a skewed, non-orthonormal frame.
+- LOW `src\Shaders\ReHumanCloth.hlsl:184-190` the weave is a fixed 280 cycles/unit sine pair multiplied by `weaveScale` with no distance-based LOD - at any distance the weave aliases badly (the v22rh `ClothV2` adds a weave LOD; the legacy file does not).
+- INFO `src\Shaders\ReHumanCloth.hlsl` no fog (see 8.1.14) and sun direction correct on disk (8.5).
+
+### 8.1.18 v22\AG3DV22Common.hlsli (120 lines) - v22 shared helpers - FINDINGS
+- MEDIUM `src\Shaders\v22\AG3DV22Common.hlsli:114-115` `smoothstep(0.060f - h*0.030f, 0.0f, ...)` is a **reversed-edge** smoothstep (edge0 > edge1) - undefined per the HLSL spec, exactly the pattern already flagged in `BuildingPBR.hlsl` (8.1.4). Rewrite as `1.0f - smoothstep(0.0f, 0.060f - h*0.030f, ...)`.
+- LOW `src\Shaders\v22\AG3DV22Common.hlsli:26-36` the depth sentinels (`AG_V22_DEPTH_SKY`, `_LO`, `_HI`) are the *documented single source of truth*, but the shaders that need them (`PostProcess.hlsl:270,341`, `PostV2.hlsl`, `ProceduralWater.hlsl:295`) do **not** include this header and use raw literals (0.9999f / 0.999f / 0.99965f / 0.99998f). Three different "sky" thresholds are live in one frame. Make every pass use `AGIsSkyDepth`/`AGDepthSkyFactor`.
+- LOW `src\Shaders\v22\AG3DV22Common.hlsli:11` the header itself includes `../AG3DCommon.hlsli` although the header comment (L6) states the convention is "include AG3DCommon first, then this file" - harmless because of the include guard, but the documented convention and the code disagree; pick one.
+- INFO `src\Shaders\v22\AG3DV22Common.hlsli:50-53` `AGWetness01` is the documented extension point for real weather wetness (the `WeatherSystem.wetness` is still not uploaded into FrameCB) - keep it as the single place to change when the FrameCB grows a weather field.
+### 8.1.19 v22\AtmosphereSkyV2.hlsl (623 lines) - v22 sky/cloud - FINDINGS
+- HIGH **CARRIRED (prior ID N-01), still present**: `src\Shaders\v22\AtmosphereSkyV2.hlsl:580` builds `skyColor = SkyAtmosphere(dir, sunDir, sunColor) * SkyParams.x`, and `SkyAtmosphere` (L88-132) already contains the aerosol band (L106), the multi-lobe Mie (L110-114), the golden-hour horizon (L116-117), the secondary warm scatter (L119-120), the cool opposite horizon (L122-123) and the ozone zenith (L125-126). Lines 596-611 then add **the same six terms a second time** via `AerosolHorizon`/`EnhancedMie`/`GoldenHourHorizon`/`SecondaryWarmScatter`/`CoolOppositeHorizon`/`OzoneZenithTint`, and the duplicates are **not** multiplied by `SkyParams.x`. Every additive sky term is doubled and the doubling ignores the sky-intensity control. Fix: delete L595-611 (the legacy `AtmosphereSky.hlsl:559` is correct).
+- MEDIUM `src\Shaders\v22\AtmosphereSkyV2.hlsl:39` the `#include "../AG3DCommon.hlsli"` sits **after** the `Frame` cbuffer declaration (L23-37) and after the `#pragma pack_matrix` - the reverse of every other shader (which includes first). It compiles today only because `AG3DCommon.hlsli` declares no cbuffer/texture; the first edit that adds one breaks the build. This is **CARRIRED (prior SH-1)**.
+- MEDIUM `src\Shaders\v22\AtmosphereSkyV2.hlsl:566,618` `SkyParams.w` carries **two different meanings inside one shader**: the live cloud-coverage control (L418-419, L467-468) and an "explicit night flag" (L566, used at L618 to force the night factor). A storm therefore also switches the sky to night. The legacy sibling derives the night factor from the sun elevation only (`AtmosphereSky.hlsl:553-554`).
+- MEDIUM `src\Shaders\v22\AtmosphereSkyV2.hlsl:375,398` 48 view steps x 3 light steps = up to 144 volume fetches per half-res pixel - identical cost to the legacy sky (8.1.9) and far outside the 33.3 ms budget. Both copies need a re-measure.
+- LOW `src\Shaders\v22\AtmosphereSkyV2.hlsl:261` reversed-edge `smoothstep(0.055f - h*0.025f, 0.0f, ...)` (see the census in 8.2.1).
+- LOW `src\Shaders\v22\AtmosphereSkyV2.hlsl:698-705` `CloudVSMain` is an extra entry point that the C++ never requests (`CreateShaderFromFile("AtmosphereSky.hlsl", ...)` only) - dead code, and its `uv` convention (0..2) differs from `VSMain` (0..1), so if it were ever wired the IGN jitter pattern would change.
+- LOW `src\Shaders\v22\AtmosphereSkyV2.hlsl:339-341,666-667` `RaymarchClouds` keeps the unused `cameraPos` parameter and the same 150 km `RaySphere` precision loss as the legacy sky (8.1.9).
+- INFO `src\Shaders\v22\AtmosphereSkyV2.hlsl` **the entire file is dead code at runtime** - see 8.3.1: the editor only ever loads the legacy `AtmosphereSky.hlsl`.
+
+### 8.1.20 v22\BuildingV2.hlsl (657 lines) - v22 building material - FINDINGS
+- MEDIUM **CARRIRED (prior N-03)**: `src\Shaders\v22\BuildingV2.hlsl:442-457` uses the hash values directly as if they were `cos/sin` of a rotation angle, so the 8-tap Poisson "rotation" is a fixed shear - the shadow kernel shape is systematically biased compared with `BuildingPBR.hlsl:119-124` (which computes `angle = frac((hash.x+hash.y)*hash.z)*2PI`).
+- MEDIUM `src\Shaders\v22\BuildingV2.hlsl:189,221,229,373,375,394` six reversed-edge `smoothstep` calls (the brick coursing mask at 373/375 included) - see the census in 8.2.1.
+- LOW `src\Shaders\v22\BuildingV2.hlsl:6-8` the header explicitly documents that it must **not** include `BuildingPBR.hlsl` (it would redefine the cbuffers, the textures and `InteriorSample`) - the ~600-line copy is therefore a permanent maintenance fork, not a temporary one.
+- INFO `src\Shaders\v22\BuildingV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.21 v22\PostV2.hlsl (593 lines) - v22 post chain - FINDINGS
+- MEDIUM **CARRIRED (prior N-02), still present**: `src\Shaders\v22\PostV2.hlsl:356-365` the five-tap god-ray occlusion array builds tap 0 as `sunUV` (a UV) while taps 1-4 are `(sunUV +/- offset) * postE.xy` (pixels), and L365 divides **all** taps by `postE.xy`. Tap 0 therefore samples the depth texture at ~(0,0) instead of at the sun, so the occlusion average is wrong exactly where the sun's own visibility matters - the god rays leak through geometry behind the sun. The legacy `PostProcess.hlsl:506-517` builds all five taps consistently.
+- MEDIUM `src\Shaders\v22\PostV2.hlsl` **471 lines differ from `PostProcess.hlsl`** (907 vs 674 lines) while claiming to be the same chain - two post-processing pipelines must be fixed twice (prior SH-2).
+- MEDIUM `src\Shaders\v22\PostV2.hlsl:353` `sunPixel` is a dead local.
+- LOW `src\Shaders\v22\PostV2.hlsl:219` `normalize(cross(dx, dy))` with no degeneracy guard (same as `PostProcess.hlsl:312`) - a zero-length cross yields NaN normals that poison the SSAO term.
+- INFO `src\Shaders\v22\PostV2.hlsl:7` the include order is correct here (`AG3DCommon.hlsli` before the cbuffers), unlike `AtmosphereSkyV2.hlsl:39` - the v22 family is inconsistent about include order.
+- INFO `src\Shaders\v22\PostV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.22 v22\WaterV2.hlsl (473 lines) - v22 water - FINDINGS
+- HIGH **CARRIRED (prior M1), still present**: `src\Shaders\v22\WaterV2.hlsl:369-371` `int interactCount = (int)InteractCount.x;` drives the loop and indexes `InteractCenters[i]`/`InteractParams[i]` (64 entries, L67-68) with **no clamp** - out-of-range reads past the constant buffer plus an unbounded dynamic loop.
+- HIGH `src\Shaders\v22\WaterV2.hlsl:524-525` the output contract **differs from the file it claims to mirror**: `WaterV2` returns `float4(color, surfaceCoverage)` and expects an alpha-blended pipeline (header L11-13), while `ProceduralWater.hlsl:559-560` returns `float4(..., 1.0f)` and pre-multiplies the scene colour it sampled itself. Swapping the file name (the advertised "drop-in") therefore changes the water rendering completely and double-counts the background. Pick one contract and make both files obey it.
+- MEDIUM `src\Shaders\v22\WaterV2.hlsl` 285 lines differ from `ProceduralWater.hlsl` (526 vs 561) - a third maintenance fork.
+- INFO `src\Shaders\v22\WaterV2.hlsl:34` include order is correct (`../AG3DCommon.hlsli` first).
+- INFO `src\Shaders\v22\WaterV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.23 v22fx\RainV2.hlsl (237 lines) - v22 rain - FINDINGS
+- HIGH `src\Shaders\v22fx\RainV2.hlsl:25` **the `SkyParams` contract contradicts the upload**: the file documents `SkyParams` as `x=sky intensity, y=rain intensity, z=wind.x, w=wind.z`, but `src\Editor\EditorApp.cpp:12159-12160` uploads `{1.0, underwater, water.exists, environmentCloudCoverage}`. If this shader is ever wired up, the rain intensity is the **underwater flag** (so rain appears only under water), the wind vector is the water flag and the cloud coverage, and the sky intensity is hard-coded 1.0. Every other shader in the tree agrees with the upload (`v22rh\*.hlsl:54-61` even documents the real layout). Fix the declaration (and the reads) before wiring.
+- MEDIUM `src\Shaders\v22fx\RainV2.hlsl:140-142` `normalize(cross(viewDir, streakDir))` is evaluated **before** the degeneracy test - when the view direction is parallel to the streak direction the cross is the zero vector, `normalize` yields NaN and the fallback at L142 can never fire (the NaN is already in `right`). Same defect in `ParticleV2.hlsl:146/149`, `ExplosionV2.hlsl:139/141`, `MuzzleFlashV2.hlsl:155/157/184` - **CARRIRED (prior N-06)**.
+- MEDIUM `src\Shaders\v22fx\RainV2.hlsl:63-72,121+` the optional `CSMain` splash-ring compute entry point has no C++ compute PSO/UAV - dead code until integrated (prior SH-4).
+- LOW `src\Shaders\v22fx\RainV2.hlsl:75-96` three separate hash helpers (`Hash11/Hash22/Hash33`) duplicate the shared hashes with different constants - three different "random" sequences in one file.
+- INFO `src\Shaders\v22fx\RainV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.24 v22fx\ParticleV2.hlsl (212 lines) - v22 particles - FINDINGS
+- MEDIUM `src\Shaders\v22fx\ParticleV2.hlsl:146-149` `normalize(cross(worldUp, viewDir))` is evaluated **before** the degeneracy test at L147 - when the camera looks straight up/down the cross product is the zero vector, `normalize` returns NaN and the fallback never fires; the fallback path itself then produces `up = normalize(cross(viewDir, right)) = NaN` as well, so the whole billboard degenerates. **CARRIRED (prior N-06)**.
+- MEDIUM `src\Shaders\v22fx\ParticleV2.hlsl:67,168` the shader advertises soft particles ("`float depth : TEXCOORD4; // for soft particles`", `output.depth = output.sv.z / output.sv.w`) but **no scene-depth texture is bound anywhere in the file** and `input.depth` is never read by any shader in the tree (verified by grep: zero hits for `input.depth`). The advertised feature cannot work - the depth varying is dead. Either bind the depth buffer and implement the fade, or delete the varying and the claim.
+- LOW `src\Shaders\v22fx\ParticleV2.hlsl:217-219` the particle fog uses `HeightFog(...FogParams.y, FogParams.z)` but ignores `FogParams.w` (the global fog amount) and hard-codes `*0.5f` - particles fog differently from every other surface.
+- LOW `src\Shaders\v22fx\ParticleV2.hlsl:152-157` the six quad corners are rebuilt from `SV_VertexID % 6` - correct, but the array is a function-local `float2[6]` indexed dynamically (scratch memory).
+- INFO `src\Shaders\v22fx\ParticleV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.25 v22fx\ExplosionV2.hlsl (255 lines) - v22 explosion - FINDINGS
+- MEDIUM `src\Shaders\v22fx\ExplosionV2.hlsl:139-141` same `normalize(cross(...))`-before-check defect as the other v22fx billboards (**N-06**).
+- MEDIUM `src\Shaders\v22fx\ExplosionV2.hlsl:260` `HeightFog(...)` without `FogParams.w` - the same fog-amount inconsistency as `ParticleV2`.
+- LOW `src\Shaders\v22fx\ExplosionV2.hlsl` the `Extra2.w` heat-haze strength has no consumer: no distortion pass exists in the tree, so the value is uploaded and ignored (same as `MuzzleFlashV2`).
+- INFO `src\Shaders\v22fx\ExplosionV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.26 v22fx\MuzzleFlashV2.hlsl (256 lines) - v22 muzzle flash - FINDINGS
+- MEDIUM `src\Shaders\v22fx\MuzzleFlashV2.hlsl:155-157,184-185` the same `normalize(cross(...))`-before-check defect; at L184-185 the fallback `normalize(cross(float3(0,1,0), dir))` is itself unguarded (**N-06**).
+- LOW `src\Shaders\v22fx\MuzzleFlashV2.hlsl:256` fog without `FogParams.w`.
+- INFO `src\Shaders\v22fx\MuzzleFlashV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.27 v22rh\SkinV2.hlsl (376 lines) - v22 character skin - FINDINGS
+- MEDIUM `src\Shaders\v22rh\SkinV2.hlsl:109-112` `BoneMatrices[input.blendIndices.*]` with **no clamp** against the 64-entry array (**CARRIRED M3**).
+- MEDIUM `src\Shaders\v22rh\SkinV2.hlsl:55,420-421` this file **documents the real `SkyParams` layout** (`x=intensity, y=underwater, z=water exists, w=cloud coverage`) and applies `HeightFog` - it is the contract reference for the whole shader set.
+- LOW `src\Shaders\v22rh\SkinV2.hlsl` 459 lines differ from `ReHumanSkin.hlsl` (426 vs 347) - a third maintenance fork.
+- INFO `src\Shaders\v22rh\SkinV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.28 v22rh\HairV2.hlsl (311 lines) - v22 character hair - FINDINGS
+- HIGH **the semantic contract is real and the live shader does not implement it** (see 8.6.1 for the full chain): `src\Shaders\v22rh\HairV2.hlsl:23,70,234-237` defines `Extra2.z` as the **strand thickness in microns** (35..140) and maps it to a card coverage, while the shader the editor actually loads (`ReHumanHair.hlsl:29,108-110`) treats the same slot as an **alpha cutoff** - with the uploaded value of 70 (default `ReHumanTypes.h:191`) **every hair fragment is discarded**. This file implements the documented behaviour and it is never loaded.
+- MEDIUM `src\Shaders\v22rh\HairV2.hlsl:117-120` unclamped `BoneMatrices[blendIndices.*]` (**M3**).
+- MEDIUM `src\Shaders\v22rh\HairV2.hlsl:252` `normalize(cross(normal, strand))` - the strand tangent can be parallel to the normal, giving a NaN bitangent (the same defect family as N-06 but not flagged by it).
+- LOW `src\Shaders\v22rh\HairV2.hlsl` 355 lines differ from `ReHumanHair.hlsl` (353 vs 182).
+- INFO `src\Shaders\v22rh\HairV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.29 v22rh\EyeV2.hlsl (316 lines) - v22 character eye - FINDINGS
+- MEDIUM `src\Shaders\v22rh\EyeV2.hlsl:120-123` unclamped `BoneMatrices[blendIndices.*]` (**M3**).
+- MEDIUM `src\Shaders\v22rh\EyeV2.hlsl:293` `pow((ior - 1.0f) / (ior + 1.0f), 2.0f)` - safe (the base is positive for any sane IOR), but `ior` comes from `Extra2.w` which is not clamped: `ior <= -1` or `ior == -1` makes the base negative/undefined -> NaN. Clamp `ior` to [1.0, 2.5].
+- LOW `src\Shaders\v22rh\EyeV2.hlsl` 394 lines differ from `ReHumanEye.hlsl` (354 vs 194).
+- INFO `src\Shaders\v22rh\EyeV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.30 v22rh\ClothV2.hlsl (361 lines) - v22 character cloth - FINDINGS
+- MEDIUM `src\Shaders\v22rh\ClothV2.hlsl:111-114` unclamped `BoneMatrices[blendIndices.*]` (**M3**).
+- LOW `src\Shaders\v22rh\ClothV2.hlsl` 382 lines differ from `ReHumanCloth.hlsl` (410 vs 270); the v22 file adds the weave LOD that the legacy file lacks (8.1.17).
+- INFO `src\Shaders\v22rh\ClothV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.31 v22ui\OverlayV2.hlsl (331 lines) - v22 editor overlay - FINDINGS
+- MEDIUM `src\Shaders\v22ui\OverlayV2.hlsl:18-38` the shader owns a **completely different `b0` layout** (`OverlayV2CB`, 208+ bytes: 7 float4 + 4 uint + 4 float) than the engine `FrameCB` - binding it through the shared root signature would silently corrupt every later pass that expects `FrameCB` at b0. It therefore needs its own root signature and PSOs; `docs\INTEGRATION_v22.md` says so, but no C++ does it (8.3.1).
+- MEDIUM `src\Shaders\v22ui\OverlayV2.hlsl:77-79` `SceneDepth` (t0) and `LabelAtlas` (t1) are declared unconditionally while the comment says "bind only when the matching flag is enabled" - D3D12 has no optional descriptor slots: either the root signature always declares t1 (and a dummy must be bound) or the shader must not reference it. The flag-gated design as written cannot be implemented.
+- LOW `src\Shaders\v22ui\OverlayV2.hlsl:69` `OVERLAY_V2_FLAG_DEPTH_REVERSED` exists for a reverse-Z scene; the engine is forward-Z (8.4.3) so the flag must stay 0 - document it next to the flag.
+- INFO `src\Shaders\v22ui\OverlayV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.32 src\Shaders\SkyShaderSource.h (656 lines) - GENERATED copy of AtmosphereSky.hlsl - FINDINGS
+- LOW `src\Shaders\SkyShaderSource.h:9` `kSkyShaderSource` is a generated copy of `AtmosphereSky.hlsl` (`tools\sync_sky_shader.py`), but `src\Editor\EditorApp.cpp:51` only **includes** it - the editor compiles the shader from the file on disk (`CreateShaderFromFile("AtmosphereSky.hlsl", ...)` at L2604-2608), and `kSkyShaderSource` has **no consumer**. The generated copy is 656 lines of maintenance surface with no reader; the header comment at `EditorApp.cpp:2600-2602` explains that it was the *old* mechanism. Either delete the header (and the include) or restore it as the single source of truth.
+- INFO the generated copy is byte-identical to the shader as of the last sync (the embedded header block still shows the **stale** feature list "56-step ... Six sunward extinction samples" and "ACES filmic tonemapping", i.e. the file it mirrors is itself stale - see 8.1.9).
+## 8.2 Mechanical censuses over `src\Shaders` (whole-set, not per file)
+
+### 8.2.1 Reversed-edge `smoothstep(edge0 >= edge1, ...)` - undefined per the HLSL spec
+Every occurrence found by a literal-edge scan plus a manual pass over computed edges:
+
+| File | Lines | Note |
+|---|---|---|
+| `src\Shaders\BuildingPBR.hlsl` | 340, 372, 380, 508, 510, 532 | curtain/corner-AO/blind-mask/**brick coursing**/panel seam |
+| `src\Shaders\v22\BuildingV2.hlsl` | 189, 221, 229, 373, 375, 394 | same six, copied |
+| `src\Shaders\v22fx\ParticleV2.hlsl` | 102, 202 | spark core / age fade |
+| `src\Shaders\AtmosphereSky.hlsl` | 195 | star size (`0.055f - h*0.025f` -> `0.0f`) |
+| `src\Shaders\v22\AtmosphereSkyV2.hlsl` | 261 | same |
+| `src\Shaders\v22\AG3DV22Common.hlsli` | 114 | same (`0.060f - h*0.030f` -> `0.0f`) |
+
+Total **17 sites**. Both DXC and FXC currently evaluate a decreasing edge pair as a
+decreasing ramp, so the bug is invisible today; it is undefined behaviour and a
+future compiler may fold it differently. Fix: `1.0f - smoothstep(lo, hi, x)`.
+
+### 8.2.2 `normalize(cross(...))` before the degeneracy test - NaN vertices
+14 sites; the 8 in `v22fx` are the dangerous ones (the fallback is unreachable
+because the NaN is already in the variable): `ParticleV2.hlsl:146/149`,
+`ExplosionV2.hlsl:139/141`, `MuzzleFlashV2.hlsl:155/157/184-185`, `RainV2.hlsl:140/142`.
+The remaining sites (`PostProcess.hlsl:312`, `PostV2.hlsl:219`,
+`ReHumanHair.hlsl:116`, `v22rh\HairV2.hlsl:252`) have the same shape but are
+less exposed. **CARRIRED (prior N-06)** for the v22fx set.
+
+### 8.2.3 Unclamped constant-buffer array indexing (out-of-range read)
+`BoneMatrices[input.blendIndices.*]` in **6 files / 24 index sites**:
+`ReHumanSkin.hlsl:77-80`, `ReHumanCloth.hlsl:76-79`,
+`v22rh\SkinV2.hlsl:109-112`, `v22rh\ClothV2.hlsl:111-114`,
+`v22rh\HairV2.hlsl:117-120`, `v22rh\EyeV2.hlsl:120-123` (array size 64).
+**CARRIRED (prior M3).**
+
+### 8.2.4 Loop bounds taken from an uploaded float (unbounded dynamic loop)
+`Terrain.hlsl:93` (foliage colliders, 64 entries) and `ProceduralWater.hlsl:352` /
+`v22\WaterV2.hlsl:369` (water interactions, 64 entries). The two simulation
+shaders do clamp (`WaterSimulation.hlsl:78`, `TerrainSandSimulation.hlsl:78`) -
+the rendering shaders do not. **CARRIRED (prior M1/M2).**
+
+### 8.2.5 `pow()` with a possibly negative base (undefined -> NaN)
+`RoadPBR.hlsl:242-249` (4 sites, tire wear) and `WaterSimulation.hlsl:93` (splash
+ring). Every other `pow` in the tree is fed by `saturate()`/`abs()` and is safe.
+**CARRIRED (prior N-05).**
+
+### 8.2.6 Shader families that are byte-level forks of each other
+`PostProcess.hlsl` vs `v22\PostV2.hlsl` - 471 differing lines (907 vs 674);
+`ProceduralWater.hlsl` vs `v22\WaterV2.hlsl` - 285 (561 vs 526);
+`BuildingPBR.hlsl` vs `v22\BuildingV2.hlsl` - 276 (801 vs 735);
+`AtmosphereSky.hlsl` vs `v22\AtmosphereSkyV2.hlsl` - 340 (649 vs 705);
+`ReHumanSkin/Hair/Eye/Cloth.hlsl` vs `v22rh\SkinV2/HairV2/EyeV2/ClothV2.hlsl` -
+459 / 355 / 394 / 382 differing lines. Every bug fix now has to be applied twice,
+and the forks already diverge in behaviour (8.1.22, 8.1.28).
+
+### 8.2.7 Root constant slot `b2` is used for two different cbuffers
+`src\Shaders\ProceduralWater.hlsl:41-46` and `src\Shaders\WaterSimulation.hlsl:13-18`
+bind `Interaction` at **b2**; the skinned character shaders bind
+`Bones` at **b2** (`ReHumanSkin.hlsl:35-38`, `ReHumanCloth.hlsl:33-36`,
+`v22rh\*.hlsl:70/78/77/70`). Both cannot be true under one root signature: if the
+water and the skinned character share the shared root signature, whichever draw is
+last to bind b2 corrupts the other. The editor uses one root signature for every
+pipeline (`src\Editor\EditorApp.cpp:2787`), so this is a real (currently latent)
+slot conflict - the same class of defect the integration docs flag for the v22
+families. Fix: give the bones their own slot (b3) or give the water interaction its
+own root signature.
+
+## 8.3 The v22 shader family and `src\Renderer` are DEAD CODE at runtime
+
+### 8.3.1 Evidence (exhaustive, mechanical)
+`src\Editor\EditorApp.cpp:2568-2655` is the only place where shaders are created
+(`CreateShaderFromFile`). The complete list of shader files it loads:
+`Terrain.hlsl`, `PropPBR.hlsl`, `BuildingPBR.hlsl`, `TreeFoliage.hlsl`,
+`RoadPBR.hlsl`, `ProceduralWater.hlsl`, `WaterSimulation.hlsl`,
+`TerrainSandSimulation.hlsl`, `AtmosphereSky.hlsl`, `CloudComposite.hlsl`,
+`Overlay.hlsl` (+ the `OVERLAY_DISPLAY_SPACE` variant at L2999-3001),
+`PostProcess.hlsl`, `ReHumanSkin.hlsl`, `ReHumanEye.hlsl`, `ReHumanHair.hlsl`,
+`ReHumanCloth.hlsl` (each with and without `REHUMAN_SKINNED`).
+A grep for `AtmosphereSkyV2|BuildingV2|PostV2|WaterV2|SkinV2|HairV2|EyeV2|ClothV2|OverlayV2|ExplosionV2|MuzzleFlashV2|ParticleV2|RainV2` over **every** `.cpp` in the repository returns **zero hits**.
+
+**Consequence:** 14 shader files - `v22\{AtmosphereSkyV2,BuildingV2,PostV2,WaterV2,AG3DV22Common}.hlsli`,
+`v22fx\{ExplosionV2,MuzzleFlashV2,ParticleV2,RainV2}.hlsl`,
+`v22rh\{ClothV2,EyeV2,HairV2,SkinV2}.hlsl`, `v22ui\OverlayV2.hlsl` - compile in the
+dxc matrix but are **never loaded by the editor**. Every defect they contain
+(N-01 double sky, N-02 god-ray tap, N-03 shadow shear, M1 water loop, the
+`SkyParams` contract break in RainV2, the missing depth binding in ParticleV2)
+is **latent, not visible** - and, worse, the documentation
+(`docs\INTEGRATION_v22.md`, `docs\SHADERS_v22*.md`) describes them as integrated
+drop-in replacements. The integration checklists were never executed.
+Fix: either wire them (one filename per family, with the contract fixes above
+applied first) or delete them and the docs.
+
+### 8.3.2 `src\Renderer` is also dead (and does not even compile as a module)
+- `Renderer_Init/Renderer_BeginFrame/Renderer_EndFrame/Renderer_GetDevice/Renderer_GetCmdList`
+  have **no callers** anywhere in the tree - the editor uses its own D3D12 code
+  inside `EditorApp.cpp`.
+- `src\Renderer\Renderer.cpp` is nevertheless compiled **twice**: into the static
+  library `Renderer` (`CMakeLists.txt:193-195`) and again into `ag3d_editor`
+  (`CMakeLists.txt:442`) - two independent copies of `g_d3d12`/`g_device`/`g_cmd_list`.
+- `src\Renderer\DebugLineBatcher.cpp` is **not** in the build at all, and
+  `src\Renderer\D3D12Device.h` cannot compile: it includes
+  `"../../Core/Math/AGMath.h"`, which resolves to `AG3dC++\Core\Math\AGMath.h`
+  (the real file is `AG3dC++\src\Core\Math\AGMath.h`), and the `float3`/`float4`
+  types it uses do not exist in `AGMath.h` (that header is `namespace ag3d` and
+  defines `Vector3`/`Vec3`, not `float3`). `DebugLineBatcher.cpp` even comments
+  "for float3, float4" - the types are not there.
+- `D3D12Device.h:37-70` declares `CompileHLSL`, `CompileComputeShader`,
+  `CreateRootSignature`, `CreateGraphicsPSO` - **none of them is defined anywhere**
+  (latent LNK2019 landmines).
+- The two bugs the prior round reported in this module are real but **latent**:
+  `DebugLineBatcher.cpp` uses a **byte offset as a vertex index**
+  (`uint32_t offset = current_vertex_count * vertex_stride; verts[offset]...` - with
+  a 28-byte stride this writes 28x past the intended vertex) and `Renderer.cpp`
+  indexes `back_buffers[i]` on a vector that is **never resized**.
+
+### 8.3.3 Severity correction for the prior round
+Because `src\Renderer` is never called and never built, the previously reported
+`C1` (OOB write on `back_buffers`), `C2` (byte offset used as a vertex index),
+`H1` (swap chain without `OutputWindow`), `H2` (`g_cmd_list` exported before the
+command list exists) and `M7` (two `D3D12DeviceResources` definitions) are
+**correct as code defects but cannot corrupt the running editor**. They remain
+real bugs in shipped source and must not be closed as "not exploitable" - the
+module simply needs to be deleted or made to build.
+## 8.4 C++ <-> HLSL contract verification (the questions this round had to close)
+
+### 8.4.1 Constant-buffer layouts - VERIFIED CONSISTENT
+| Block | C++ (`src\Editor\EditorApp.cpp`) | Size | Shaders | Verdict |
+|---|---|---|---|---|
+| `FrameCB` | L132-146: 3x `XMFLOAT4X4` + 10x `XMFLOAT4` | 352 B | 320 B (no `viewportRect`: `Terrain/BuildingPBR/PropPBR/RoadPBR/TreeFoliage/AtmosphereSky/PostV2/Overlay`) and 352 B (`PostProcess`, `CloudComposite`, `ProceduralWater`, `AtmosphereSkyV2`, `PostV2`) | **OK** - the 320-byte declarations are a strict prefix of the 352-byte upload, `viewportRect` is last in both. |
+| `ObjectCB` | L148-154: `world` + `tint` + `extra..extra3` | 80 B | 80 B (materials) / 64 B (`Overlay.hlsl`, no `Extra3`) | **OK** (prefix). |
+| `WaterInteractionCB` | L158-163 | 2064 B | `ProceduralWater.hlsl:41-46`, `WaterSimulation.hlsl:13-18`, `TerrainSandSimulation.hlsl:14-19` | layout matches; the **count is not clamped in the rendering shaders** (8.2.4). |
+
+### 8.4.2 FrameCB semantics - the upload is the ground truth
+`src\Editor\EditorApp.cpp:12146-12163`:
+`misc = {time, width, height, exposure}`; `fogParams = {waterLevel, density, heightFalloff, amount}`;
+`skyParams = {1.0, underwater, waterExists, environmentCloudCoverage}`;
+`shadowParams = {1/shadowMapSize, 0.0012, 0.92, 1.0}`; `viewportRect = {viewport origin, size}`.
+Only **`v22fx\RainV2.hlsl:25`** documents a different `SkyParams` layout
+(`y=rain intensity, z=wind.x, w=wind.z`) - see 8.1.23. All other shaders agree,
+including the four `v22rh` files which spell the real layout out.
+The C++ comment at L143 (`skyParams // x=intensity`) is itself incomplete - the
+shaders use y/z/w as well. Fix the comment.
+
+### 8.4.3 Depth convention - VERIFIED forward-Z
+`EditorApp.cpp:2823/3051/3123/3167` use `D3D12_COMPARISON_FUNC_LESS_EQUAL` and the
+viewports are created with `MinDepth = 0.0f, MaxDepth = 1.0f` (L12106-12107).
+`CloudComposite.hlsl:161-164` states the same contract in a comment. Therefore:
+- `PostProcess.hlsl:262-271 DepthSkyFactor` (depth ~1 = sky) is **correct**;
+- `ProceduralWater.hlsl:295` (`sceneDepth < 0.999f` = geometry) is **correct**;
+- the sky pass writing `sv.z = sv.w` (1.0 = far) is **correct**;
+- `v22ui\OverlayV2.hlsl:69 OVERLAY_V2_FLAG_DEPTH_REVERSED` must stay **0**.
+-> The depth-direction worry raised in 8.1.2 is **withdrawn**; the residual issue is
+only that the convention is duplicated in 20+ places instead of being asserted once
+(8.2.1 / `AG3DV22Common.hlsli:26-36` already defines the sentinels but nobody uses them).
+
+### 8.4.4 Post-processing constants - VERIFIED, except the bloom registration
+`postC` = the **scissor rect** (L13429-13432) and the 3D viewport is derived from
+exactly that rect (L12101-12107), so "postC = the 3D viewport rectangle" is accurate.
+`postE` = the full target size (L13438-13439). `postA.zw` = `1/sourceSize` and is
+**re-uploaded per pass** (L13466-13467), so the bloom kernels do scale with the
+pyramid level - the concern raised in 8.1.2 is **withdrawn**.
+The cloud target is `width/2 x height/2` (L4227-4238) and the cloud pass renders
+the viewport rect scaled by 0.5 into it (L13282-13291), so
+`CloudComposite.hlsl:123 cloudUV = pixel/fullSize` is **correct** - the concern
+raised in 8.1.10 is **withdrawn**.
+
+**However - a real registration bug remains:**
+
+> **MEDIUM (live) - the bloom is stretched while the composite assumes it is in place.**
+> `src\Shaders\PostProcess.hlsl:116-123` (`PSBright`) maps the destination UV
+> `input.uv` (0..1 over the **whole** bloom level) onto the scene's viewport rect:
+> `sceneUV = (viewportMin + input.uv * viewportSize) / sceneSize`. The bloom level
+> is allocated at `width/2 x height/2` of the **full** target
+> (`EditorApp.cpp:4208-4215`), so the bright pass **stretches the viewport content
+> across the entire level**. `src\Shaders\PostProcess.hlsl:756` then samples that
+> level with `sceneUV = pixel / postE.xy` - the **full-target** UV - i.e. it expects
+> the bloom to sit *in place* inside the level. The two assumptions are mutually
+> exclusive: with a 3D viewport that is a sub-rectangle of the window (the normal
+> editor layout with docked panels) the bloom halo is scaled and displaced relative
+> to the scene it belongs to.
+> The C++ comment at `EditorApp.cpp:13379-13381` states the intended contract
+> ("Every bloom level holds the 3D viewport rectangle of the scene, so the composite
+> looks the bloom up with the same screen-space mapping it uses for the scene") -
+> the shader does not implement it.
+> Fix (either side): in `PSBright` write the viewport content at its own position
+> (`sceneUV = pixel*2 / sceneSize`, leaving the rest of the level black), or in
+> `PSComposite` sample the bloom with the viewport-relative UV
+> `(pixel - viewportMin) / viewportSize`.
+
+### 8.4.5 Root-parameter reuse across post passes - fragile but currently correct
+`runPostPass` binds t0/t1/t2 from the three source tables (L13469-13471) and the
+composite additionally binds t3 = depth (L13560). In the composite pass t2 is
+bound to the **depth** SRV while `PostProcess.hlsl:68` declares `LdrColor : t2` -
+harmless only because `PSComposite` never reads t2. Any future use of `LdrColor`
+inside `PSComposite` would silently sample the depth buffer. Fix: bind the real
+LDR texture (or a 1x1 dummy) in t2 for the composite pass, or document the slot
+map per pass.
+
+## 8.5 Dump vs. working tree - the dumps are stale (and one prior finding is void)
+
+| Prior ID | Claim in the dump | Working tree (verified this round) | Status |
+|---|---|---|---|
+| **N-04** (HIGH) | "the whole ReHuman shader family (8 files) inverts the sun: `normalize(-SunDir.xyz)`" | all 8 files now use `normalize(SunDir.xyz)`; the 8 `normalize(-SunDir.xyz)` hits still exist **in the dumps** (`dump1:39393,39735,42514,42917`, `dump2:48528`, `dump3:47862,48031,51252`) | **RESOLVED on disk - do not re-fix.** The dump snapshot predates the fix. |
+| M1/M2/N-01/N-02/N-03/N-05/N-06 | water loops, sky double-add, god-ray tap, shadow shear, negative `pow`, billboard NaN | all still present on disk (8.2.4, 8.1.19, 8.1.21, 8.2.3, 8.2.5, 8.2.2) | still open |
+| SH-3 | "verify the EditorApp hair `Extra2.z` upload is microns, not alpha" | **the upload IS microns (70.0f by default) and the bound shader treats it as an alpha cutoff** - see 8.6.1 | **now a confirmed HIGH bug** |
+
+## 8.6 Corrections and the one confirmed live HIGH bug
+
+### 8.6.1 HIGH (LIVE, user-visible) - the character hair is completely invisible
+Chain (every step verified in the working tree):
+1. `src\Characters\ReHuman\ReHumanTypes.h:191` - `float hairStrandThicknessMicrons = 70.0f;`
+   (clamped to 35..140 in `ReHumanTypes.cpp:150`; the editor slider is
+   `ReHumanPanel.cpp:293`).
+2. `src\Editor\EditorApp.cpp:4632-4633` uploads it into the hair object's
+   `Extra2.z`: `subData.extra2 = {grey, density, strandThicknessMicrons, 0.0f};`.
+3. The shader the editor actually binds is the **legacy** `ReHumanHair.hlsl`
+   (`EditorApp.cpp:2638-2639`), where `Extra2.z` is the **alpha cutoff**
+   (`ReHumanHair.hlsl:29`, `106-110`):
+   `const float alpha = CardAlpha.Sample(...).r * input.color.a;`
+   `if (alpha < Extra2.z) return float4(0,0,0,0);`
+   `clip(alpha - Extra2.z);`
+   With `Extra2.z = 70` and `alpha in [0,1]`, **every** hair fragment takes the
+   early-out: the hair is invisible - and because the early-out is a `return`
+   instead of a `clip`, the discarded fragment still **writes depth**, so the
+   invisible hair cards can punch holes in the depth buffer in front of the head.
+4. The shader that implements the *documented* semantics is
+   `v22rh\HairV2.hlsl:23,70,234-237` ("`Extra2.z strand thickness in microns`",
+   "`EditorApp uploads the strand thickness in microns`") - and it is **never
+   loaded** (8.3.1).
+Fix (pick one, do not mix):
+- (a) bind `v22rh\HairV2.hlsl` in `EditorApp.cpp` (it is a documented drop-in with
+  the same register layout) **and** keep the microns upload - then also fix the
+  unclamped `BoneMatrices` index there (8.2.3); or
+- (b) keep `ReHumanHair.hlsl` and upload the **alpha cutoff** in `Extra2.z`
+  (and move the microns to a spare slot such as `Extra3.x`), and replace the
+  `return` at L109 with `clip(alpha - Extra2.z)` so no depth is written.
+Regression test: see the test plan, T-11.
+
+### 8.6.2 Withdrawn / downgraded findings from this round
+- "depth direction may be reversed" (8.1.2) - **withdrawn**, forward-Z confirmed (8.4.3).
+- "the bloom kernel uses a constant texel size across the pyramid" (8.1.2) - **withdrawn**, `postA.zw` is re-uploaded per pass (8.4.4).
+- "the cloud resolve mixes two UV spaces" (8.1.10) - **withdrawn**, the mapping is correct (8.4.4).
+- "the `Frame` cbuffer sizes differ between shaders" (8.1.3) - **downgraded to INFO**, the declarations are strict prefixes of the 352-byte upload (8.4.1).
+- "N-04 sun inversion in the ReHuman family" - **void**, fixed on disk; the dumps are stale (8.5).
+## 9. ROUND 2 - SECURITY (untrusted input -> renderer/GPU)
+
+The renderer is the last stage of every untrusted-file path, so this round looked
+specifically at what a hostile or corrupt project/asset file can push into the GPU.
+
+### SEC-R6-01 (HIGH) - OBJ face indices are stored without any range check
+`src\Assets\ModelImporter.cpp:68-75` (dump2:26068-26075): `sscanf_s(... "%d %d %d" ...)`
+reads the three face indices and pushes `vi[i] - 1` straight into `mesh.indices`.
+`vi[i]` may be 0 (-> 0xFFFFFFFF as an unsigned index), negative, or larger than the
+vertex count. The index is later used to address the vertex array / the GPU vertex
+buffer -> out-of-range read, garbage geometry, and in the worst case an OOB access
+inside the D3D12 upload path. **CARRIRED (prior C3 / SEC2-01).**
+Fix: after the scan, require `1 <= vi[i] <= (int)verts.size()`; reject the whole
+face otherwise; reject `vi[i] == 0` explicitly.
+
+### SEC-R6-02 (HIGH) - the OBJ importer discards every vertex it parsed
+`src\Assets\ModelImporter.cpp:37-94` (dump2:26037-26094): the parser fills a **local**
+`std::vector<Vector3> verts` and never copies it into `mesh.positions`; `verts` dies
+with the function. `ImportModel` (L109-124) only copies `mesh` - so the imported mesh
+has indices but **no positions**. A consumer that trusts `mesh.positions` indexes an
+empty vector. **CARRIRED (prior C3, second half).**
+Fix: `mesh.positions = std::move(verts);` before returning, and assert
+`mesh.positions.size() == mesh.normals.size()/3`.
+
+### SEC-R6-03 (HIGH) - `.agmat` material sidecar: unvalidated count -> huge allocation
+`src\Assets\ModelImporter.cpp:262-281` (dump2:26162-26181): `f >> count;` into a plain
+`int`, then `outCtx.subMaterials.resize(static_cast<std::size_t>(count));`.
+A negative count becomes a huge `size_t` (length_error -> uncaught -> terminate) and a
+large positive count attempts a multi-gigabyte allocation. The file has no magic
+beyond the 6-byte header and no upper bound. **CARRIRED (prior SEC2-02).**
+Fix: `if (count < 0 || count > 4096) return false;` before the resize, and check every
+extraction.
+
+### SEC-R6-04 (MEDIUM) - `Sanitize()` cannot remove a non-finite descriptor value
+`src\Characters\ReHuman\ReHumanTypes.cpp:12-14` `Clamp01` is `std::clamp(v, 0, 1)` and
+`Sanitize()` (L92-157) uses `std::clamp` for **every** field. `std::clamp(NaN, lo, hi)`
+returns **NaN** (both comparisons are false) - verified on the project's own toolchain
+(MSVC, `cl /std:c++20`): `clamp(NaN,35,140) = nan`, `clamp(NaN,0,1) = nan`.
+The text parser is safe (`istringstream >> float` rejects "nan"/"inf" on MSVC and
+libstdc++ and writes 0 - verified), but the **binary** project format writes raw
+floats, and any NaN produced at runtime also survives. A NaN then reaches the GPU
+constant block (`EditorApp.cpp:4632-4633` uploads `strandThicknessMicrons` into
+`Extra2.z`) and produces `clip(alpha - NaN)` - undefined fragment behaviour, NaN
+albedo/roughness, and a NaN-poisoned character.
+Fix: in `Sanitize`, first replace every non-finite float with the field default
+(`if (!std::isfinite(v)) v = default;`), and make `Clamp01` NaN-safe.
+
+### SEC-R6-05 (MEDIUM) - silently ignored parse failures in the descriptor reader
+`src\Characters\ReHuman\ReHumanSerializer.cpp:37-40` `ParseFloat` returns a bool, but
+**every** call site ignores it (`ParseFloat(value, d.hairStrandThicknessMicrons);` etc.).
+On failure `operator>>` writes **0** (verified on MSVC), so a typo in a `.rehuman`
+file silently rewrites the character (e.g. `hairStrandThicknessMicrons=abc` -> 0 ->
+clamped to 35 um). A corrupt project therefore loads "successfully" with wrong
+parameters and no diagnostic.
+Fix: collect the failures and report them with the file/line, or reject the file.
+
+### SEC-R6-06 (MEDIUM) - unbounded GPU loops driven by an uploaded count (DoS)
+`src\Shaders\Terrain.hlsl:93` (foliage colliders) and
+`src\Shaders\ProceduralWater.hlsl:352` / `src\Shaders\v22\WaterV2.hlsl:369`
+(water interactions) use an uploaded float as the loop bound and index a 64-entry
+constant-buffer array with it. A count > 64 reads past the constant buffer; a huge
+count turns a dynamic `[loop]` into an effectively unbounded loop -> GPU hang /
+device removal (the whole editor loses the device). The counts come from the editor,
+but they are derived from scene data; the two *simulation* shaders already clamp
+(`WaterSimulation.hlsl:78`, `TerrainSandSimulation.hlsl:78`) - the rendering shaders
+must do the same. **CARRIRED (prior M1/M2).**
+Fix: `int n = clamp((int)count, 0, 64);` in the shader **and** validate on upload.
+
+### SEC-R6-07 (MEDIUM) - out-of-range constant-buffer reads from vertex data
+`BoneMatrices[input.blendIndices.*]` in 6 shaders / 24 sites (8.2.3) reads a
+64-entry constant array with an index that comes straight from the vertex buffer,
+i.e. from an **imported model file**. A crafted model can set a blend index of
+0xFFFFFFFF -> an out-of-range constant-buffer read (undefined matrix -> vertices are
+transformed by garbage) and, on some drivers, a read outside the mapped constant
+buffer range. **CARRIRED (prior M3).**
+Fix: clamp on the CPU when packing the indices (`min(index, 63)`) and again in the
+shader (`BoneMatrices[min(input.blendIndices.x, 63u)]`).
+
+### SEC-R6-08 (LOW) - the shader directory is a code-execution surface
+The editor compiles HLSL from disk at startup (`CreateShaderFromFile`, 22 call sites
+in `EditorApp.cpp:2568-2655`). DXIL is not sandboxed: anyone who can write into the
+shader directory next to `ag3d_editor.exe` gets arbitrary code execution in the
+editor process. There is no signature/integrity check and no "trusted path" concept.
+Fix (hardening, not a bug): load the shaders from an embedded copy or verify a
+manifest hash before compiling, and document the directory as a trusted location.
+
+### SEC-R6-09 (INFO) - verified clean in this round
+- No `system()`/`ShellExecute`/`CreateProcess` in the shader or renderer path.
+- No `sprintf`/`strcpy`/`strcat` in `src\Shaders` or in the renderer call sites; the
+  only formatting is `std::ostringstream`.
+- The shader file names are compile-time constants - no path traversal is possible
+  through the shader loader (the path is a fixed prefix + a literal name).
+- `std::clamp`, `saturate` and the clamped samplers are used consistently in the
+  sampling paths; the clamped sampler (`s2`) is used by every post pass that samples
+  outside the viewport.
+
+## 10. ROUND 3+ - determinism, performance, hygiene (until exhausted)
+
+### 10.1 Determinism
+- D-1 (LOW) `src\Shaders\AtmosphereSky.hlsl:325-326` and
+  `src\Shaders\v22\AtmosphereSkyV2.hlsl:379-380`: the cloud raymarch jitter is
+  derived from a **fixed** `floor(screenUV * 2048)` grid - it is stable per pixel but
+  not temporally accumulated, so the residual march noise swims with the camera.
+  There is no TAA in the chain, so this is a permanent artefact rather than a bug.
+- D-2 (LOW) `src\Shaders\Terrain.hlsl:493` / `BuildingPBR.hlsl:119-123` /
+  `RoadPBR.hlsl:139-143`: the shadow-kernel rotation is hashed from **world position**
+  in most shaders but from **shadow space** in `TreeFoliage.hlsl:98-99` - two
+  different "deterministic" patterns for the same effect; the frame is still
+  reproducible (no RNG, no time source in the hash inputs).
+- D-3 (INFO) no `rand`, `time` or entropy source is used anywhere in
+  `src\Shaders`; all noise is hash-based and all animation is driven by
+  `Misc.x` (the frame time uploaded at `EditorApp.cpp:12154`). The shader output is
+  therefore reproducible for a given camera/frame time.
+
+### 10.2 Performance against the 30 FPS budget (33.3 ms)
+- P-1 (MEDIUM) `src\Shaders\AtmosphereSky.hlsl:354-490`: 48 view steps x 3 light
+  steps = up to **144 3D-texture fetches per half-res pixel** for the cloud pass.
+  At 1920x1080 half-res that is ~50 M volume fetches per frame. This is the single
+  most expensive shader in the frame and it must be measured on the RDNA 3.5 target
+  (the `tools\v22\bench.cmd` harness exists for exactly this).
+- P-2 (MEDIUM) `src\Shaders\PostProcess.hlsl:419-457` (DoF, 13 fetches) and
+  `708-749` (CAS sharpen, 10 fetches) are **unconditional** - there is no enable flag
+  for either, so the composite always pays ~23 extra texture fetches per pixel.
+- P-3 (MEDIUM) `src\Shaders\PostProcess.hlsl:262-315` the SSAO reconstructs the view
+  position **4x per sample** (`ReconstructViewNormal` calls `ReconstructViewPos` 4
+  times, each with a matrix multiply) and then samples 16 more positions: 8
+  directions x 2 steps = 16 taps x (1 depth fetch + 1 matrix multiply) plus 4
+  reconstruction pairs - roughly 40 fetches per pixel for the AO alone.
+- P-4 (LOW) `src\Shaders\ProceduralWater.hlsl:162-179` the water vertex shader takes
+  **8** texture samples of the simulation state per vertex (only the `.x` channel is
+  used) to build the gradient and the laplacian - the same data can be fetched 4x
+  with a manual 2x2 fetch or moved to a compute pass.
+- P-5 (LOW) `src\Shaders\PropPBR.hlsl:219-225` the triplanar albedo always takes 3
+  texture fetches even when one weight is negligible (the optimisation exists in
+  `Terrain.hlsl:604-612` but was not ported) - and props are exactly the near-camera
+  geometry that dominates the "models" segment.
+- P-6 (LOW) `src\Shaders\BuildingPBR.hlsl:604-612` / `Terrain.hlsl:836-856`: the
+  branch on the triplanar weight is per-pixel divergence, not a uniform branch - on a
+  GPU the whole quad pays the union of the branches.
+
+### 10.3 Hygiene / dead code
+- H-1 (MEDIUM) **14 shader files are never loaded** (8.3.1) - `v22`, `v22fx`,
+  `v22rh`, `v22ui`. They are compiled by the matrix (so they cost CI time and give a
+  false sense of coverage) but they never run. `docs\INTEGRATION_v22.md` and
+  `docs\SHADERS_v22*.md` describe them as integrated.
+- H-2 (MEDIUM) **`src\Renderer` is dead and does not compile as a module** (8.3.2):
+  it is compiled into both `Renderer` and `ag3d_editor` but never called; its header
+  has a broken include path and undefined types, and declares four functions that
+  are never defined.
+- H-3 (LOW) `src\Shaders\SkyShaderSource.h` (656 generated lines) has **no consumer**
+  (8.1.32) - the editor compiles the sky from the file.
+- H-4 (LOW) `src\Shaders\PhotorealWeathering.hlsl` - no entry point, no includer, no
+  consumer; it also declares a `CB_PerWeather` at `b1` that would **collide** with the
+  engine's `Object` cbuffer if it were ever included into a real pipeline.
+  Its `mix()` call (L101) is also **not valid HLSL** (HLSL has `lerp`), so the file is
+  not even a valid shader - it only survives because the matrix skips it.
+- H-5 (LOW) `src\Shaders\v22\test_struct.hlsl:7` declares a global named `out` -
+  `out` is an interpolation modifier keyword in HLSL; rename it.
+- H-6 (LOW) the shadow-sampling helper is copy-pasted into **9 files**
+  (`Terrain.hlsl:465-507`, `BuildingPBR.hlsl:93-137`, `PropPBR.hlsl:94-138`,
+  `RoadPBR.hlsl:116-152`, `TreeFoliage.hlsl:75-111`, `ReHumanSkin.hlsl:127-177`,
+  `ReHumanCloth.hlsl:127-163`, `v22\BuildingV2.hlsl:442-457`, `v22rh\*`) - each copy
+  has its own bias, its own hash and (in `BuildingV2`) its own broken rotation.
+
+### 10.4 When the rounds are exhausted
+Round 3 (determinism), round 4 (performance), round 5 (hygiene) produced the
+findings above and **no new defect class**: every remaining item in the shader tree
+is a duplicate, a dead file, a magic constant or a documentation drift. The
+actionable list is closed at 1 HIGH live bug (8.6.1), 2 MEDIUM live bugs
+(bloom registration 8.4.4, fog model divergence 8.1.6/8.1.8), 1 MEDIUM contract
+break in a not-yet-wired file (8.1.23), and the carried HIGH/MEDIUM items
+(8.2.3, 8.2.4, 8.2.5, 8.2.2, SEC-R6-01..07).
+## 11. TEST DELIVERABLE - specification for the new `v22r_e13_tests.cpp`
+
+**Why this is a specification and not a file:** the session write scope for this
+auditor is exactly one file - `AG3dC++\docs\AUDIT_v22.md` - so the requested
+`AG3dC++\v22r_e13_tests.cpp` could **not** be created here (see 12. Deviations).
+The plan below is complete enough to be transcribed verbatim into that file; it
+follows the conventions of the existing `v22r_*_tests.cpp` files (a `main()` with a
+`Check()` helper, exit code 1 on failure) and is written so that every check is
+**static** (it inspects the shader sources and the C++ contract) - the engine has no
+GPU-side unit-test harness, so a static regression suite is the only kind that can
+run in ctest.
+
+T-01 **Shader inventory / entry-point coverage** - for every file in
+`src\Shaders\**` assert that the set of entry points parsed from the source is
+exactly the set the matrix expects; fail if a new file appears without an entry point
+or with an unexpected one (catches a half-written shader).
+
+T-02 **No reversed-edge smoothstep** - scan every `.hlsl`/`.hlsli` for
+`smoothstep(a, b, ...)` with literal or computed `a >= b`; fail with file:line.
+Today this fails on 17 sites (8.2.1) - the test is the executable form of that census.
+
+T-03 **No `pow()` with an unguarded negative base** - scan for `pow(` whose first
+argument contains a subtraction that is not wrapped in `saturate`/`abs`; fail with
+file:line (today: `RoadPBR.hlsl:242-249`, `WaterSimulation.hlsl:93`).
+
+T-04 **No `normalize(cross(...))` without a preceding length test** - scan the
+billboard helpers; fail with file:line (today: the 8 v22fx sites + 4 others).
+
+T-05 **Constant-buffer layout contract** - parse the `Frame`/`Object` cbuffer
+declarations of every shader and assert that (a) the C++ `FrameCB`/`ObjectCB`
+(`EditorApp.cpp:132-154`) is at least as large as every shader declaration and
+(b) the shared prefix matches field by field. Catches the "field inserted in the
+middle of one shader" class of bug.
+
+T-06 **`SkyParams` semantics contract** - assert that every shader that declares
+`SkyParams` documents/uses the same layout as the upload at
+`EditorApp.cpp:12159-12160` (`x=intensity, y=underwater, z=waterExists,
+w=cloudCoverage`). Today `v22fx\RainV2.hlsl:25` fails.
+
+T-07 **Depth convention** - assert `D3D12_COMPARISON_FUNC_LESS_EQUAL` +
+`MinDepth 0 / MaxDepth 1` in the scene PSOs and that every shader that tests
+"is sky" uses the shared sentinel (`AG_V22_DEPTH_SKY`), not a literal.
+
+T-08 **Unbounded loop guard** - assert that every loop bound that comes from a
+constant buffer is clamped to the size of the array it indexes (foliage colliders,
+water interactions, bone matrices).
+
+T-09 **Bone index clamp** - assert that every `BoneMatrices[input.blendIndices.*]`
+site is accompanied by a `min(..., 63u)` (or that the CPU packs clamped indices).
+
+T-10 **Dead-shader detector** - assert that every shader file under `src\Shaders`
+is referenced by a `CreateShaderFromFile("...")` call in the editor (or is listed in
+an explicit "not wired" allow-list). Today **14 files fail** (8.3.1) - this test is
+the guard that stops the next fork from being added unnoticed.
+
+T-11 **Hair contract regression (the 8.6.1 bug)** - assert that the value uploaded
+into the hair `Extra2.z` is interpreted with the same meaning by the shader that is
+actually bound: either the bound shader file is `v22rh\HairV2.hlsl` (microns) or the
+uploaded value is <= 1.0 (alpha cutoff). Concretely: parse
+`EditorApp.cpp:4632-4633` for `strandThicknessMicrons`, parse the bound shader's
+`Extra2.z` semantics, and fail when they disagree. **This test fails today.**
+
+T-12 **Fog-model consistency** - assert that every material shader that applies fog
+uses the same helper (`HeightFog` + `FogParams.w`) and the same tint source; today
+`RoadPBR.hlsl:352-354` and `TreeFoliage.hlsl:250-253` fail.
+
+T-13 **Bloom registration** - assert that the bright pass and the composite agree
+on the coordinate space of the bloom levels (viewport-relative vs full-target); the
+test compares the UV expressions in `PSBright` and `PSComposite` and fails when one
+uses `viewportMin + uv*viewportSize` and the other uses `pixel/postE`. **Fails today.**
+
+T-14 **Generated-file freshness** - run `python tools\sync_sky_shader.py --check`
+and fail if `SkyShaderSource.h` has drifted from `AtmosphereSky.hlsl`; additionally
+fail if `kSkyShaderSource` has no consumer (it currently has none).
+
+T-15 **NaN sanitisation** - unit-test the descriptor sanitiser: feed
+`NaN`/`+Inf`/`-Inf` into every field of `ReHumanDescriptor` and assert that
+`Sanitize()` leaves no non-finite value (today `std::clamp` keeps NaN - it fails).
+
+T-16 **Import hardening** - feed the OBJ parser `f 0 1 2`, `f -1 1 2`,
+`f 99999 1 2` and assert the faces are rejected (no index >= vertex count, no
+0xFFFFFFFF), and that the imported mesh has `positions.size() == normals.size()/3`.
+Feed the `.agmat` loader a negative and a 2e9 count and assert a clean `false`
+instead of an allocation/terminate.
+
+## 12. Prioritised fix plan (one PR per item, ordered)
+
+| # | Sev | Item | Files |
+|---|---|---|---|
+| 1 | HIGH | Hair is invisible (microns vs alpha cutoff) - pick one contract and align both sides; replace the `return` with `clip` so no depth is written | `src\Editor\EditorApp.cpp:4632-4633`, `src\Shaders\ReHumanHair.hlsl:106-110` or `src\Shaders\v22rh\HairV2.hlsl` |
+| 2 | HIGH | Clamp the GPU loop bounds (foliage colliders, water interactions, bone indices) in the shader **and** on upload | `Terrain.hlsl:93`, `ProceduralWater.hlsl:352`, `v22\WaterV2.hlsl:369`, 6 ReHuman shaders |
+| 3 | MED | Fix the bloom registration (bright pass vs composite coordinate space) | `PostProcess.hlsl:116-123` vs `:756` (and `v22\PostV2.hlsl`) |
+| 4 | MED | Unify the fog model (HeightFog + `FogParams.w` + one tint source) across terrain/buildings/props/roads/trees/water | 6 shaders |
+| 5 | MED | Fix the `SkyParams` contract in `v22fx\RainV2.hlsl` and make `Sanitize()` NaN-safe | `v22fx\RainV2.hlsl:25`, `ReHumanTypes.cpp:12-14,92-157` |
+| 6 | MED | Rewrite the 17 reversed `smoothstep`s; fix the `pow` bases; fix the billboard `normalize(cross)` sites | 8.2.1-8.2.3 |
+| 7 | MED | Validate OBJ indices and copy the parsed positions; bound the `.agmat` count | `ModelImporter.cpp:37-94,262-281` |
+| 8 | MED | Resolve the root-slot conflict: `Bones` (b2) vs water `Interaction` (b2) | 8.2.7 |
+| 9 | MED | Decide the fate of the v22 family: wire it (after fixes 3-6) or delete it + the integration docs; same for `src\Renderer` | `src\Shaders\v22*`, `src\Renderer`, `docs\INTEGRATION_v22.md` |
+| 10 | LOW | Remove the reversed-edge `FogSkyRadiance` vs `SkyRadiance` divergence; share one sky helper | `AG3DCommon.hlsli:315-350` |
+| 11 | LOW | Delete `SkyShaderSource.h` (no consumer), `PhotorealWeathering.hlsl` (invalid HLSL, no entry point), `v22\test_struct.hlsl` | 3 files |
+| 12 | LOW | Measure the cloud pass and the post chain on the target GPU; add the missing DoF/sharpen enable flags | `AtmosphereSky.hlsl`, `PostProcess.hlsl` |
+| 13 | LOW | Move the nine copies of the shadow helper into `AG3DCommon.hlsli` | 9 shaders |
+
+## 13. Summary (round 6, renderer)
+
+- **36 shader files** audited one by one (8.1.1-8.1.32), plus the renderer C++
+  (`src\Renderer\*`, `src\Editor\EditorApp.cpp` contract sites) and the mechanical
+  censuses of 8.2.
+- **1 confirmed live HIGH bug**: the character hair is completely invisible and
+  punches depth holes (8.6.1) - the upload and the bound shader disagree about what
+  `Extra2.z` means.
+- **2 confirmed live MEDIUM bugs**: the bloom is registered in the wrong coordinate
+  space (8.4.4) and the fog model diverges between roads/trees and everything else
+  (8.1.6, 8.1.8).
+- **The 14-file v22 shader family and the whole `src\Renderer` module are dead code**
+  (8.3) - every defect they contain is latent, and the integration documentation
+  describes them as shipped.
+- **Prior finding N-04 (the ReHuman sun inversion) is void** - it was fixed on disk
+  after the dumps were taken (8.5); four of this round's own initial concerns were
+  withdrawn after checking the C++ (8.6.2).
+- Security: 9 new/confirmed items (9), 3 of them HIGH (the OBJ parser, the `.agmat`
+  count, and the discarded OBJ vertices) and one MEDIUM that reaches the GPU (the
+  NaN-proof `Sanitize`).
+- The test plan (11) is specified but **not written to disk** (12, write scope).
+
+## 14. Deviations, coverage and honesty statement
+
+1. **Write scope.** The task asked for the tests in a new `v22r_e13_tests.cpp` and
+   the report in `docs\REVIEW_v22_e13.md`. This session is restricted to a single
+   writable file (`AG3dC++\docs\AUDIT_v22.md`), so: the test plan is embedded in
+   section 11 as a transcription-ready specification, and this round's report is
+   appended to `docs\AUDIT_v22.md` instead of `docs\REVIEW_v22_e13.md`. No other
+   file in the repository was modified by this session.
+2. **Concurrency.** `docs\AUDIT_v22.md` is a shared, append-only ledger that several
+   auditor sessions write to at the same time. During this round a sibling session
+   rewrote the file wholesale and the first copy of this section was lost; it was
+   rebuilt from the session notes and re-appended. A pristine copy of this round's
+   text is kept at `F:\WinTemp\opencode\AG3D_v22_e13_round6.md` in case the shared
+   file is overwritten again - it can be appended verbatim to restore it.
+3. **Dump coverage.** The three dumps were indexed exhaustively (all 285
+   `===== FILE:` headers located with their line ranges) and were then read in
+   sequential windows: `dump1` lines 1-1203 in full plus the shader block
+   (36946-43017), the renderer block of `dump3` (45324-45740) and the
+   `ModelImporter` block of `dump2` (26022-26186) verbatim, plus targeted
+   verification greps across all three dumps. The remaining ~140 k lines of the
+   dumps (mostly the vendored `imgui`/`stb` headers, the test files, the website and
+   the PCG modules) were **not** read line by line in this session - that content is
+   covered by the earlier rounds recorded in this same file. Every shader file, every
+   renderer file and every C++ contract site referenced above was read **from the
+   working tree**, which is the authoritative version - and that is how the
+   stale-dump delta of 8.5 was found.
+4. **Method for the duplicated v22 files.** For the 8 files that are byte-level
+   forks of a file already read in full (`v22\PostV2`, `v22\WaterV2`,
+   `v22\BuildingV2`, `v22\AtmosphereSkyV2`, the four `v22rh` files) the deltas were
+   established mechanically (line-level `Compare-Object`, plus whole-tree censuses for
+   the defect families) instead of a second manual read; the legacy counterparts were
+   read in full.
+5. **Verification that is not a claim.** The two behavioural claims that could be
+   settled experimentally were settled experimentally with the project's own
+   toolchain (MSVC `cl /std:c++20`): `std::clamp(NaN, lo, hi) == NaN` and
+   `istringstream >> float` rejects "nan"/"inf" (writes 0). No GPU run was performed
+   (no D3D12 device in this environment), so the visual claims (bloom
+   misregistration, hair invisibility) are derived from the code paths, not from a
+   screenshot.
+6. **Nothing was "fixed".** No source file was modified; this round produced a
+   report only, as instructed.

@@ -284,7 +284,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     albedo = lerp(albedo, albedo * float3(1.12f, 0.88f, 0.85f), Extra3.z * 0.6f);
 
     // ===== LIGHTING SETUP =====
-    const float3 lightDirection = normalize(-SunDir.xyz);
+    const float3 lightDirection = normalize(SunDir.xyz);
     const float3 halfVector = normalize(lightDirection + viewDirection);
     const float NdotL = saturate(dot(normal, lightDirection));
     const float NdotV = saturate(dot(normal, viewDirection)) + 1.0e-4f;

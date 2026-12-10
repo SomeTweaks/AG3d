@@ -322,6 +322,12 @@ float4 PSMain(VSOut input) : SV_TARGET
     float3 color = diffuseAlbedo * (ambient + SunColor.rgb * nDotL * shadow * 0.9f) * diffFresnel / 3.14159265f;
     color += (isMetal ? albedo : albedo * 0.04f) * SunColor.rgb * specular * shadow * 4.0f;
 
+    // v22: paint markings (materials 1-3) get a subtle self-glow at dusk/night
+    // so lane lines and crosswalks read at distance without any texture.
+    const float markingNight = saturate(1.0f - smoothstep(-0.05f, 0.22f, lightDirection.y));
+    if (material >= 1.0f && material <= 3.0f)
+        color += albedo * (0.22f * markingNight);
+
     // Wet micro-puddles have a tight analytic sky/sun reflection. The sky
     // lobe is intentionally low-energy and gated by the puddle mask: roads
     // read as dark tropical asphalt, not mirrors, while catching building

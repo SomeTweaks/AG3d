@@ -130,7 +130,7 @@ float4 PSMain(VSOut input) : SV_TARGET
     // Clamp
     albedo = clamp(albedo, float3(0.01f, 0.008f, 0.006f), float3(0.5f, 0.45f, 0.4f));
 
-    const float3 lightDirection = normalize(-SunDir.xyz);
+    const float3 lightDirection = normalize(SunDir.xyz);
     // Wrapped diffuse
     const float NdotL = saturate((dot(normal, lightDirection) + 0.5f) / 1.5f);
     const float NdotV = saturate(dot(normal, viewDirection)) + 1e-4f;

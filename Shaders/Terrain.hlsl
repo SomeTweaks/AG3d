@@ -953,6 +953,10 @@ float4 PSMain(VSOut input) : SV_TARGET
             }
         }
         sandCoverage = normalizedWeights.z * paintCoverage;
+        // v22r: beach band blending — widen the wet band and add a dry/wet
+        // gradient so the shoreline reads as a proper tropical beach: bright
+        // dry sand above the waterline, dark wet sand in the swash zone, and
+        // a thin foam-tide line right at the water's edge.
         if (sandCoverage > 0.001f)
         {
             const float closeDetail = 1.0f - smoothstep(
@@ -966,10 +970,15 @@ float4 PSMain(VSOut input) : SV_TARGET
                     : 0.0f;
             const float aboveWater =
                 input.wpos.y - (Extra2.y + localWaterHeight);
+            // Wide wet band (swash zone) plus a sharper tide line.
             const float beachWetness = Extra2.z > 0.5f
-                ? 1.0f - smoothstep(0.0f, 0.35f, aboveWater)
+                ? 1.0f - smoothstep(-0.15f, 0.55f, aboveWater)
                 : 0.0f;
             sandWaterFilm = beachWetness * sandCoverage;
+            // Bright dry-sand boost just above the wet band.
+            const float drySandBoost = Extra2.z > 0.5f
+                ? smoothstep(0.55f, 1.4f, aboveWater)
+                : 0.0f;
 
             if (closeDetail > 0.001f)
             {
@@ -1000,11 +1009,16 @@ float4 PSMain(VSOut input) : SV_TARGET
 
             const float ridgeLight = saturate(dot(
                 sandMicroNormal, normalize(SunDir.xyz)) * 2.5f);
+            // v22r: bright tropical dry sand (warm cream) with sun-facing
+            // ridge highlight; the drySandBoost variable widens the bright
+            // band above the wet zone.
             const float3 drySand = lerp(
-                float3(0.18f, 0.15f, 0.11f),
-                float3(0.34f, 0.27f, 0.18f), ridgeLight);
+                float3(0.22f, 0.18f, 0.13f),
+                float3(0.42f, 0.34f, 0.22f), ridgeLight);
             albedo = lerp(albedo, drySand, sandCoverage);
             albedo *= 1.0f + sandGrainVariation * sandCoverage;
+            // Brighten the dry band above the swash zone.
+            albedo *= 1.0f + drySandBoost * 0.22f * sandCoverage;
 
             const float cavityAO =
                 saturate(input.sandCurvature * 3.0f) *

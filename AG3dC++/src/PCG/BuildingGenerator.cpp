@@ -881,15 +881,23 @@ void Factory::Build(Building& b, const BuildingParams& p) {
             break;
         }
         case DistrictStyle::MidtownShopBlock: {
-            const int palette = rng.Range(0, 3);
+            // Four wall families: red brick, warm stucco, cream masonry and a
+            // Miami pastel render. The pastel case is what gives the low-rise
+            // shopping streets their Vice-City colour; the shader classifies
+            // it from the tint so no extra material slot is needed.
+            const int palette = rng.Range(0, 4);
             float brick[3] = {0.42f, 0.24f, 0.18f};
             float stucco[3] = {0.80f, 0.75f, 0.65f};
+            float pastel[3];
+            PastelWall(rng.NextU32(), pastel);
             const float* wallPal =
                 palette == 0 ? &brick[0]
-                             : (palette == 1 ? &stucco[0] : &whiteWarm[0]);
+                : (palette == 1 ? &stucco[0]
+                : (palette == 2 ? &whiteWarm[0] : &pastel[0]));
             const float* glassPal =
                 palette == 0 ? &warmGlass[0]
-                             : (palette == 1 ? &aquaGlass[0] : &silverGlass[0]);
+                : (palette == 1 ? &aquaGlass[0]
+                : (palette == 2 ? &silverGlass[0] : &aquaGlass[0]));
 
             Tier ground = makeTier(-width * 0.5f, width * 0.5f,
                                    -depth * 0.5f, depth * 0.5f, 0.0f, 1, 3.8f,
@@ -922,7 +930,9 @@ void Factory::Build(Building& b, const BuildingParams& p) {
                                              : TierShape::Rectangular);
                 t.surface = ground.surface;
                 t.roof = RoofType::Flat;
-                t.balconyDepth = 0.9f;
+                // Shallow iron-and-glass juliet balconies instead of deep
+                // slabs, so the street wall keeps its masonry rhythm.
+                t.balconyDepth = 0.72f;
                 t.cornice = (i == tiers - 1);
                 Copy3(wallPal, t.wallTint);
                 Copy3(glassPal, t.glassTint);
@@ -1176,18 +1186,12 @@ void Factory::Build(Building& b, const BuildingParams& p) {
             break;
         }
         case DistrictStyle::MiamiArtDeco: {
-            // Pastel stepped tower with vertical fins, deco crown.
+            // Pastel stepped tower with vertical fins, deco crown. Eight
+            // Miami hues instead of six, shared with the other pastel styles.
             const int podiumFloors = std::min(2, floors - 1);
-            const int pastelHue = rng.Range(0, 5);
+            const int pastelHue = rng.Range(0, 7);
             float pastelWall[3];
-            switch (pastelHue) {
-                case 0: Set3(pastelWall, 0.95f, 0.75f, 0.70f); break; // blush
-                case 1: Set3(pastelWall, 0.70f, 0.90f, 0.85f); break; // mint
-                case 2: Set3(pastelWall, 0.95f, 0.90f, 0.60f); break; // cream
-                case 3: Set3(pastelWall, 0.80f, 0.75f, 0.95f); break; // lavender
-                case 4: Set3(pastelWall, 0.75f, 0.95f, 0.90f); break; // aqua
-                default: Set3(pastelWall, 0.95f, 0.85f, 0.80f); break; // peach
-            }
+            PastelWall(static_cast<uint32_t>(pastelHue), pastelWall);
             float decoGlass[3] = {0.15f, 0.18f, 0.22f};
             float goldTrim[3] = {0.75f, 0.60f, 0.25f};
 
@@ -1224,6 +1228,7 @@ void Factory::Build(Building& b, const BuildingParams& p) {
                 t.roof = RoofType::Flat;
                 t.cornice = (step == stepCount - 1);
                 t.lean = 0.002f;
+                t.balconyDepth = 0.70f;  // compact deco juliet rails
                 Copy3(pastelWall, t.wallTint);
                 Copy3(decoGlass, t.glassTint);
                 Copy3(goldTrim, t.trimTint);
@@ -1310,8 +1315,11 @@ void Factory::Build(Building& b, const BuildingParams& p) {
             break;
         }
         case DistrictStyle::ArtNouveau: {
-            // Soft-cornered shell, arched windows, finials.
-            float cream[3] = {0.92f, 0.88f, 0.78f};
+            // Soft-cornered shell, arched windows, finials. Occasionally
+            // rendered in a Miami pastel instead of the classic cream.
+            float auWall[3] = {0.92f, 0.88f, 0.78f};
+            if (rng.Chance(0.55f))
+                PastelWall(rng.NextU32(), auWall);
             float verdeGlass[3] = {0.10f, 0.28f, 0.22f};
             float bronze[3] = {0.55f, 0.38f, 0.22f};
 
@@ -1326,7 +1334,7 @@ void Factory::Build(Building& b, const BuildingParams& p) {
             ground.groundHead = 3.30f;
             ground.awnings = true;
             Set3(ground.awningTint, 0.60f, 0.30f, 0.45f);
-            Copy3(cream, ground.wallTint);
+            Copy3(auWall, ground.wallTint);
             Copy3(verdeGlass, ground.glassTint);
             Copy3(bronze, ground.trimTint);
             b.tiers_.push_back(ground);
@@ -1353,7 +1361,8 @@ void Factory::Build(Building& b, const BuildingParams& p) {
                 t.cornice = true;
                 t.wrapBalcony = true;
                 t.wrapBalconyDepth = 0.9f;
-                Copy3(cream, t.wallTint);
+                t.balconyDepth = 0.85f;  // small arched-window juliet rails
+                Copy3(auWall, t.wallTint);
                 Copy3(verdeGlass, t.glassTint);
                 Copy3(bronze, t.trimTint);
                 b.tiers_.push_back(t);
@@ -1628,6 +1637,29 @@ void Factory::BuildFacade(Building& b, Tier& t, uint32_t seed) {
                         flags |= kCellLoadingBay;
                 }
 
+                // GTA-style facade variety: every masonry bay deterministically
+                // picks one of four window languages (plain / twin / ribbon /
+                // arched). The flags are purely geometric - destruction state
+                // and structural health are untouched - and LOD0 emits the
+                // matching framing. A subset of curtain-wall bays gets a centre
+                // transom so a glass tower stops reading as a perfect grid.
+                if (!ground && (flags & (kCellDoor | kCellLoadingBay)) == 0) {
+                    if (type == CellType::ExteriorWall &&
+                        !IsDowntownStyle(style) && !UsesDeepLoggias(style)) {
+                        const int pattern = rng.Range(0, 9);
+                        if (pattern < 3)
+                            flags |= kCellWinTwin;
+                        else if (pattern < 5)
+                            flags |= kCellWinRibbon;
+                        else if (pattern < 7)
+                            flags |= kCellWinArched;
+                    } else if (type == CellType::GlassPanel &&
+                               t.surface == SurfaceStyle::GlassCurtain &&
+                               rng.Chance(0.30f)) {
+                        flags |= kCellWinTwin;
+                    }
+                }
+
                 if (!ground && billboards < 2 &&
                     (style == DistrictStyle::SteppedCivicCenter ||
                      style == DistrictStyle::MidtownShopBlock) &&
@@ -1678,6 +1710,16 @@ void Factory::BuildFacade(Building& b, Tier& t, uint32_t seed) {
                 } else if (style == DistrictStyle::MidtownShopBlock && !ground &&
                            side == 0 && f > 0 && (f % 3) == 1 &&
                            (j % 4) == 0 && rng.Chance(0.45f)) {
+                    makeBalcony = true;
+                } else if (!ground &&
+                           (style == DistrictStyle::MidtownShopBlock ||
+                            style == DistrictStyle::BrickWalkUp ||
+                            style == DistrictStyle::MiamiArtDeco ||
+                            style == DistrictStyle::ArtNouveau) &&
+                           ((f + j) % 3 == 1) && rng.Chance(0.55f)) {
+                    // Irregular compact juliet balconies on masonry streets:
+                    // the shallow 0.7-0.85 m slabs break up the facade rhythm
+                    // without turning every bay into a pancake stack.
                     makeBalcony = true;
                 }
                 if (makeBalcony) {
@@ -1908,13 +1950,25 @@ void Factory::AddSigns(Building& b, Rng& rng) {
     if (!ground.isGround)
         return;
 
-    const char* text = "BANK OF DEBT";
-    switch (b.theme_) {
-        case ShopTheme::Bank:        text = "BANK OF DEBT"; break;
-        case ShopTheme::BurgerJoint: text = "OBESE'N KILO"; break;
-        case ShopTheme::Mart:        text = "26' MART"; break;
-        case ShopTheme::Warehouse:   text = "PORT 7"; break;
-    }
+    // GTA-style shopfront signage: each theme has three names and its own
+    // neon colour. All glyph geometry is slot 3 emissive; BuildingPBR.hlsl
+    // drives the glow hard after dusk and keeps it subtle in daylight.
+    static const char* kShopNames[4][3] = {
+        {"BANK OF DEBT", "CASH 24", "VAULT ONE"},
+        {"OBESE'N KILO", "BURGER 88", "GRILL HOUSE"},
+        {"26' MART", "OPEN LATE", "CORNER SHOP"},
+        {"PORT 7", "DOCKSIDE", "FREIGHT CO"}
+    };
+    static const float kShopNeon[4][3] = {
+        {1.00f, 0.78f, 0.42f},  // warm bank gold
+        {1.05f, 0.42f, 0.34f},  // coral neon
+        {0.42f, 0.95f, 0.78f},  // mint neon
+        {0.45f, 0.70f, 1.05f}   // cold dock blue
+    };
+
+    const int themeIndex = static_cast<int>(b.theme_);
+    const int nameIndex = rng.Range(0, 2);
+    const char* text = kShopNames[themeIndex][nameIndex];
 
     const float length = ground.x1 - ground.x0;
     SignInfo sign;
@@ -1927,10 +1981,49 @@ void Factory::AddSigns(Building& b, Rng& rng) {
     Set3(sign.normal, 0.0f, 0.0f, -1.0f);
     sign.width = std::min(7.0f, length * 0.55f);
     sign.height = 1.05f;
-    Set3(sign.emissive, 0.95f, 0.78f, 0.52f);
+    Copy3(kShopNeon[themeIndex], sign.emissive);
     sign.isBillboard = false;
     sign.isInterior = false;
     b.signs_.push_back(sign);
+
+    // A second fascia name further down the shopfront, in a complementary
+    // hue, so a wide block reads as two independent stores at night.
+    if (length > 15.0f && rng.Chance(0.75f)) {
+        SignInfo second = sign;
+        second.text = kShopNames[themeIndex][(nameIndex + 1) % 3];
+        SidePoint(ground, 0, length * 0.20f, ground.baseY + 3.70f, 0.44f,
+                  second.center);
+        second.width = std::min(5.5f, length * 0.32f);
+        float neon2[3];
+        Copy3(kShopNeon[themeIndex], neon2);
+        neon2[0] = 1.10f - neon2[0] * 0.45f;
+        neon2[2] = 0.90f + neon2[2] * 0.25f;
+        Copy3(neon2, second.emissive);
+        b.signs_.push_back(second);
+    }
+
+    // Projecting blade sign on the +X wall. right x up == normal is kept by
+    // pointing right along -X (out of the wall) and up along +Y, which gives
+    // a -Z facing sign readable from the front street; the glyph string is
+    // reversed to compensate for the mirrored U direction.
+    if (rng.Chance(0.60f)) {
+        const char* bladeText = themeIndex == 1 ? "EAT"
+                               : themeIndex == 2 ? "MART"
+                                                 : "OPEN";
+        SignInfo blade;
+        blade.text = std::string(bladeText);
+        std::reverse(blade.text.begin(), blade.text.end());
+        const float sideZ = ground.z1 - ground.z0;
+        SidePoint(ground, 1, sideZ * 0.55f, ground.baseY + 3.15f, 0.85f,
+                  blade.center);
+        Set3(blade.right, -1.0f, 0.0f, 0.0f);
+        Set3(blade.up, 0.0f, 1.0f, 0.0f);
+        Set3(blade.normal, 0.0f, 0.0f, -1.0f);
+        blade.width = 1.55f;
+        blade.height = 0.78f;
+        Copy3(kShopNeon[themeIndex], blade.emissive);
+        b.signs_.push_back(blade);
+    }
 
     // A second, cool-toned interior sign visible through the doorway.
     if (rng.Chance(0.7f)) {
@@ -1991,6 +2084,26 @@ void Factory::Emit(Building& b, LODLevel lod) {
         float plaza[3] = {0.58f, 0.59f, 0.60f};
         em.Box(fx0 - 0.55f, -2.0f, fz0 - 0.55f, fx1 + 0.55f, 0.08f,
                fz1 + 0.55f, foundation, MaterialSlot::ConcreteWall);
+
+        // GTA-style street plinth: a dark polished-granite skirt around the
+        // ground tier, capped by a slim anodised reveal. Emitted as four
+        // perimeter bands (not a solid box) so the modelled shop interior at
+        // y ~= 0.11 stays visible through the glass.
+        float plinth[3] = {g.wallTint[0] * 0.42f, g.wallTint[1] * 0.42f,
+                           g.wallTint[2] * 0.44f};
+        const float plinthTop = g.baseY + 0.52f;
+        for (int side = 0; side < 4; ++side) {
+            const float sideLen =
+                (side == 0 || side == 2) ? (g.x1 - g.x0) : (g.z1 - g.z0);
+            EmitSideBox(em, g, side, -0.55f, sideLen + 0.55f, 0.0f, 0.12f,
+                        g.baseY + 0.08f, plinthTop, plinth,
+                        MaterialSlot::ConcreteWall);
+            if (lod == LODLevel::LOD0)
+                EmitSideBox(em, g, side, -0.58f, sideLen + 0.58f, 0.0f, 0.15f,
+                            plinthTop, plinthTop + 0.06f, g.trimTint,
+                            MaterialSlot::MetalTrim);
+        }
+
         // Plaza in front of the street-facing entrance (local -Z).
         em.Box(fx0 + 0.4f, 0.02f, fz0 - 3.4f, fx1 - 0.4f, 0.12f, fz0 + 0.10f,
                plaza, MaterialSlot::ConcreteWall);
@@ -2617,7 +2730,8 @@ void Factory::EmitFacadeDetailed(Building& b, const Tier& t, MeshEmitter& em,
                                  y0 + head + trim, 0.06f, t.trimTint,
                                  MaterialSlot::MetalTrim);
                         if (fullGlass &&
-                            style == DistrictStyle::ModernBalconyHighRise) {
+                            (style == DistrictStyle::ModernBalconyHighRise ||
+                             (panel.flags & kCellWinTwin) != 0)) {
                             wallQuad((a0 + a1) * 0.5f - 0.03f, 0.06f,
                                      y0 + sill, y0 + head, 0.07f, t.trimTint,
                                      MaterialSlot::MetalTrim);
@@ -2656,9 +2770,23 @@ void Factory::EmitFacadeDetailed(Building& b, const Tier& t, MeshEmitter& em,
                                  y0 + 0.18f, 0.0f, t.trimTint,
                                  MaterialSlot::MetalTrim);
                     } else {
-                        const float sill = ground ? t.groundSill : h * 0.30f;
-                        const float head = ground ? t.groundHead : h * 0.80f;
-                        const float margin = bayWidth * 0.16f;
+                        // Window language picked in BuildFacade: plain, twin,
+                        // ribbon or arched. All four keep the watertight wall
+                        // tiling; only the sill/head and framing change, so
+                        // the clockwise winding contract is untouched.
+                        const bool twin = (panel.flags & kCellWinTwin) != 0;
+                        const bool ribbon = (panel.flags & kCellWinRibbon) != 0;
+                        const bool arched = (panel.flags & kCellWinArched) != 0;
+                        const float sill = ground
+                                               ? t.groundSill
+                                               : (ribbon ? h * 0.18f : h * 0.30f);
+                        const float head = ground
+                                               ? t.groundHead
+                                               : (ribbon ? h * 0.88f
+                                                         : (arched ? h * 0.86f
+                                                                   : h * 0.80f));
+                        const float margin =
+                            bayWidth * (ribbon ? 0.055f : 0.16f);
                         const float winW = bayWidth - margin * 2.0f;
                         const float winH = std::max(head - sill, 0.4f);
 
@@ -2671,8 +2799,20 @@ void Factory::EmitFacadeDetailed(Building& b, const Tier& t, MeshEmitter& em,
                         wallQuad(along + bayWidth - margin, margin, y0 + sill,
                                  y0 + sill + winH, 0.0f, t.wallTint,
                                  MaterialSlot::ConcreteWall);
-                        wallQuad(along + margin, winW, y0 + sill,
-                                 y0 + sill + winH, -0.04f, glassTint, glassSlot);
+                        if (twin && !ground) {
+                            const float gap = 0.10f;
+                            const float paneW = (winW - gap) * 0.5f;
+                            wallQuad(along + margin, paneW, y0 + sill,
+                                     y0 + sill + winH, -0.04f, glassTint,
+                                     glassSlot);
+                            wallQuad(along + margin + paneW + gap, paneW,
+                                     y0 + sill, y0 + sill + winH, -0.04f,
+                                     glassTint, glassSlot);
+                        } else {
+                            wallQuad(along + margin, winW, y0 + sill,
+                                     y0 + sill + winH, -0.04f, glassTint,
+                                     glassSlot);
+                        }
 
                         if (lod == LODLevel::LOD0) {
                             const float trim = 0.065f;
@@ -2683,6 +2823,28 @@ void Factory::EmitFacadeDetailed(Building& b, const Tier& t, MeshEmitter& em,
                                      y0 + sill + winH, y0 + sill + winH + trim,
                                      0.05f, t.trimTint,
                                      MaterialSlot::MetalTrim);
+                            if (twin && !ground && winW > 0.4f) {
+                                wallQuad(along + margin + (winW - 0.10f) * 0.5f,
+                                         0.10f, y0 + sill, y0 + sill + winH,
+                                         0.06f, t.trimTint,
+                                         MaterialSlot::MetalTrim);
+                            }
+                            if (arched && !ground && winW > 0.5f) {
+                                // Five short segments approximate a shallow
+                                // segmental lintel above the punched pane.
+                                const float segW = winW / 5.0f;
+                                for (int s = 0; s < 5; ++s) {
+                                    const float u =
+                                        (static_cast<float>(s) + 0.5f) / 5.0f;
+                                    const float lift =
+                                        0.26f * (1.0f - std::fabs(u * 2.0f - 1.0f));
+                                    wallQuad(along + margin + segW * s,
+                                             segW - 0.02f,
+                                             y0 + head + 0.02f + lift,
+                                             y0 + head + 0.08f + lift, 0.07f,
+                                             t.trimTint, MaterialSlot::MetalTrim);
+                                }
+                            }
                         }
                     }
                 }
@@ -2863,6 +3025,29 @@ void Factory::EmitFacadeDetailed(Building& b, const Tier& t, MeshEmitter& em,
             EmitSideBox(em, t, side, -0.35f, sideLength + 0.35f, 0.0f, 0.40f,
                         top - 0.55f, top - 0.10f, t.wallTint,
                         MaterialSlot::ConcreteWall);
+
+            // Art-deco / classical dentil course: small projecting blocks
+            // under the cornice plus a continuous shadow reveal. Pure metal
+            // trim, so it never reads as a glowing edge strip.
+            if (style == DistrictStyle::MiamiArtDeco ||
+                style == DistrictStyle::ArtNouveau ||
+                style == DistrictStyle::SteppedCivicCenter ||
+                style == DistrictStyle::DowntownLimestoneBlock ||
+                style == DistrictStyle::MidtownShopBlock) {
+                EmitSideBox(em, t, side, -0.35f, sideLength + 0.35f, 0.0f,
+                            0.42f, top - 0.82f, top - 0.76f, t.trimTint,
+                            MaterialSlot::MetalTrim);
+                const int dentils =
+                    std::max(2, static_cast<int>(sideLength / 1.25f));
+                for (int d = 0; d < dentils; ++d) {
+                    const float along =
+                        sideLength * (static_cast<float>(d) + 0.5f) /
+                        static_cast<float>(dentils);
+                    EmitSideBox(em, t, side, along - 0.16f, along + 0.16f,
+                                0.40f, 0.52f, top - 0.78f, top - 0.56f,
+                                t.trimTint, MaterialSlot::MetalTrim);
+                }
+            }
         }
 
         // Ground-tier storefront awnings & stoop (LOD0 only).
