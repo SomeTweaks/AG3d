@@ -60,6 +60,22 @@ VSOut VSMain(VSIn input)
     VSOut output;
     float4 worldPosition = mul(float4(input.pos, 1.0f), World);
     const float leaf = step(0.5f, input.col.a);
+    // v22r: wind sway on the canopy. Leaf vertices bend with the wind
+    // direction and a per-position phase; the amplitude grows toward the
+    // crown tips (input.uv.y) so the tree visibly rustles. Bark stays rigid.
+    if (leaf > 0.5f)
+    {
+        float2 windDir = normalize(SkyParams.zw);
+        if (length(SkyParams.zw) < 1e-4f)
+            windDir = float2(1.0f, 0.0f);
+        float phase = Misc.x * 1.6f +
+                      dot(worldPosition.xz, windDir) * 0.35f;
+        float sway = sin(phase) + sin(phase * 2.3f + 1.7f) * 0.35f;
+        float tip = saturate(input.uv.y);
+        float amp = sway * 0.22f * tip * tip;
+        worldPosition.xz += windDir * amp;
+        worldPosition.y += sin(phase * 1.3f) * 0.06f * tip;
+    }
     output.worldPosition = worldPosition.xyz;
     output.normal = normalize(mul(float4(input.nrm, 0.0f), World).xyz);
     output.uv = input.uv;
@@ -290,6 +306,18 @@ ShadowOut VSShadow(VSIn input)
     ShadowOut output;
     float4 worldPosition = mul(float4(input.pos, 1.0f), World);
     const float leaf = step(0.5f, input.col.a);
+    // v22r: mirror the VSMain wind sway so the canopy shadow moves with it.
+    if (leaf > 0.5f)
+    {
+        float2 windDir = normalize(SkyParams.zw);
+        if (length(SkyParams.zw) < 1e-4f)
+            windDir = float2(1.0f, 0.0f);
+        float phase = Misc.x * 1.6f +
+                      dot(worldPosition.xz, windDir) * 0.35f;
+        float sway = sin(phase) + sin(phase * 2.3f + 1.7f) * 0.35f;
+        float tip = saturate(input.uv.y);
+        worldPosition.xz += windDir * sway * 0.22f * tip * tip;
+    }
     const float3 normal = normalize(mul(float4(input.nrm, 0.0f), World).xyz);
     output.sv = mul(worldPosition + float4(normal * 0.035f, 0.0f),
                     LightViewProj);

@@ -1123,10 +1123,8 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     } else {
         state.intersection = kInvalidLane;
         state.hasReservation = false;
-        // The junction body is left behind: hand the intersection over.
-        if (vehicle.m_heldIntersection != kInvalidLane &&
-            vehicle.m_releaseIntersection == kInvalidLane) {
-            ReleaseReservation(vehicle.m_id);
+        if (vehicle.m_reservationRequest != kInvalidLane) {
+            vehicle.m_reservationRequest = kInvalidLane;
         }
     }
 
@@ -1209,7 +1207,8 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
             if (wasMovement) {
                 // The junction body is left behind: hand the intersection over
                 // to the next vehicle.
-                ReleaseReservation(vehicle.m_id);
+                vehicle.m_releaseIntersection = info.intersection;
+                vehicle.m_exitDistance = 0.0f;
             }
         }
     }
@@ -1232,6 +1231,16 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     state.lateralError = vehicle.m_lateralError;
     state.yaw = YawFromDirectionXZ(tangent);
     state.forward = DirectionFromYawXZ(state.yaw);
+
+    // --- intersection release ------------------------------------------------------
+    // The reservation is held until the vehicle has cleared the junction body.
+    if (vehicle.m_releaseIntersection != kInvalidLane) {
+        vehicle.m_exitDistance += advance;
+        if (vehicle.m_exitDistance >= m_tuning.intersectionClearDistance) {
+            ReleaseReservation(vehicle.m_id);
+            vehicle.m_releaseIntersection = kInvalidLane;
+        }
+    }
 }
 
 TrafficVehicle* TrafficNetwork::FindVehicle(std::uint32_t id) noexcept {

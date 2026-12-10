@@ -1795,7 +1795,19 @@ void Factory::BuildCurvedFacade(Building& b, Tier& t, uint32_t seed) {
             float centre[3] = {cp.x + cp.nx * 0.10f,
                                floorY + floorH * 0.5f,
                                cp.z + cp.nz * 0.10f};
-            MakeCell(grid.panel[idx], type, centre, 0);
+            // Rounded masonry tiers (Art Nouveau shells, civic steps) take the
+            // same four window languages as their flat-walled cousins.
+            uint8_t flags = 0;
+            if (!ground && type == CellType::ExteriorWall) {
+                const int pattern = rng.Range(0, 9);
+                if (pattern < 3)
+                    flags |= kCellWinTwin;
+                else if (pattern < 5)
+                    flags |= kCellWinRibbon;
+                else if (pattern < 7)
+                    flags |= kCellWinArched;
+            }
+            MakeCell(grid.panel[idx], type, centre, flags);
             grid.panel[idx].lightState =
                 ground ? 1
                        : (rng.Chance(b.params_.litFraction)
@@ -2282,8 +2294,17 @@ void Factory::EmitCurvedTier(Building& b, const Tier& t, MeshEmitter& em,
                                   : MaterialSlot::ReflectiveGlass,
                            u);
             } else {
-                const float sill = ground ? t.groundSill : h * 0.30f;
-                const float head = ground ? t.groundHead : h * 0.74f;
+                // Same four window languages as flat masonry, projected onto
+                // the sampled superellipse shell.
+                const bool twin = (cell.flags & kCellWinTwin) != 0;
+                const bool ribbon = (cell.flags & kCellWinRibbon) != 0;
+                const bool arched = (cell.flags & kCellWinArched) != 0;
+                const float sill = ground ? t.groundSill
+                                          : (ribbon ? h * 0.18f : h * 0.30f);
+                const float head = ground ? t.groundHead
+                                          : (ribbon ? h * 0.88f
+                                                    : (arched ? h * 0.82f
+                                                              : h * 0.74f));
                 radialQuad(a, c, 0.0f, y0, y0 + sill, t.wallTint,
                            MaterialSlot::ConcreteWall, u);
                 radialQuad(a, c, 0.0f, y0 + head, y1, t.wallTint,
@@ -2296,6 +2317,48 @@ void Factory::EmitCurvedTier(Building& b, const Tier& t, MeshEmitter& em,
                             MaterialSlot::ConcreteWall, u);
                     ringBottom(a, c, glassOff, 0.0f, y0 + head, t.wallTint,
                                MaterialSlot::ConcreteWall, u);
+                    if (twin && !ground) {
+                        float o[3] = {a.x + a.nx * (glassOff + 0.02f),
+                                      y0 + sill,
+                                      a.z + a.nz * (glassOff + 0.02f)};
+                        const float right[3] = {0.0f, head - sill, 0.0f};
+                        const float upv[3] = {c.x - a.x, 0.0f, c.z - a.z};
+                        const float nn[3] = {a.nx, 0.0f, a.nz};
+                        const float inv = 1.0f / std::max(Length3(upv), 1.0e-4f);
+                        const float width = 0.055f;
+                        const float upScaled[3] = {upv[0] * inv * width, 0.0f,
+                                                   upv[2] * inv * width};
+                        em.QuadN(o, right, upScaled, nn, nn, nn, nn, width,
+                                 head - sill, t.trimTint,
+                                 MaterialSlot::MetalTrim, u, y0 + sill, true);
+                    }
+                    if (arched && !ground) {
+                        // Three shallow steps approximate the segmental
+                        // lintel on the curved shell.
+                        const float segLen =
+                            arc[static_cast<std::size_t>(s + 1)] - u;
+                        for (int k = 0; k < 3; ++k) {
+                            const float frac =
+                                (static_cast<float>(k) + 0.5f) / 3.0f;
+                            const float a0 = 6.2831853f *
+                                                 (static_cast<float>(s) + frac - 0.12f) /
+                                                 static_cast<float>(seg) +
+                                             t.curvePhase;
+                            const float a1 = 6.2831853f *
+                                                 (static_cast<float>(s) + frac + 0.12f) /
+                                                 static_cast<float>(seg) +
+                                             t.curvePhase;
+                            const CurvePt pa = SampleCurve(t, a0);
+                            const CurvePt pc = SampleCurve(t, a1);
+                            const float lift =
+                                0.22f * (1.0f - std::fabs(frac * 2.0f - 1.0f));
+                            radialQuad(pa, pc, 0.03f,
+                                       y0 + head + 0.02f + lift,
+                                       y0 + head + 0.08f + lift,
+                                       t.trimTint, MaterialSlot::MetalTrim,
+                                       u + segLen * (frac - 0.12f));
+                        }
+                    }
                 }
             }
         }

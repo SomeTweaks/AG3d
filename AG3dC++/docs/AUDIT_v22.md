@@ -3805,3 +3805,18 @@ instead of an allocation/terminate.
    screenshot.
 6. **Nothing was "fixed".** No source file was modified; this round produced a
    report only, as instructed.
+### 8.7 Line-number drift notice (added after the concurrent-edit check)
+While this section was being written, a **sibling session** edited
+`src\Shaders\Terrain.hlsl` and `src\Shaders\TreeFoliage.hlsl` (the "particle" work:
+`bak_particle.py`, `write_particle.py`, `src\Shaders\v22fx\ParticleV2.hlsl.bak`).
+Re-verified after that edit:
+- `src\Shaders\Terrain.hlsl:93` still reads `for (int i = 0; i < (int)FoliageParameters.z; ++i)`
+  -> the 8.1.3 HIGH finding (unclamped collider count) and its line reference are
+  **unchanged and still valid**.
+- `src\Shaders\TreeFoliage.hlsl` the hard-coded distance fog moved from
+  **250-253** to **289-290** (`const float fog = 1.0f - exp(-distanceToCamera * 0.0012f);`
+  / `color = lerp(color, FogColor.rgb, saturate(fog * FogParams.w));`). The 8.1.8
+  MEDIUM finding (third fog model) stands; only the line reference moved.
+  The wetness block is now at 251-254.
+Everything else in 8.1 is unaffected by that edit (verified for the two files
+above; no other audited shader file was modified during this round).

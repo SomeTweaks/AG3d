@@ -496,8 +496,12 @@ float3 WeatheredConcrete(float2 uv, float3 N, float3 baseTint, inout float rough
 
     // Weathered brick coursing. Detected from the reddish wall tint so the
     // same slot can render concrete, stucco and brick without a material map.
+    // Value gate: a sun-bleached coral pastel is reddish but must stay a
+    // smooth render, while a {0.42,0.24,0.18} brick is dark enough to course.
+    const float wallLuma = dot(baseTint, float3(0.299f, 0.587f, 0.114f));
     const float brickMask = saturate((baseTint.r - baseTint.g) * 2.4f +
-                                     (baseTint.r - baseTint.b) * 1.6f);
+                                     (baseTint.r - baseTint.b) * 1.6f) *
+                            (1.0f - smoothstep(0.62f, 0.78f, wallLuma));
     if (brickMask > 0.06f)
     {
         float2 brickUV = float2(uv.x / 0.24f, uv.y / 0.085f);
@@ -539,8 +543,13 @@ float PastelMask(float3 tint)
     const float luma = dot(tint, float3(0.299f, 0.587f, 0.114f));
     const float chroma = max(tint.r, max(tint.g, tint.b)) -
                          min(tint.r, min(tint.g, tint.b));
-    return smoothstep(0.70f, 0.84f, luma) *
-           (1.0f - smoothstep(0.16f, 0.34f, chroma));
+    // Warm coral / peach pastels carry more chroma than a cool seafoam, so
+    // they need a wider gate; value alone still separates them from brick.
+    const float warm = step(tint.g, tint.r);
+    const float chromaGate = lerp(1.0f - smoothstep(0.16f, 0.34f, chroma),
+                                  1.0f - smoothstep(0.30f, 0.46f, chroma),
+                                  warm);
+    return smoothstep(0.70f, 0.84f, luma) * chromaGate;
 }
 
 float3 StuccoPastel(float2 uv, float3 baseTint, inout float roughness)

@@ -1,0 +1,1 @@
+﻿import os; import base64; content = base64.b64decode(open(r" F:\\AG3D\\AG3dC++\\particle_new_b64.txt\, \r\).read()); open(r\F:\\AG3D\\AG3dC++\\src\\Shaders\\v22fx\\ParticleV2.hlsl\, \wb\).write(content); print(\ParticleV2.hlsl updated\)
