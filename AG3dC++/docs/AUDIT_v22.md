@@ -1538,7 +1538,7 @@ Soft-knee bloom threshold driven by exposure; facade guard hard knee at 1.6x thr
 
 ---
 
-# AG3D v22 . REVIEW c26 (PERF round 2 + SECURITY round 2)
+# AG3D v22 — REVIEW c26 (PERF round 2 + SECURITY round 2)
 
 **Auditor:** AG3D audit subagent (deterministic, read-only).
 **Input:** `F:\AG3D\Release\dumps\dump1.txt`, `dump2.txt`, `dump3.txt` (148 k lines, 285 file sections).
@@ -1564,7 +1564,7 @@ inlined below (section 7). Nothing above this line was modified.
 `SceneSerializer.cpp`). Findings are limited to code actually read; anything inferred from an
 unread body is marked *(inferred)*.
 
-## 2. Status of the previous audit (S1-S4, V1-V5) . re-verified
+## 2. Status of the previous audit (S1-S4, V1-V5) — re-verified
 
 Re-verified against `src\Editor\EditorApp.cpp` from the dump. All four crash findings are fixed:
 
@@ -1583,12 +1583,12 @@ Still open from the previous audit and re-confirmed below: 4.1 (per-entity trans
 4.6 (sand LOD patch rebuild), 4.8 (`AG3D_QUIT_AFTER` parsed per frame in `EditorMain.cpp`),
 4.9 (O(n^2) city-grid generation), 4.10 (foliage collider `continue` instead of `break`).
 
-## 3. ROUND 2 . PERF (`src\` + editor), 33.3 ms / 30 FPS budget
+## 3. ROUND 2 — PERF (`src\` + editor), 33.3 ms / 30 FPS budget
 
 Severity: **H** = can blow the 33.3 ms frame budget on its own; **M** = measurable, needs a
 budget line; **L** = hygiene.
 
-### 3.1 Editor (`src\Editor\EditorApp.cpp`) . still open from round 1
+### 3.1 Editor (`src\Editor\EditorApp.cpp) — still open from round 1
 
 | # | Sev | Where | Issue |
 | --- | --- | --- | --- |
@@ -1609,7 +1609,7 @@ budget line; **L** = hygiene.
 | P-15 | L | `33117` | `#include "Shaders/SkyShaderSource.h"` is dead: the sky is loaded from disk (`:35654-35664` documents the divergence fix). Remove the include, or keep it only as the documented fallback. |
 | P-16 | L | `35221-35224` | `CreateShadowResources()` hard-codes a 4096x4096 D32 shadow map (64 MB). `QualityPresets` (`src\Core\EngineSettings\v22\QualityPresets.h`) cannot drive it . `docs\INTEGRATION_v22.md` Step 3 already flags this as follow-up. |
 
-### 3.2 `src\` . round 2 (one file per step)
+### 3.2 src\ — round 2 (one file per step)
 
 | # | Sev | File:Line | Issue |
 | --- | --- | --- | --- |
@@ -1634,7 +1634,7 @@ budget line; **L** = hygiene.
 
 ---
 
-## 4. ROUND 2 . SECURITY (asset / project / editor attack surface)
+## 4. ROUND 2 — SECURITY (asset / project / editor attack surface)
 
 Trust model carried over from the existing addendum: `.agproj`, `.AGSC`, glTF/GLB/OBJ,
 `.agmat` and dropped texture paths are **semi-trusted** (mod/UGC pipelines can supply them).
@@ -1648,9 +1648,9 @@ All findings below are in that class. No source file was modified.
 | `ProjectSerializer.cpp:33077-33085` | `BinaryReader::Take()` . `count > size - offset` with the `offset <= size` invariant; no underflow. |
 | `ProjectSerializer.cpp:33004-33012` | `String()` caps length at `kMaxStringLength = 1 << 20` before `Take`. |
 | `EditorApp.cpp:33755-33764` | `LoadObjFile` validates every face index (`vi < 0 \|\| vi >= positions.size() -> continue`) and resolves negative relative indices. **Materially safer than `src\Assets\ModelImporter.cpp`** (F-05 in the existing addendum) . use this parser as the fix template. |
-| `EditorApp.cpp:33144-33163` | `SelectScenePath` . `OPENFILENAMEW` with an explicit `nMaxFile` matching the 32 768-element buffer, `OFN_NOCHANGEDIR`. |
-| `EditorWorkspace.h:866-871` | `strncpy(texBuf, path.c_str(), 255); texBuf[255] = 0;` . bounded and NUL-terminated. |
-| `ProjectSerializer.cpp:33429-33449` | `FindSectionPayload` re-validates `offset`/`size` against the payload. |
+| `EditorApp.cpp:33144-33163` | SelectScenePath — OPENFILENAMEW with an explicit `nMaxFile` matching the 32 768-element buffer, `OFN_NOCHANGEDIR`. |
+| `EditorWorkspace.h:866-871` | strncpy(texBuf, path.c_str(), 255); texBuf[255] = 0; — bounded and NUL-terminated. |
+| `ProjectSerializer.cpp:33429-33449` | FindSectionPayload re-validates `offset`/`size` against the payload. |
 
 ### 4.2 New findings
 
@@ -1671,7 +1671,7 @@ All findings below are in that class. No source file was modified.
 
 | # | Sev | Where | Issue |
 | --- | --- | --- | --- |
-| C-01 | **HIGH** | `LPPE.cpp:1309` | `BuildFromSubMeshes` . the >=100 000-triangle path pushes an **empty placeholder level** (`mesh->levels.push_back({});`) and then the real coarse level, so `levels[0]` has `vertexCount == indexCount == clusterCount == 0` and `clusterStart == vertexStart == indexStart == 0`. Any consumer that selects level 0 renders nothing, and `SelectLevel` (`:1206-1208`) returns 0 as its fallback when no level satisfies the pixel budget. **Reproduced and measured** . see section 7. Fix: drop the placeholder `push_back` (or mark it invalid) so level 0 is always the drawable level. |
+| C-01 | **HIGH** | `LPPE.cpp:1309` | `BuildFromSubMeshes — the >=100 000-triangle path pushes an **empty placeholder level** (`mesh->levels.push_back({});`) and then the real coarse level, so `levels[0]` has `vertexCount == indexCount == clusterCount == 0` and `clusterStart == vertexStart == indexStart == 0`. Any consumer that selects level 0 renders nothing, and `SelectLevel` (`:1206-1208`) returns 0 as its fallback when no level satisfies the pixel budget. **Reproduced and measured** — see section 7. Fix: drop the placeholder `push_back` (or mark it invalid) so level 0 is always the drawable level. |
 | C-02 | **HIGH** | `FoliageSystem.cpp:654`, `:688`, `:725` | `random<double>()`, `randomDouble()` and `randomUniform()` . the engine's determinism contract (`ENGINE_DOCS.md:143-149`, "never call rand() or time-based functions in simulation code") is violated by the foliage placement path. The previous audit's determinism scan covered `src\` only; this file sits at the repo root and was missed. Fix: replace with `ag3d::DeterministicRng` seeded from the cell coordinate, so the same input yields the same instance set. |
 | C-03 | **HIGH** | `FoliageSystem.cpp:653` | `WorldPartition::WorldToCell(FoliageSystem::WorldToCell({x, z}))` does not compile (see P-20). The file is not in any CMake target, so this has never been built. The c03 round recorded the same break at its line 33. |
 | C-04 | **MEDIUM** | `FoliageSystem.h:733-768` | `FoliageInstance::typeId` is written from an unassigned `type.id` (P-21); `FoliageType::vertexBuffer/indexBuffer` are declared but never populated. |

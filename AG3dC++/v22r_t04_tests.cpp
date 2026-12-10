@@ -1,15 +1,34 @@
-// ============================================================================= 
-} 
-    } 
-} 
-    settings.seed = 42u; 
-    Check(!grid.roadGraph.splines.empty(), "road graph has splines"); 
-    Check(spawned > 0, "at least one vehicle spawned on PCG lanes"); 
-    using ag3d::pcg::RoadGraph; 
-    netEmpty.Step(1.0f / 60.0f);  // must not crash 
-} 
-    tuning.threatConfidenceThreshold = 0.1f; 
-          "steeply depressed target is outside the vertical cone"); 
-} 
-    view.farDistance = 30.0f; 
-} 
+// =============================================================================  
+// v22r_t04_tests.cpp  
+//  
+// AG3D v22 AI round 6 tests (src/AI, including v22).  
+//  
+// Complements existing coverage:  
+//   * AI_tests.cpp           - TaskFSM, Perception, RoadNetwork, PopulationSpawner  
+//   * v22j_traffic_tests.cpp - TrafficVehicle/TrafficNetwork with hand-built graphs  
+//  
+// New coverage here:  
+//   * TrafficVehicle driven by a real PCG RoadGraph (CityRoadGridGenerator)  
+//   * AIMath DeterministicRng determinism and seed behaviour  
+//   * TrafficVehicle/TrafficNetwork edge cases (null network, invalid lane,  
+//     zero/negative delta, empty graph, Reset)  
+//   * Perception close-range 360-degree and vertical-angle edge cases 
+// Self-contained: own main(), no test framework.  
+//  
+// Verify:  
+// =============================================================================  
+#include "AI/Core/Perception.h"  
+#include "AI/Core/TaskFSM.h"  
+#include "AI/Population/PopulationSpawner.h"  
+#include "AI/Population/RoadNetwork.h"  
+#include "AI/v22/TrafficVehicle.h"  
+#include "PCG/CityRoadGridGenerator.h"  
+#include "AI/Core/Perception.h" 
+#include "AI/Core/TaskFSM.h"  
+#include "AI/Population/PopulationSpawner.h"  
+#include "AI/Population/RoadNetwork.h"  
+#include "AI/v22/TrafficVehicle.h"  
+#include "PCG/CityRoadGridGenerator.h"  
+namespace {  
+int g_failures = 0; 
+#include <cmath> 
