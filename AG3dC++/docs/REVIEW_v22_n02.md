@@ -27,8 +27,8 @@ local sand LOD whenever that snap changes. The rebuild is a 129x129 vertex grid
 (32 m x 32 m at 0.25 m spacing) whose inner loop calls `SampleTerrainHeight`
 **five times per vertex** (lines 7796-7804) — ~83,200 bilinear samples — and then
 `CreateMesh()` (4473) allocates **two new committed upload resources** and
-memcpys ~1.6 MB of vertices plus ~0.9 MB of indices. The previous mesh is retired
-for two frames (7857-7861).
+memcpys 16,641 vertices x 48 B (~0.8 MB) plus 98,304 indices x 4 B (~0.39 MB).
+The previous mesh is retired for two frames (7857-7861).
 Impact: a visible hitch roughly every 8 m of flight, i.e. several times per second
 while walking, and a steady churn of upload-heap allocations.
 Fix plan:
@@ -533,3 +533,31 @@ count incrementally.
   per frame. Verified.
 * `src\AI\v22\TrafficVehicle.cpp:132-141, 180` — lane/base arrays are sized and
   sorted once in `Rebuild()`. Verified.
+
+
+---
+
+# Round 6 — verification of the cited lines
+
+Re-read of every line number quoted above against the working tree, plus a
+re-run of the test binary.
+
+* P1-1 `EditorApp.cpp:7764-7769` (8 m snap), `7796-7804` (5 height samples per
+  vertex), `7787-7853` (129x129 grid, `intervalsX = ceil(32 / 0.25) = 128`),
+  `7857-7861` (retire for `kFrameCount` frames) — all confirmed, and the byte
+  counts in the finding are the measured 48-byte vertex / 4-byte index strides.
+* P1-2 `EditorApp.cpp:13075` (per-frame `getenv("AG3D_NO_WATER_COPY")`) and
+  `10872-10873` (per-frame `getenv("AG3D_RAYTEST")`) — confirmed.
+* P1-3 `TrafficVehicle.cpp:832` (O(V) leader scan), `823-830` (successor chain
+  built inside the same scan), `857-869` (`IsLaneClear`), `1186-1202` +
+  `762-770` + `1074` (the second O(V) contributor) — confirmed.
+* S2-1 `EditorApp.cpp:10919-10921` (`static_cast<size_t>(payload->DataSize) - 1`)
+  — confirmed, including that `AcceptDragDropPayload("AG3D_ASSET")` can return a
+  zero-sized payload.
+* S3-1 `PostProcess.hlsl:491-497` (god rays), `561-565` (sun disc), `619-623`
+  (moon disc) — three textually identical 5-tap gates on the same `uv`.
+* S3-2 `AtmosphereSky.hlsl:103-107` and `155-159` — the `pow()` chains quoted.
+* S5-1 `ModelImporter.cpp:55-69` — the `numTris * 2` texcoord sizing confirmed,
+  and `v22r_b13_tests.cpp:104` is the guard that papers over it.
+* `v22r_n02_tests.exe`: rebuilt with `/W4` — **143 checks, 0 failures, 0 warnings
+  from the test file**.

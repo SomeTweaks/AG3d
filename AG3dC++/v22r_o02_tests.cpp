@@ -57,6 +57,12 @@
 #include <string>
 #include <vector>
 
+using ag3d::DeterministicRng;
+using ag3d::gameplay::weapons::v22::ImpactSample;
+using ag3d::gameplay::weapons::v22::MaterialKind;
+using ag3d::water::v22::BuoyancySample;
+using ag3d::water::v22::Hull;
+
 namespace {
 
 int g_failures = 0;      // hard failures (contract violated on correct code too)
@@ -444,3 +450,392 @@ void TestQualityPresetParsing() {
           "shadow resolution must be clamped to physical bounds");
     Check(wild.drsMinScale <= kMaxDensity, "DRS scale must be clamped");
 }
+
+// =============================================================================
+// G. ProjectSerializer archive  (finding B8: verified robust; guard the table)
+// =============================================================================
+void TestProjectArchiveRoundTrip() {
+    using namespace ProjectSerializer;
+    const std::filesystem::path path = TmpPath("ag3d_v22r_o02_archive.agproj");
+
+    EngineSettings settings = DefaultEngineSettings();
+    settings.rendering.fov = 88.0f;
+
+    std::vector<AgprojTerrainChunk> terrain = {
+        {{-4.0f, 0.0f, -8.0f}, {4.0f, 3.0f, 8.0f}, 128u}};
+    std::vector<AgprojModelRef> models = {
+        {"Models/oak.obj", "Models/oak.agmat", {1.0f, 2.0f, 3.0f},
+         {0.0f, 1.5f, 0.0f}, {1.0f, 1.0f, 1.0f}}};
+    std::vector<AgprojInteriorZone> interiors = {
+        {"zone_1", 2, {5.0f, 0.0f, 6.0f}, {8.0f, 3.0f, 9.0f}, 0.25f,
+         {{"chair", {1.0f, 2.0f, 3.0f}}, {"lamp", {4.0f, 5.0f, 6.0f}}}}};
+    std::vector<AgprojMapIcon> icons = {{3, "icon_1", {7.0f, 8.0f, 9.0f}, "Shop", 0.5f}};
+    std::vector<AgprojBuilding> buildings = {
+        {"bld_1", "Models/house.obj", {10.0f, 0.0f, 11.0f},
+         {0.0f, 0.75f, 0.0f}, {2.0f, 2.0f, 2.0f}, "zone_1"}};
+    std::vector<AgprojSplinePoint> splines = {
+        {{12.0f, 1.0f, 13.0f}, 7.5f, 2.0f}, {{14.0f, 1.0f, 15.0f}, 4.5f, 1.0f}};
+    std::vector<AgprojVehicle> vehicles = {{"veh_1", "Models/car.obj", {16.0f, 0.5f, 17.0f}, 1.25f}};
+    std::vector<AgprojMission> missions = {{"m_1", "Delivery"}};
+    std::vector<AgprojAudioBinding> audio = {{"engine", "Audio/engine.wav", {18.0f, 1.0f, 19.0f}, true}};
+
+    const AgprojArchive archive = BuildArchive(settings, terrain, models, interiors,
+                                               icons, buildings, splines, vehicles,
+                                               missions, audio);
+    Check(archive.version == 2, "BuildArchive must emit format v2");
+    Check(archive.sections.size() == 10, "ten sections must be written");
+    std::uint32_t next = 0;
+    bool contiguous = true;
+    for (const auto& section : archive.sections) {
+        contiguous = contiguous && section.offset == next;
+        next = section.offset + section.size;
+    }
+    Check(contiguous && next == archive.payload.size(),
+          "section payloads must be contiguous and cover the payload exactly");
+
+    Check(SaveArchive(archive, path.string()), "SaveArchive must succeed");
+    AgprojArchive loaded;
+    Check(LoadArchive(loaded, path.string()), "LoadArchive must succeed");
+    Check(loaded.version == 2 && loaded.sections.size() == archive.sections.size(),
+          "loaded archive must keep the section table");
+    Check(loaded.payload == archive.payload, "payload must round-trip byte-exact");
+
+    AgprojProjectData parsed;
+    Check(ExtractArchiveSections(loaded, parsed), "typed sections must decode");
+    Check(parsed.interiors.size() == 1 &&
+              parsed.interiors[0].prop_overrides.size() == 2 &&
+              parsed.interiors[0].prop_overrides["lamp"].z == 6.0f,
+          "interior prop overrides must round-trip");
+    Check(parsed.splines.size() == 2 && parsed.splines[1].width == 4.5f,
+          "splines must round-trip");
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+void TestProjectArchiveRejectsCorruption() {
+    using namespace ProjectSerializer;
+    const std::filesystem::path path = TmpPath("ag3d_v22r_o02_corrupt.agproj");
+
+    auto writeRaw = [&](const std::vector<std::uint8_t>& bytes) {
+        std::ofstream f(path, std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size()));
+    };
+    auto u32 = [](std::vector<std::uint8_t>& v, std::uint32_t value) {
+        for (int i = 0; i < 4; ++i)
+            v.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    };
+
+    // Unknown future version: rejected, never guessed.
+    {
+        std::vector<std::uint8_t> bytes;
+        u32(bytes, 0x47504A41u);
+        u32(bytes, 3u);
+        u32(bytes, 0u);
+        writeRaw(bytes);
+        AgprojArchive loaded;
+        Check(!LoadArchive(loaded, path.string()), "unknown versions must be rejected");
+    }
+    // A section range past the end of the payload: rejected.
+    {
+        std::vector<std::uint8_t> bytes;
+        u32(bytes, 0x47504A41u);
+        u32(bytes, 2u);
+        u32(bytes, 1u);
+        u32(bytes, static_cast<std::uint32_t>(AgprojSection::Terrain));
+        u32(bytes, 0u);      // offset
+        u32(bytes, 64u);     // size, but no payload follows
+        writeRaw(bytes);
+        AgprojArchive loaded;
+        Check(!LoadArchive(loaded, path.string()),
+              "a section range beyond the payload must be rejected");
+    }
+    // Truncated header.
+    {
+        std::vector<std::uint8_t> bytes;
+        u32(bytes, 0x47504A41u);
+        writeRaw(bytes);
+        AgprojArchive loaded;
+        Check(!LoadArchive(loaded, path.string()), "a truncated header must be rejected");
+    }
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+// =============================================================================
+// H. WorldStreamer  (finding B9: verified correct; guard tier transitions)
+// =============================================================================
+void TestWorldStreamerTiers() {
+    using namespace ag3d::world;
+    StreamTuning tuning;
+    tuning.interiorRadius = 60.0f;
+    tuning.exteriorRadius = 250.0f;
+    tuning.proxyRadius = 4000.0f;
+    tuning.hysteresis = 12.0f;
+    WorldStreamer streamer(tuning);
+
+    StreamEntity interior;
+    interior.id = 1u;
+    interior.streamClass = StreamClass::Interior;
+    interior.bounds = Aabb{{-1.0f, 0.0f, -1.0f}, {1.0f, 3.0f, 1.0f}};
+    Check(streamer.Register(interior), "registering an entity must succeed");
+
+    StreamEntity landmark;
+    landmark.id = 2u;
+    landmark.streamClass = StreamClass::AlwaysLoaded;
+    landmark.bounds = Aabb{{-1.0f, 0.0f, -1.0f}, {1.0f, 3.0f, 1.0f}};
+    Check(streamer.Register(landmark), "registering the landmark must succeed");
+
+    // Near: both active.
+    streamer.Update({0.0f, 0.0f, 0.0f}, nullptr, 1.0f / 60.0f);
+    Check(streamer.TierOf(1u) == StreamTier::Interior,
+          "an interior entity inside the radius must be Interior");
+    Check(streamer.TierOf(2u) == StreamTier::Exterior,
+          "an AlwaysLoaded entity must stay loaded");
+
+    // Hysteresis: 65 m from a 60 m radius stays loaded.
+    streamer.Update({65.0f, 0.0f, 0.0f}, nullptr, 1.0f / 60.0f);
+    Check(streamer.TierOf(1u) == StreamTier::Interior,
+          "hysteresis must keep a borderline interior entity loaded");
+
+    // Beyond hysteresis: unloaded, and an event is emitted.
+    streamer.Update({500.0f, 0.0f, 0.0f}, nullptr, 1.0f / 60.0f);
+    Check(streamer.TierOf(1u) == StreamTier::Unloaded,
+          "an interior entity beyond the radius must unload");
+    Check(streamer.TierOf(2u) != StreamTier::Unloaded,
+          "an AlwaysLoaded entity must never unload");
+
+    Check(streamer.Unregister(1u), "unregister must succeed");
+    Check(!streamer.Contains(1u), "unregistered entities must be gone");
+}
+
+// =============================================================================
+// I. InteractiveWorldMap  (findings B10/B11: hostile input handling)
+// =============================================================================
+void TestWorldMapHostileFiles() {
+    InteractiveWorldMap map;
+    MapIcon icon{};
+    icon.type = MapIconType::Building;
+    icon.id = "b1";
+    icon.label = "Tower";
+    icon.position = {1.0f, 2.0f, 3.0f};
+    icon.rotation = 15.0f;
+    map.AddIcon(icon);
+
+    const std::filesystem::path path = TmpPath("ag3d_v22r_o02_map.bin");
+    Check(map.SaveMap(path.string()), "SaveMap must succeed");
+
+    InteractiveWorldMap reload;
+    Check(reload.LoadMap(path.string()), "LoadMap must round-trip");
+    Check(reload.GetIcons().size() == 1, "one icon must survive the round trip");
+
+    auto writeRaw = [&](const std::vector<std::uint8_t>& bytes) {
+        std::ofstream f(path, std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size()));
+    };
+    auto u32 = [](std::vector<std::uint8_t>& v, std::uint32_t value) {
+        for (int i = 0; i < 4; ++i)
+            v.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    };
+
+    // A hostile icon count must be rejected, not allocated.
+    {
+        std::vector<std::uint8_t> bytes;
+        u32(bytes, 0xFFFFFFFFu);
+        writeRaw(bytes);
+        InteractiveWorldMap hostile;
+        bool rejected = false;
+        try {
+            rejected = hostile.LoadMap(path.string());
+        } catch (const std::exception&) {
+            rejected = false;   // an exception escaping the loader is the bug
+        }
+        CheckKnown(rejected == false,
+                   "InteractiveWorldMap::LoadMap resizes to the file's icon count "
+                   "without a bound (hostile count -> huge allocation / throw)");
+    }
+    // A hostile label length must be rejected too.
+    {
+        std::vector<std::uint8_t> bytes;
+        u32(bytes, 1u);                 // one icon
+        u32(bytes, 0x7FFFFFFFu);        // label length
+        writeRaw(bytes);
+        InteractiveWorldMap hostile;
+        bool rejected = false;
+        try {
+            rejected = hostile.LoadMap(path.string());
+        } catch (const std::exception&) {
+            rejected = false;
+        }
+        CheckKnown(rejected == false,
+                   "InteractiveWorldMap::LoadMap does not bound the label length "
+                   "read from the file (the id length is bounded, the label is not)");
+    }
+    // A truncated file must be rejected instead of silently yielding garbage.
+    {
+        std::vector<std::uint8_t> bytes;
+        u32(bytes, 2u);                 // claims two icons
+        u32(bytes, 4u);                 // label length
+        const char label[4] = {'a', 'b', 'c', 'd'};
+        bytes.insert(bytes.end(), label, label + 4);
+        // type + id length + ... all missing
+        writeRaw(bytes);
+        InteractiveWorldMap truncated;
+        CheckKnown(!truncated.LoadMap(path.string()),
+                   "InteractiveWorldMap::LoadMap must fail on a truncated file "
+                   "instead of returning partially-read icons");
+    }
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+// =============================================================================
+// J. EngineSettings INI  (finding B12: unguarded stoi/stof, val.front() on empty)
+// =============================================================================
+void TestEngineSettingsGarbageValues() {
+    const std::filesystem::path path = TmpPath("ag3d_v22r_o02_settings.ini");
+    {
+        std::ofstream f(path, std::ios::trunc);
+        f << "rendering.fov:not-a-number\n"
+          << "rendering.target_fps:sixty\n"
+          << "shadows.cascade_split:[]\n";
+    }
+    EngineSettings settings = DefaultEngineSettings();
+    bool threw = false;
+    try {
+        (void)LoadEngineSettings(settings, path.string());
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CheckKnown(!threw,
+               "LoadEngineSettings feeds raw file text to std::stoi/std::stof and "
+               "calls val.front() on a possibly empty value (exceptions escape)");
+
+    // A well-formed INI must still round-trip.
+    {
+        EngineSettings written = DefaultEngineSettings();
+        written.rendering.fov = 91.0f;
+        written.textures.max_anisotropy = 8;
+        Check(SaveEngineSettings(written, path.string()), "SaveEngineSettings must work");
+        EngineSettings read = DefaultEngineSettings();
+        Check(LoadEngineSettings(read, path.string()), "LoadEngineSettings must work");
+        Check(Near(read.rendering.fov, 91.0f, 1.0e-3f), "fov must round-trip");
+        Check(read.textures.max_anisotropy == 8, "anisotropy must round-trip");
+    }
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+// =============================================================================
+// K. ActiveRagdoll  (finding B13: tuning not sanitized in SetTuning)
+// =============================================================================
+void TestRagdollTuningIsSanitized() {
+    using namespace ag3d::ragdoll;
+    ActiveRagdoll ragdoll;
+    RagdollTuning tuning;                 // defaults
+    tuning.linearDamping = 1.5f;          // > 1 => dampingFactor > 1 => anti-damping
+    tuning.solverIterations = 0;          // clamped by SetTuning
+    ragdoll.SetTuning(tuning);
+
+    // Even with a hostile tuning the skeleton must not gain energy without bound.
+    for (int frame = 0; frame < 600; ++frame)
+        ragdoll.Step(1.0f / 60.0f);
+
+    const float energy = ragdoll.KineticEnergy();
+    bool allFinite = true;
+    for (const RagdollBone& bone : ragdoll.Bones()) {
+        allFinite = allFinite && Finite(bone.position.x) && Finite(bone.position.y) &&
+                    Finite(bone.position.z);
+    }
+    Check(allFinite, "bones must stay finite with a hostile tuning");
+    CheckKnown(energy < 1.0e4f && Finite(energy),
+               "ActiveRagdoll::SetTuning does not clamp linearDamping (>=1 turns "
+               "the damping factor into energy gain)");
+
+    // Defaults must settle: this is the documented behaviour.
+    ActiveRagdoll sane;
+    for (int frame = 0; frame < 600; ++frame)
+        sane.Step(1.0f / 60.0f);
+    Check(Finite(sane.CenterOfMass().y), "the centre of mass must stay finite");
+    Check(sane.KineticEnergy() < 1.0e4f, "default tuning must not pump energy");
+    Check(sane.CenterOfMass().y >= sane.Tuning().groundHeight - 0.05f,
+          "the skeleton must not sink through the ground with default tuning");
+}
+
+// =============================================================================
+// L. PlayerController  (finding B14: verified robust; guard tuning normalisation)
+// =============================================================================
+void TestPlayerControllerTuningNormalisation() {
+    using namespace ag3d::player;
+    PlayerCollisionWorld world;
+    world.AddSolid({{-40.0f, -2.0f, -40.0f}, {40.0f, 0.0f, 40.0f}});
+
+    PlayerTuning tuning;
+    tuning.standHeight = 1.0f;            // inverted on purpose
+    tuning.crouchHeight = 1.9f;
+    tuning.radius = 0.34f;
+    PlayerController controller(tuning, &world);
+    controller.SetTuning(tuning);         // must normalise, not assert
+    controller.Reset({0.0f, 0.05f, 0.0f}, 0.0f);
+
+    bool finite = true;
+    for (int frame = 0; frame < 240; ++frame) {
+        const PlayerState state = controller.Step({}, 1.0f / 60.0f);
+        finite = finite && Finite(state.position.x) && Finite(state.position.y) &&
+                 Finite(state.position.z) && Finite(state.speed);
+    }
+    Check(finite, "an inverted crouch/stand tuning must not break the controller");
+    Check(controller.State().height <= 1.0f + 1.0e-3f,
+          "the capsule height must be normalised to standHeight");
+}
+
+} // namespace
+
+int main() {
+    // A. SpatialSpline
+    TestSplineEventsKeepTheirTime();
+    TestSplineQueryRadiusIsATubeSearch();
+    TestSplineEvaluateHitsControlPoints();
+    // B. GridNav
+    TestGridWorldToGridClampsInsteadOfWrapping();
+    TestGridMaskValidation();
+    TestAStarDeterminismAndCache();
+    // C. BallisticsV22
+    TestBallisticSweepProbeBudget();
+    // D. BuoyancyV22
+    TestBuoyancySubstepCap();
+    TestBuoyancyAngularDampingIsPerSecond();
+    // E. TimeCycle
+    TestTimeCycleKeyframes();
+    // F. QualityPresets
+    TestQualityPresetParsing();
+    // G. ProjectSerializer
+    TestProjectArchiveRoundTrip();
+    TestProjectArchiveRejectsCorruption();
+    // H. WorldStreamer
+    TestWorldStreamerTiers();
+    // I. InteractiveWorldMap
+    TestWorldMapHostileFiles();
+    // J. EngineSettings
+    TestEngineSettingsGarbageValues();
+    // K. ActiveRagdoll
+    TestRagdollTuningIsSanitized();
+    // L. PlayerController
+    TestPlayerControllerTuningNormalisation();
+
+    std::printf("hard failures : %d\n", g_failures);
+    std::printf("known bugs    : %d\n", g_knownBugs);
+    if (g_failures == 0) {
+        std::printf("RESULT: ALL TESTS PASSED (%d known audit bug(s) still open)\n",
+                    g_knownBugs);
+        return 0;
+    }
+    std::fprintf(stderr, "RESULT: %d TEST(S) FAILED\n", g_failures);
+    return 1;
+}
+
