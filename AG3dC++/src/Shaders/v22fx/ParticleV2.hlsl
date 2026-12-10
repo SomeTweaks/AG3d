@@ -59,7 +59,7 @@ struct VSIn
     float4 param   : TEXCOORD0;  // size.x, age.y, seed.z, type.w
     float4 col     : COLOR0;     // baseColor.rgb, emissive.a
     uint   vID     : SV_VertexID;
-}
+};
 
 struct VSOut
 {
@@ -70,7 +70,7 @@ struct VSOut
     float4 ageLife : TEXCOORD3;  // x=age/life, y=size, z=type, w=emissive
     float  depth   : TEXCOORD4;  // for soft particles
     float3 velocity: TEXCOORD5;  // for motion-based effects
-}
+};
 
 // Hash for procedural variation
 float Hash11(float p)

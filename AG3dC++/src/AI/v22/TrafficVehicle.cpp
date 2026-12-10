@@ -719,6 +719,11 @@ void TrafficNetwork::ResolveContacts() {
             if (Length(delta) >= minimumDistance) {
                 continue;
             }
+            // Two vehicles that drive on different lanes only share the road
+            // surface, they never collide: skip them.
+            if (a.m_state.lane != b.m_state.lane) {
+                continue;
+            }
             // The vehicle that moved the most into the contact is pushed back.
             const float aMoved = Length(a.m_state.position - a.m_previousPosition);
             const float bMoved = Length(b.m_state.position - b.m_previousPosition);
