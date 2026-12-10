@@ -111,6 +111,10 @@ struct VSOut
     float3 tangent       : TEXCOORD2;
     float2 uv            : TEXCOORD3;
     float4 color         : TEXCOORD4;
+    // Only written by the crowd vertex shader, which carries the tint in the
+    // instance atlas instead of the Object cbuffer. Zero (black) everywhere
+    // else, and the crowd pixel shader only ever reads it when it was set.
+    float3 tint          : TEXCOORD5;
 };
 
 VSOut VSMain(VSIn input)
@@ -135,8 +139,148 @@ VSOut VSMain(VSIn input)
     output.tangent = normalize(mul(float4(1.0f, 0.0f, 0.0f, 0.0f), World).xyz);
     output.uv = input.uv;
     output.color = input.col;
+    output.tint = float3(1.0f, 1.0f, 1.0f);
     return output;
 }
+// ---------------------------------------------------------------------------
+// Crowd vertex shader: one instance per character, world matrix and bone atlas
+// sourced from textures. The vertex layout is unchanged from the skinned hero
+// path, so the same VB/IB serve both; only the PSO and the root signature
+// differ (t2/t3/s2 instead of the b2 bone cbuffer).
+// ---------------------------------------------------------------------------
+VSOut VSCrowdMain(VSIn input, uint instanceId : SV_InstanceID)
+{
+    VSOut output;
+    float3 position = input.pos;
+    float3 normal = input.nrm;
+#ifdef REHUMAN_SKINNED
+    CrowdSkin(CrowdBones, instanceId, input.blendWeights, input.blendIndices,
+              position, normal);
+#endif
+    const float4x4 instance = CrowdInstanceMatrix(CrowdInstances, instanceId);
+    const float4 worldPosition = mul(float4(position, 1.0f), instance);
+    output.position = mul(worldPosition, ViewProj);
+    output.worldPosition = worldPosition.xyz;
+    output.normal = normalize(mul(float4(normal, 0.0f), instance).xyz);
+    // Row 0 of the instance matrix is the image of the model X axis.
+    output.tangent = normalize(mul(float4(1.0f, 0.0f, 0.0f, 0.0f), instance).xyz);
+    output.uv = input.uv;
+    // The per-instance tint rides in the atlas, so the vertex colour is free
+    // to carry the face-region mask exactly as the hero path does.
+    output.color = input.col;
+    output.tint = CrowdInstanceTint(CrowdInstances, instanceId);
+    return output;
+}
+#endif
+
+// ---------------------------------------------------------------------------
+// Light path shared by the hero and the crowd pixel shader.
+// `CrowdSkin` below inlines the crowd variants instead of forking the whole
+// material, so a crowd and a hero lit by the same sun agree on colour.
+// ---------------------------------------------------------------------------
+float SkinV2ShadowHero(float3 worldPosition, float3 normal)
+{
+    return SkinV2_Shadow(worldPosition, normal);
+}
+
+#ifdef REHUMAN_CROWD_LOD
+// ---------------------------------------------------------------------------
+// Crowd pixel shader. Everything that is invisible at a few dozen pixels of
+// screen height is dropped: the pore, crease and macro-noise fields, the oil
+// lobe and the freckles. What survives is the albedo ramp, the
+// wavelength-dependent subsurface bleed that keeps a distant silhouette warm,
+// the rim light and the hemisphere ambient.
+// ---------------------------------------------------------------------------
+float4 PSCrowdMain(VSOut input) : SV_TARGET
+{
+    const float3 viewDirection = normalize(CameraPos.xyz - input.worldPosition);
+    float3 normal = normalize(input.normal);
+    const float3 tangent = normalize(input.tangent - normal * dot(input.tangent, normal));
+    const float3 bitangent = cross(normal, tangent);
+
+    float3 albedo = Albedo.Sample(LinearSampler, input.uv).rgb;
+    albedo *= SrgbToLinear(saturate(input.color.rgb)) * saturate(input.tint);
+    albedo = min(albedo, float3(0.45f, 0.45f, 0.45f));
+
+    // Melanin variation is the one cheap detail that still reads at distance,
+    // because it is what stops a crowd of identical clones looking identical.
+    const float melanin = Fbm2Low(input.uv * 18.0f + 3.7f);
+    albedo *= lerp(0.86f, 1.12f, melanin);
+    albedo.b *= lerp(1.0f, 0.90f, melanin);
+
+    const float wet = WeatherWetness01(SkyParams.w);
+    albedo *= lerp(1.0f, 0.72f, wet);
+    albedo = saturate(albedo);
+
+    const float3 lightDirection = normalize(SunDir.xyz);
+    const float3 halfVector = normalize(lightDirection + viewDirection);
+    const float NdotL = saturate(dot(normal, lightDirection));
+    const float NdotV = saturate(dot(normal, viewDirection)) + 1.0e-4f;
+    const float VdotH = saturate(dot(viewDirection, halfVector));
+
+    // Tissue depth proxy, identical to the hero path: a silhouette is a thin
+    // edge, a surface facing the camera is deep.
+    const float grazing = 1.0f - NdotV;
+    const float thinness = grazing * grazing;
+    const float depth = lerp(0.55f, 0.03f, thinness);
+    const float3 transmittance = SkinV2_Transmittance(depth, Extra3.x);
+
+    const float3 scatterTint = clamp(
+        transmittance / max(dot(transmittance, float3(0.2126f, 0.7152f, 0.0722f)), 1.0e-4f),
+        0.5f, 2.0f);
+    const float subsurfaceAmount = saturate(Extra.y);
+    const float3 diffusionTint = lerp(float3(1.0f, 1.0f, 1.0f), scatterTint,
+                                      subsurfaceAmount * (0.30f + 0.70f * thinness));
+
+    const float wrapWidth = 0.25f + 0.55f * subsurfaceAmount;
+    const float wrap = saturate((dot(normal, lightDirection) + wrapWidth) /
+                                (1.0f + wrapWidth));
+
+    // Cavity occlusion collapses to the wetness term: the pore mask it
+    // modulated is gone, and a uniform 0.85 keeps shadowed skin from going
+    // muddy at crowd densities.
+    const float ao = lerp(1.0f, 0.85f, wet);
+
+    const float shadow = CrowdShadow(input.worldPosition, normal, ShadowParams,
+                                     LightViewProj, ShadowMap);
+
+    // One specular lobe instead of two: skin plus a flattened oil layer.
+    float roughness = lerp(Extra.x, Extra.x * 0.32f + 0.04f, wet);
+    roughness = clamp(roughness, 0.08f, 1.0f);
+    const float a = max(roughness * roughness, 1.0e-3f);
+    const float a2 = a * a;
+    const float denom = NdotH2(normal, halfVector) * (a2 - 1.0f) + 1.0f;
+    const float D = a2 / max(3.14159265f * denom * denom, 1.0e-7f);
+    const float k = a * 0.5f;
+    const float vis = (NdotL / (NdotL * (1.0f - k) + k)) *
+                      (NdotV / (NdotV * (1.0f - k) + k));
+    const float F = 0.028f + 0.972f * pow(1.0f - VdotH, 5.0f);
+
+    const float3 ambient = HemisphereAmbient(normal, Ambient.rgb) * ao;
+
+    const float3 diffuse = albedo * diffusionTint * (wrap + 0.15f * subsurfaceAmount) *
+                           SunColor.rgb * NdotL * shadow;
+
+    const float back = pow(saturate(dot(viewDirection, -lightDirection)), 5.0f);
+    const float3 transmission = albedo * back * transmittance * thinness *
+                                 SunColor.rgb * subsurfaceAmount * shadow;
+
+    const float rim = pow(grazing, 4.0f);
+    const float3 rimLight = albedo * rim * transmittance * 0.45f * SunColor.rgb * shadow;
+
+    float3 color = diffuse
+                 + transmission
+                 + rimLight
+                 + (D * vis * F) * SunColor.rgb * NdotL * shadow
+                 + albedo * ambient;
+
+    const float fog = HeightFog(input.worldPosition, CameraPos.xyz, FogParams.y,
+                                FogParams.z) * FogParams.w;
+    color = lerp(color, FogColor.rgb, saturate(fog));
+
+    return float4(color, 1.0f);
+}
+#endif
 
 // ---------------------------------------------------------------------------
 // Helpers
