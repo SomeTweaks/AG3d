@@ -408,8 +408,8 @@ void TestInteriorGenerator() {
     Check(hasExteriorDoor, "J04-03f: full layout emits the street entrance");
 
     // Stair runs connect every adjacent floor pair.
-    Check(layout.stairs.size() == static_cast<size_t>(12 + 1),
-          "J04-03g: one stair flight per adjacent floor pair");
+    Check(layout.stairs.size() == static_cast<size_t>(p.floors + p.parkingLevels - 1),
+          "J04-03g: one stair flight per adjacent floor pair (pairs = floors-1)");
 
     // Mesh invariants.
     RequireMeshFinite(layout.mesh.vertices, layout.mesh.indices,
@@ -864,5 +864,6 @@ int main() {
     printf("%d j04 PCG test(s) FAILED.\n", g_failures);
     return 1;
 }
+
 
 
