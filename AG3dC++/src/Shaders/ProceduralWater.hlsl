@@ -499,25 +499,33 @@ float4 PSMain(VSOut input) : SV_TARGET
     float2 refractionUV = saturate(screenUV + refractionOffset);
     float3 sceneColor = SceneColorTexture.SampleLevel(
         LinearSampler, refractionUV, 0.0f).rgb;
-    // v22: optical Beer-Lambert absorption with wavelength-dependent
-    // coefficients. Clear tropical water absorbs red first (turquoise body
-    // colour); the paint mask (swamp / mud) shifts the coefficients toward
-    // murky brown-green. A cheap single-scatter term adds the in-scattered
-    // sky light so shallow water glows instead of going black.
-    const float3 sigmaA = lerp(float3(0.36f, 0.18f, 0.115f),    // murky
-                               float3(0.20f, 0.048f, 0.033f),   // clear tropical
+    // v22r: optical Beer-Lambert absorption with wavelength-dependent
+    // coefficients, tuned for a tropical look: the shallow water glows
+    // bright turquoise (strong green/blue inscatter, red absorbed), while
+    // deep water falls off to a dark navy-teal instead of black. The paint
+    // mask (swamp / mud) shifts the coefficients toward murky brown-green.
+    // A cheap single-scatter term adds the in-scattered sky light so shallow
+    // water glows instead of going black.
+    const float3 sigmaA = lerp(float3(0.42f, 0.22f, 0.145f),    // murky
+                               float3(0.16f, 0.038f, 0.026f),   // clear tropical
                                1.0f - paintMask);
-    const float3 sigmaS = float3(0.085f, 0.125f, 0.135f) *
+    const float3 sigmaS = float3(0.10f, 0.16f, 0.17f) *
                           (1.0f - paintMask * 0.55f);
     const float3 transmittance = exp(-thickness * sigmaA);
     const float3 scatterAlbedo = sigmaS / max(sigmaA + sigmaS, 1e-4f);
-    const float3 inscatterColor =
-        scatterAlbedo * (float3(0.10f, 0.17f, 0.20f) +
-                         SunColor.rgb * 0.05f * saturate(L.y));
+    // Turquoise shallow glow: brighter green/blue inscatter near the sun.
+    const float3 shallowGlow = float3(0.06f, 0.28f, 0.30f) +
+        SunColor.rgb * float3(0.05f, 0.10f, 0.08f) * saturate(L.y);
+    const float3 inscatterColor = scatterAlbedo * shallowGlow;
+    // Deep-water floor colour: dark teal-navy, not pure black.
+    const float3 deepColor = lerp(float3(0.012f, 0.055f, 0.085f),
+                                  float3(0.030f, 0.045f, 0.038f),
+                                  paintMask);
     float3 transmittedColor = sceneColor * transmittance +
-                              (bodyColor * 0.30f + inscatterColor) *
-                              (1.0f - transmittance);
-    transmittedColor *= 1.0f + caustics * 0.22f;
+                              lerp(deepColor * 0.35f, bodyColor * 0.45f,
+                                   shallow) * (1.0f - transmittance) +
+                              inscatterColor * (1.0f - transmittance) * 1.6f;
+    transmittedColor *= 1.0f + caustics * 0.30f;
 
     float3 color = lerp(transmittedColor * cloudShadow, reflection, fresnel);
     color += (specular + broadSpecular) * cloudShadow;
