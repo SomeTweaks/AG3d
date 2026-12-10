@@ -488,8 +488,7 @@ void TestEngineSettingsMalformed() {
 // SpatialSpline (Core/Spline)
 // ---------------------------------------------------------------------------
 void TestSpatialSpline() {
-    using ag3d::Vector3;
-    const Vector3 points[4] = {
+        const Vector3 points[4] = {
         {0.0f, 0.0f, 0.0f}, {10.0f, 0.0f, 0.0f}, {10.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 20.0f}};
     const ag3d::spline::SpatialSpline spline(std::span<const Vector3>(points, 4));
 
@@ -907,8 +906,7 @@ void TestAssetFormats() {
 // ---------------------------------------------------------------------------
 void TestProjectSerializerRoundTrip() {
     using namespace ProjectSerializer;
-    using ag3d::Vector3;
-
+    
     AgprojTerrainChunk chunk{{0.0f, 0.0f, 0.0f}, {64.0f, 0.0f, 64.0f}, 129};
     AgprojModelRef model;
     model.model_path = "assets/city/building_a.obj";
@@ -1151,4 +1149,5 @@ int main() {
     std::cerr << g_failures << " v22r_m04 test(s) failed.\n";
     return 1;
 }
+
 

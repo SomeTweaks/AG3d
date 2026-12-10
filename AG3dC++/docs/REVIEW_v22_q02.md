@@ -234,6 +234,20 @@ Hard-codes a 16.667 ms budget and labels results "60 fps" while the release
 contract is 33.3 ms / 30 FPS on Series S (AUDIT_v22.md §2). Over-restrictive,
 not a breach. **Fix:** parameterize per platform tier.
 
+### C9 - compiler-verified dead code that corroborates S7 / GAMEPLAY_v22.md 7
+
+A `/W4 /permissive-` build of the round's link line flags, in tree code:
+
+| Site | Warning | Meaning |
+|---|---|---|
+| `src\Gameplay\Building\BaseBuilding.cpp:174-176` | C4189 x3 | `posX/posY/posZ` are unpacked and never used - the load path really does drop the position (S7) |
+| `src\Core\Spline\SpatialSpline.cpp:74`, `:129` | C4189 | `best_t` / `frac` unused locals |
+| `src\Core\Spline\SpatialSpline.cpp:98`, `:150` | C4100 | `max_t` unreferenced; `GetSegment` ignores `a`/`b` out-parameters |
+| `src\Assets\ModelImporter.cpp:146` | (see S3) | `count` may stay indeterminate if `f >> count` fails |
+
+These are exactly the "unused locals / unreferenced parameters" items
+`docs\GAMEPLAY_v22.md` 7.3 asks the owning agents to clean up; they are still
+present. Fix them together with the S7 / 7 work, not as a separate pass.
 ### C8 — API overstatement in dead code
 `hybrid_engine.cpp:5438-5442` ("AutoLOD") and `:5453-5459` ("AssetManager")
 return stub data with names that imply full features (see S1).

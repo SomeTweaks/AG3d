@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+﻿cmake_minimum_required(VERSION 3.20)
 project(hybrid_engine CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -396,6 +396,7 @@ if(BUILD_TESTING)
     target_include_directories(v22r_f04_tests PRIVATE src)
     target_link_libraries(v22r_f04_tests PRIVATE TerrainSystem WorldStreaming NavV22 ProceduralFoliage InteractiveWorldMap)
     add_test(NAME v22r_f04_tests COMMAND v22r_f04_tests)
+     add_executable(v22r_g05_tests v22r_g05_tests.cpp)     target_include_directories(v22r_g05_tests PRIVATE src)     target_link_libraries(v22r_g05_tests PRIVATE AICore AtmosphereSystem GameplayV22 WeaponsV22 BuoyancyV22 AudioV22 SettingsV22 PCGv22b Spline TrafficV22)     add_test(NAME v22r_g05_tests COMMAND v22r_g05_tests)
 
     add_executable(v22g_presets_tests v22g_presets_tests.cpp)
     target_include_directories(v22g_presets_tests PRIVATE src)
@@ -418,7 +419,7 @@ if(BUILD_TESTING)
     add_test(NAME v22m_props_tests COMMAND v22m_props_tests)
 
     # v22j traffic test currently crashes at startup (access violation before
-    # first output) — tracked as known issue; lib target TrafficV22 builds fine.
+    # first output) â€” tracked as known issue; lib target TrafficV22 builds fine.
     # if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/v22j_traffic_tests.cpp" AND TARGET TrafficV22)
     #     add_executable(v22j_traffic_tests v22j_traffic_tests.cpp)
     #     ...
