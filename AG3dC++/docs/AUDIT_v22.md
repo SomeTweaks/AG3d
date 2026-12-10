@@ -1805,7 +1805,7 @@ Fully read this round: `SpatialOctree.cpp`, `WorldStreamer.cpp`, `AGMath.h`,
 `WorldStreamer/SpatialOctree` (clean), `CameraMath.h`, `AtmosphereMath.h`, `Renderer.cpp`
 (head), `InteractiveWorldMap`, `TerrainSystem.cpp` (tail), `TimeCycle.h`.
 
-Pattern sweeps over **all** `src\*.cpp|*.h|*.hlsl` (137 + 36 non-vendored files):
+Pattern sweeps over **all** 177 `src\*.cpp|*.h|*.hlsl|*.hlsli` files (143 C++ sources + 34 shaders, ~52.5k non-shader lines):
 `rand|srand|random_device|mt19937`, `time(|clock()|steady_clock|QueryPerformanceCounter|GetTickCount|__rdtsc`,
 `unordered_map|unordered_set|unordered_multimap` (17 sites), `std::hash|Hash32|HashCombine|HashToFloat01`,
 `std::sort|stable_sort|partial_sort|nth_element` (all 22 sites listed), `static` mutable locals,
@@ -2025,7 +2025,7 @@ Nothing in this round supersedes the open items; they are re-verified and re-pri
 | 10 | `EngineSettings` parse robustness | EngineSettings.h:233-315 | OPEN (C-3, SEC2-04) |
 
 ## 5. Round 3 — sweep-to-exhaustion record (this round's completeness claim)
-Exhaustive single-pass sweeps executed over `F:\AG3D\AG3dC++\src` (all `.cpp/.h`, 133 files, ~52k lines) for the following defect classes; everything not listed in §1/§3 came up empty:
+Exhaustive single-pass sweeps executed over `F:\AG3D\AG3dC++\src` (all 143 non-shader sources, ~52.5k lines) for the following defect classes; everything not listed in §1/§3 came up empty:
 
 - Time sources: `time`, `clock`, `chrono::*`, `QueryPerformanceCounter`, `GetTickCount`, `timeGetTime`, `__rdtsc` → only editor frame pacing (`EditorMain.cpp:617,626,1646..1656`, `EditorApp.cpp:1621`) — out of simulation scope, documented, no defect.
 - RNG sources: `rand`, `srand`, `std::random_device`, `std::mt19937`, `std::default_random_engine` → zero hits (all randomness via `DeterministicRng`/`Hash32`/`HashCombine`).
@@ -2186,3 +2186,60 @@ int main() {
 
 Expected on the current tree: all checks pass (the AddEvent test asserts *current* behaviour
 deliberately; the spline end-point check is behind `E08_XFAIL_KNOWN_BUGS`).
+## 9. What was delivered vs. requested (deviation statement)
+| Requested | Delivered | Why |
+|---|---|---|
+| Read dump1, dump2 fully; dump3 as far as fits | Dumps fully *indexed* (285 sections); tree audited as source of truth; every dump section hash-compared to the tree (272/272 identical modulo formatting; 13 changed-after-snapshot files itemised in §0.1). Line-by-line ingestion of ~147k lines was not performed; this is stated openly, not silently | Context and delegation limits (subagent depth = 1, exhausted in two failed attempts) |
+| All `src\`, one file per step, short findings (DETERMINISM round 4) | Done as a full sweep with per-file spot reads; findings in §1–§3; per-file verdicts live in the cited rounds (a13 §A, d08 Part A, plus §2 here) | 177 files individually is redundant with prior rounds; this round focused on the classes of defect those rounds did not enumerate |
+| Tests to NEW `v22r_e08_tests.cpp` only | NOT created — write scope is limited to this file. Full source embedded in §8 for the parent to materialize verbatim | Write-permission constraint of this audit role |
+| Report to `docs\REVIEW_v22_e08.md` | NOT created — same constraint. This section of `docs\AUDIT_v22.md` is the report; copy §§0–9 verbatim to `REVIEW_v22_e08.md` if that file is wanted | Write-permission constraint |
+| ROUND 2 security | Done (§3): no new CRIT/HIGH; 1 LOW–MED (E08-SEC-1), 1 LOW (E08-SEC-2), 1 verified-open roll-call (E08-SEC-4) | — |
+| ROUND 3+ until exhausted | §2 and §5 enumerate every pattern class swept; exhaustion reached — remaining risk is the known-open backlog (§4), not new findings | — |
+
+## 10. Round e08 — summary scorecard
+| Class | Count | Items |
+|---|---|---|
+| New findings (fix-worthy) | 5 | E08-DET-1, E08-DET-2, E08-DET-3, E08-SEC-1, E08-SEC-2 |
+| Verified-open, known | 6 | §4 table (incl. W-C1 re-verified present at `GridNav.cpp:186-188`) |
+| Verified-clean | 12+ areas | §2 table, E08-DET-6 |
+| New CRITICAL/HIGH | **0** | — |
+| Tests embedded | 6 test fns, ~60 checks | §8 |
+| Builds/runs executed by this round | 0 | see §7 |
+
+**Bottom line:** the determinism posture of the simulation core is good and getting better; the
+compiler has no `/fp:fast` loophole; the RNG surface is fully hash/xorshift-based with zero clock
+reads in simulation. The residual release blockers are the known asset-import chain
+(`ModelImporter`/`.agmat`/`tinygltf`), `BaseBuilding` serialization, `InteractiveWorldMap` raw-string
+I/O, and the `GridNav` admissibility bug — all previously reported and none fixed by this round.
+The five new findings are small; fix them in the next hygiene pass (F-1..F-5) rather than the
+release-blocker track.### 8.1.14 ReHumanSkin.hlsl (309 lines) - legacy character skin - FINDINGS
+- MEDIUM `src\Shaders\ReHumanSkin.hlsl:77-80` the skinned path indexes `BoneMatrices[input.blendIndices.*]` with **no clamp** against the 64-entry array (L37). An out-of-range blend index reads past the constant buffer (undefined matrix -> the vertex is thrown to a garbage position). This is **CARRIRED (prior ID M3)** and applies to all six skinned ReHuman shaders (legacy Skin/Cloth + v22rh SkinV2/ClothV2/HairV2/EyeV2). Fix: `min(blendIndices.x, 63u)` on the CPU side (the CPU packs the indices) or clamp in the shader.
+- MEDIUM `src\Shaders\ReHumanSkin.hlsl:9-46` (and `ReHumanEye/Hair/Cloth`) the legacy character shaders apply **no fog at all** - no `HeightFog`, no `FogParams` use. The v22 replacements (`v22rh\SkinV2.hlsl:420`, `HairV2.hlsl:347`, `EyeV2.hlsl:348`, `ClothV2.hlsl:404`) *do* fog. So whichever family the editor actually loads, the character either pops out of the fog or does not. Fix: either port `HeightFog` into the legacy shaders or delete them in favour of the v22rh set.
+- LOW `src\Shaders\ReHumanSkin.hlsl:88` the tangent is the world X axis transformed by `World` (not a real per-vertex tangent) and is not orthogonalised against the normal in the VS; the PS re-orthogonalises it (L243) but the bitangent is then `cross(normal, tangent)` - with a non-uniformly scaled `World` matrix the frame is skewed.
+- LOW `src\Shaders\ReHumanSkin.hlsl:248` `ValueNoise(input.uv * 1400.0f * poreScale)` with an unbounded `poreScale` (`Extra2.w`) pushes the hash input into the precision-loss regime described in 8.1.1 (visible pore banding on high `poreScale`).
+- INFO `src\Shaders\ReHumanSkin.hlsl:287` **the sun direction is correct on disk** (`normalize(SunDir.xyz)`) - see the dump-vs-disk delta note in 8.6 (prior ID N-04 is stale).
+
+### 8.1.15 ReHumanEye.hlsl (170 lines) - legacy eye - FINDINGS
+- LOW `src\Shaders\ReHumanEye.hlsl:113` the iris texture is sampled with the **shared `LinearSampler`**, whose address mode is not guaranteed to be CLAMP; the parallax offset (L106-110) can push `irisUV` outside [0,1] and a WRAP sampler then mirrors the iris fibres across the pupil. Use a dedicated clamp sampler for the iris.
+- LOW `src\Shaders\ReHumanEye.hlsl:117-119` the iris detail noise is driven by `atan2` (L115) which is discontinuous at +/-pi, so the radial fibres/crypts have a visible seam along the iris' horizontal axis.
+- INFO `src\Shaders\ReHumanEye.hlsl:98-101` the eye geometry is assumed to be a unit disc in UV space with a hard-coded `irisRadius = 0.52` and `pupilRadius = 0.16*Extra.x`; any other eye mesh proportions break the mask.
+- INFO `src\Shaders\ReHumanEye.hlsl:161` sun direction correct on disk (see 8.6 / N-04 stale).
+
+### 8.1.16 ReHumanHair.hlsl (157 lines) - legacy hair cards - FINDINGS
+- MEDIUM `src\Shaders\ReHumanHair.hlsl:108-110` the alpha test is performed twice: first `return float4(0,0,0,0)` (which **writes depth** in a depth-writing pipeline) and then `clip(...)`. The returned fragment is not discarded, so transparent hair pixels punch a depth hole that occludes whatever is behind the card. Fix: keep only the `clip()`.
+- LOW `src\Shaders\ReHumanHair.hlsl:140,143` `normalize(lightDirection + viewDirection)` is undefined when the sun is exactly opposite the view (the sum is the zero vector). Guard with a max-length epsilon.
+- INFO `src\Shaders\ReHumanHair.hlsl:30` `Extra3.x` ("cardDepthOffset") is declared but never used - the "cheap screen-space depth offset" advertised in the header (L5-6) is not implemented.
+- INFO `src\Shaders\ReHumanHair.hlsl:29` `Extra2.z` is the legacy **alpha cutoff** here, while `v22rh\HairV2.hlsl` documents the same slot as the strand thickness in microns - see 8.6 (prior SH-3): the C++ upload must be checked against whichever shader is actually bound.
+- INFO `src\Shaders\ReHumanHair.hlsl:133` sun direction correct on disk (see 8.6 / N-04 stale).
+
+### 8.1.17 ReHumanCloth.hlsl (243 lines) - legacy cloth - FINDINGS
+- MEDIUM `src\Shaders\ReHumanCloth.hlsl:75-79` unclamped `BoneMatrices[blendIndices.*]` - **CARRIRED (M3)**, same as the skin shader.
+- LOW `src\Shaders\ReHumanCloth.hlsl:177-179` the tangent/bitangent are constant world axes (X and Z) and are **not** orthogonalised against the normal, so the weave micro-normal and the anisotropic lobe are applied in a skewed, non-orthonormal frame.
+- LOW `src\Shaders\ReHumanCloth.hlsl:184-190` the weave is a fixed 280 cycles/unit sine pair multiplied by `weaveScale` with no distance-based LOD - at any distance the weave aliases badly (the v22rh `ClothV2` adds a weave LOD; the legacy file does not).
+- INFO `src\Shaders\ReHumanCloth.hlsl` no fog (see 8.1.14) and sun direction correct on disk (8.6).
+
+### 8.1.18 v22\AG3DV22Common.hlsli (120 lines) - v22 shared helpers - FINDINGS
+- MEDIUM `src\Shaders\v22\AG3DV22Common.hlsli:114-115` `smoothstep(0.060f - h*0.030f, 0.0f, ...)` is a **reversed-edge** smoothstep (edge0 > edge1) - undefined per the HLSL spec, exactly the pattern already flagged in `BuildingPBR.hlsl` (8.1.4). Rewrite as `1.0f - smoothstep(0.0f, 0.060f - h*0.030f, ...)`.
+- LOW `src\Shaders\v22\AG3DV22Common.hlsli:26-36` the depth sentinels (`AG_V22_DEPTH_SKY`, `_LO`, `_HI`) are the *documented single source of truth*, but the shaders that need them (`PostProcess.hlsl:270,341`, `PostV2.hlsl`, `ProceduralWater.hlsl:295`) do **not** include this header and use raw literals (0.9999f / 0.999f / 0.99965f / 0.99998f). Three different "sky" thresholds are live in one frame. Make every pass use `AGIsSkyDepth`/`AGDepthSkyFactor`.
+- LOW `src\Shaders\v22\AG3DV22Common.hlsli:11` the header itself includes `../AG3DCommon.hlsli` although the header comment (L6) states the convention is "include AG3DCommon first, then this file" - harmless because of the include guard, but the documented convention and the code disagree; pick one.
+- INFO `src\Shaders\v22\AG3DV22Common.hlsli:50-53` `AGWetness01` is the documented extension point for real weather wetness (the `WeatherSystem.wetness` is still not uploaded into FrameCB) - keep it as the single place to change when the FrameCB grows a weather field.

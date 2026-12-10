@@ -125,13 +125,12 @@ public:
                 const CityPoint right = RightOf(dir);
                 const CityPoint centre = m_centres[i];
 
-                // Incoming port: the vehicle approaches along -dir, so the port
-                // sits on the right hand side of that travel direction, which
-                // is -right of dir.
+                // Incoming port of arm A: the vehicle approaches along -dir, so
+                // it keeps to the right of -dir, which is -right of dir.
                 const CityPoint inPos{centre.x + dir.x * kStopDistance - right.x * kLaneSpacing,
                                       centre.z + dir.z * kStopDistance - right.z * kLaneSpacing};
-                // Outgoing port: the vehicle leaves along +dir and keeps to
-                // the right, which is +right of dir.
+                // Outgoing port of arm A: the vehicle leaves along +dir and
+                // keeps to the right, which is +right of dir.
                 const CityPoint outPos{centre.x + dir.x * kStopDistance + right.x * kLaneSpacing,
                                        centre.z + dir.z * kStopDistance + right.z * kLaneSpacing};
 
