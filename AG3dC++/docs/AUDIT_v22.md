@@ -83,6 +83,7 @@ Axis cost = 1000, diagonal cost = 1412, so the admissible octile term is `(1412 
 **Fix:** track recency (insertion stamp or move-to-front) and evict the least-recently-used entry.
 
 ---
+
 ### LOW
 
 #### L1 — `src/World/Streaming/WorldStreamer.cpp:181-182` — tier promotion/demotion coupled to enum numeric order
@@ -125,7 +126,7 @@ Existing test coverage: `ProceduralFoliage_tests.cpp` and `v22k_nav_tests.cpp` c
 
 1. Fix `InteractiveWorldMap` save/load serialization of `id` (H1) — data loss / UB.
 2. Fix `TerrainSystem::FlattenRoad` longitudinal sampling (H2).
-3. Fix `GridNav` A* octile heuristic constant `414 → 412` (M1).
+3. Fix `GridNav` A* octile heuristic constant `414 -> 412` (M1).
 4. Make `PathCache` eviction true LRU (M2).
 5. Decouple `WorldStreamer` promotion/demotion from `StreamTier` numeric order (L1); rename/split `kStreamTierCount` (L2).
 6. Derive heightmap sample count from meters/cellSize in `TerrainSystem::CreateGrid` (L3).
