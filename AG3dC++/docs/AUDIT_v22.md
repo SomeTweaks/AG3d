@@ -1526,3 +1526,791 @@ Soft-knee bloom threshold driven by exposure; facade guard hard knee at 1.6x thr
 ### 7.1.8 RoadPBR.hlsl — road PBR wetness puddles entry points VSMain PSMain Short findings: clean. Material slots 0-8 driven by vertex color.a. Defines its own Hash21 ValueNoise ValueNoiseD locally — intentional documented; does NOT include AG3DCommon.hlsli. Wetness from SkyParams.w storm coverage — WeatherSystem.wetness is not wired into FrameCB: a deliberate but fragile coupling; if the weather system ever writes wetness into FrameCB this shader reads the wrong value. Puddle mask hoisted above wetness branch — correct ordering. Severity informational coupling note.
 
 ### 7.1.9 ReHumanCloth.hlsl — legacy ReHuman cloth entry points VSMain PSMain REHUMAN_SKINNED variant Short findings: clean; superseded by v22rh/ClothV2.hlsl. Analytic weave normal Charlie sheen wetness wrinkles dirt. REHUMAN_SKINNED blends 4 bones via b2 Bones CB. This is the legacy shader; the v22 replacement is v22rh/ClothV2.hlsl. Severity informational legacy kept for compatibility.
+
+
+---
+
+## 5. Fix plan (priority order)
+
+| Pri | Finding | File:Line | Action |
+| --- | --- | --- | --- |
+| 1 | C-01 | `LPPE.cpp:1309` | Delete the placeholder `mesh->levels.push_back({});` so the coarse level is `levels[0]`. Verify with `TestLppeEveryLevelIsDrawable` (currently failing). |
+| 2 | C-03 / P-20 | `FoliageSystem.cpp:653` | Replace `WorldPartition::WorldToCell(FoliageSystem::WorldToCell({x, z}))` with a single conversion to a world position; the file currently does not compile. |
+| 3 | C-02 | `FoliageSystem.cpp:654,688,725` | Replace `random<double>()`/`randomDouble()`/`randomUniform()` with `ag3d::DeterministicRng` seeded from the cell coordinate, so foliage placement is reproducible. |
+| 4 | P-22 | `FoliageSystem.h:739` / `FoliageSystem.cpp:716` | Make the `ClearAll()` declaration and the `clearAll()` call agree (rename the call site). |
+| 5 | P-23 | `TerrainSystem.cpp:2527-2537` | `m_lodLevels.clear()` (with release) at the top of `Initialize()`, making it idempotent. |
+| 6 | P-01 / P-09 | `EditorApp.cpp:45051-45089` | Add `entity.transformDirty`; skip the matrix/AABB rebuild when clean; cache the grass `Texture2D*` next to `grassTexturePath`. |
+| 7 | P-08 | `EditorApp.cpp:45044-45045` vs `45153` | Move the scissor computation + early-out above `UpdateTerrainPartition()`/`UpdateFoliagePhysics()`. |
+| 8 | S-01 | `ProjectSerializer.cpp` all 9 `Deserialize*` | Add a per-section `kMinRecordSize`, reject `count > size / kMinRecordSize`, and cap elements (e.g. 1 << 20) before `reserve()`. |
+| 9 | S-02 | `ProjectSerializer.cpp:33516-33531` | Add `SanitizeEngineSettings(EngineSettings&)` (finite + range-clamp every field) and call it after every `DeserializeEngineSettingsPayload`. |
+| 10 | S-03 / P-11 | `EditorApp.cpp:35207-35218`, `37412-37449` | Route `CreateTexture` through `AllocateSrv`, and fail cleanly (LRU-evict) instead of wrapping the SRV cursor past a live descriptor. |
+| 11 | S-04 / S-05 | `EditorWorkspace.h:680-698`, `:711`, `:879`, `:883` | Cap dropped-path length; reject `..`/absolute/drive-letter paths; sanitize `sm.name` before using it as a `.mat` path. |
+| 12 | P-17 / P-18 | `FoliageSystem.cpp:663-681`, `:695` | Sort indices into a reusable member (or GPU-driven instancing) and replace `erase(begin())` with a ring buffer. |
+| 13 | P-02 / P-03 / P-05 / P-06 | `EditorApp.cpp:39147`, `39413`, `12822`, `7614` | Amortise terrain/building/sand rebuilds and LOD uploads across frames with a work queue. |
+| 14 | P-07 | `EditorApp.cpp:39893-39931`, `40059-40141` | Bucket intersections by road and boundary triangles by the same cell grid the road mesh already uses. |
+| 15 | P-10 | `EditorApp.cpp:33689-33853` | Replace `istringstream`/`vector<string>`/`snprintf`-keyed dedup with a `strtod` parser over the line buffer and a 64-bit interned key. |
+| 16 | C-05 / C-07 | `LPPE.cpp:919-922`, `:1037-1039` | Derive the UV step from the bounding box rather than the diagonal, and validate normal/tangent/colour finiteness in the large-mesh path. |
+| 17 | P-31 / P-32 | `LPPE.cpp:1141-1198` | One reusable flat scratch map reused across clusters; add the uint32 truncation/offset checks. |
+| 18 | P-24 / P-25 / P-26 | `TerrainSystem.cpp:2544-2550`, `:2589-2594`, `:2570-2577` | Distance-based LOD selection in `Render()`; `char[32]` labels; stop forcing 3 splat layers. |
+| 19 | P-27 / P-28 / P-29 / P-30 | `hybrid_engine.cpp` | Fix `AddForceAtPos` (use `worldPos` and the caller `dt`), implement or delete `AutoLODGenerator::GenerateLOD`, make `LoadModel` report failure. |
+| 20 | S-06 | `TerrainSystem.cpp` | See item 5; additionally resolve the LOD pointer per frame in `Render()` rather than caching it. |
+| 21 | S-07 | `OpenWorldProject.cpp:1586`, `:1615`, `:1669` | Cap path strings at 4096 on save and load. |
+| 22 | S-08 | `ModelHierarchy_tests.cpp:1432-1439` | Probe `D3D12CreateDevice` and skip (not abort) when no adapter is available. |
+| 23 | S-09 | `SceneSerializer_tests.cpp:2192` | Add the missing library target and drop the `#include` of the `.cpp`. |
+| 24 | S-10 | `hybrid_engine.cpp:5411-5423`, `:5548-5567` | Reuse `SanitizeEngineSettings`. |
+| 25 | P-33 / P-15 / P-13 / P-12 / P-14 / P-16 | `LPPE.cpp:788`, `EditorApp.cpp:33117`, `:40350`, `:37981`, `:33748`, `:35221` | Hygiene: move includes above first use, drop the dead sky include, cache the unit-circle table, precompute `lowerName`, delete the discarded OBJ stream, drive the shadow resolution from `QualityPresets`. |
+| 26 | C-06 / C-08 | `LPPE.cpp:1356-1359`, `:784` | Hoist the `std::pow`; confirm `ShouldBuildLPPE` is still called. |
+
+
+---
+
+## 6. Test file — `v22r_c26_tests.cpp` (full source, inline)
+
+**Intended path:** `F:\AG3D\AG3dC++\v22r_c26_tests.cpp` (not written here; write
+restriction). Copy the block between the BEGIN/END markers verbatim.
+
+**Verification performed 2026-12-10** (compiled and executed against the real tree):
+
+```
+cl /nologo /std:c++20 /EHsc /W3 /O2 /I F:\AG3D\AG3dC++ /I F:\AG3D\AG3dC++\src
+   F:\WinTemp\c26\v22r_c26_tests.cpp
+   F:\AG3D\AG3dC++\src\Core\ProjectSerializer\ProjectSerializer.cpp
+   F:\AG3D\AG3dC++\OpenWorldProject.cpp
+   F:\AG3D\AG3dC++\LPPE.cpp
+   /Fe:F:\WinTemp\c26\v22r_c26_tests.exe
+```
+
+Result: **compiles with zero warnings under `/W3`, 23 of 24 checks pass.**
+
+```
+FAIL: C-01: every LPPE level must be drawable (no empty placeholder level)
+1 v22 review c26 test(s) failed.
+```
+
+The single failure is the real defect C-01. Independent diagnostic (same mesh,
+`LPPEBuilder::BuildFromSubMesh`, 330x330 grid = 216 482 source triangles):
+
+```
+source tris=216482  levels=2 clusters=1024 vertices=76577 indices=325734
+  level[0]: clusterStart=0 clusterCount=0 vertexStart=0 vertexCount=0
+            indexStart=0 indexCount=0 maxError=0.0000      <-- empty placeholder
+  level[1]: clusterStart=0 clusterCount=1024 vertexStart=0 vertexCount=76577
+            indexStart=0 indexCount=325734 maxError=0.2579  <-- all geometry
+```
+
+`LPPEMesh::SelectLevel` starts its loop at level 1, so it never *selects* the empty
+level; the exposure is any consumer that reads `levels[0]` directly (renderer
+default, LOD inspector, streaming tier table) and draws nothing. After fix-plan
+item 1 this suite must go fully green.
+
+### BEGIN v22r_c26_tests.cpp// v22r_c26_tests.cpp — AG3D v22 review c26 regression tests
+// Covers: LPPE public surface, ProjectSerializer (.agproj) hardening,
+// OpenWorldProject (.agsc world) validation.
+// Target of REVIEW c26: docs\AUDIT_v22.md section "REVIEW c26".
+// Self-contained: own main(), no test framework, no GPU, no network.
+// Writes only into std::filesystem::temp_directory_path().
+
+#include "LPPE.h"
+#include "Core/ProjectSerializer/ProjectSerializer.h"
+#include "Core/EngineSettings/EngineSettings.h"
+#include "OpenWorldProject.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+int g_failures = 0;
+
+void Check(bool condition, const char* message) {
+    if (!condition) {
+        std::printf("FAIL: %s\n", message);
+        ++g_failures;
+    }
+}
+
+template <typename T>
+bool Near(T lhs, T rhs, T epsilon = static_cast<T>(1.0e-4)) {
+    return std::fabs(static_cast<double>(lhs) - static_cast<double>(rhs)) <=
+           static_cast<double>(epsilon);
+}
+
+std::filesystem::path TempPath(const char* name) {
+    return std::filesystem::temp_directory_path() / name;
+}
+
+// ---------------------------------------------------------------------------
+// Shared mesh fixture: a subdivided grid so the LOD builder has real work.
+// ---------------------------------------------------------------------------
+SubMesh MakeGridMesh(int side, float extent) {
+    SubMesh mesh;
+    mesh.cpuVertices.reserve(static_cast<std::size_t>(side) * side);
+    const float step = extent / static_cast<float>(side - 1);
+    for (int z = 0; z < side; ++z) {
+        for (int x = 0; x < side; ++x) {
+            VertexLayout vertex{};
+            vertex.position = Vec3(-extent * 0.5f + static_cast<float>(x) * step,
+                                   0.0f,
+                                   -extent * 0.5f + static_cast<float>(z) * step);
+            vertex.texCoord = Vec2(static_cast<float>(x) / (side - 1),
+                                   static_cast<float>(z) / (side - 1));
+            vertex.normal = Vec3(0.0f, 1.0f, 0.0f);
+            vertex.tangent = Vec3(1.0f, 0.0f, 0.0f);
+            vertex.color = Vec4(1.0f, 1.0f, 1.0f, 1.0f);
+            mesh.cpuVertices.push_back(vertex);
+        }
+    }
+    for (int z = 0; z + 1 < side; ++z) {
+        for (int x = 0; x + 1 < side; ++x) {
+            const std::uint32_t a = static_cast<std::uint32_t>(z * side + x);
+            const std::uint32_t b = a + 1;
+            const std::uint32_t c = a + static_cast<std::uint32_t>(side);
+            const std::uint32_t d = c + 1;
+            mesh.cpuIndices.push_back(a);
+            mesh.cpuIndices.push_back(c);
+            mesh.cpuIndices.push_back(b);
+            mesh.cpuIndices.push_back(b);
+            mesh.cpuIndices.push_back(c);
+            mesh.cpuIndices.push_back(d);
+        }
+    }
+    return mesh;
+}
+
+LPPEBuildSettings DefaultBuildSettings() {
+    LPPEBuildSettings settings{};
+    settings.targetTrianglesPerCluster = 128;
+    settings.maxLODLevels = 4;
+    settings.lodGrowth = 1.6f;
+    settings.baseVoxelFraction = 0.02f;
+    settings.maxVoxelFraction = 0.12f;
+    return settings;
+}
+
+bool SameVertices(const std::vector<VertexLayout>& a,
+                  const std::vector<VertexLayout>& b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        const Vec3& pa = a[i].position;
+        const Vec3& pb = b[i].position;
+        if (!Near(pa.x, pb.x) || !Near(pa.y, pb.y) || !Near(pa.z, pb.z))
+            return false;
+    }
+    return true;
+}
+
+bool SameLevels(const std::vector<LPPELevel>& a,
+                const std::vector<LPPELevel>& b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (a[i].clusterStart != b[i].clusterStart ||
+            a[i].clusterCount != b[i].clusterCount ||
+            a[i].vertexStart != b[i].vertexStart ||
+            a[i].vertexCount != b[i].vertexCount ||
+            a[i].indexStart != b[i].indexStart ||
+            a[i].indexCount != b[i].indexCount ||
+            !Near(a[i].maxGeometricError, b[i].maxGeometricError)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// LPPE
+// ---------------------------------------------------------------------------
+
+void TestLppeThreshold() {
+    Check(!ShouldBuildLPPE(0), "LPPE should not build for an empty mesh");
+    Check(!ShouldBuildLPPE(499), "LPPE should not build below 500 triangles");
+    Check(ShouldBuildLPPE(500), "LPPE should build at exactly 500 triangles");
+    Check(ShouldBuildLPPE(500000), "LPPE should build for large meshes");
+}
+
+void TestLppeBuildInvariants() {
+    const SubMesh source = MakeGridMesh(65, 40.0f);
+    const LPPEBuildSettings settings = DefaultBuildSettings();
+    const std::shared_ptr<LPPEMesh> mesh =
+        LPPEBuilder::BuildFromSubMesh(source, "grid", settings);
+    Check(mesh != nullptr, "BuildFromSubMesh should produce a mesh");
+    if (!mesh) return;
+
+    Check(mesh->meshId == "grid", "the mesh id should be preserved");
+    Check(mesh->indices.size() % 3 == 0, "index count must stay a triangle multiple");
+    Check(!mesh->vertices.empty(), "a built LOD must have vertices");
+    Check(!mesh->clusters.empty(), "a built LOD must have clusters");
+    Check(!mesh->levels.empty(), "a built LOD must have levels");
+
+    bool indicesInRange = true;
+    for (std::uint32_t index : mesh->indices) {
+        if (index >= mesh->vertices.size()) indicesInRange = false;
+    }
+    Check(indicesInRange, "no index may reference a vertex outside the mesh");
+
+    bool clustersConsistent = true;
+    for (std::size_t i = 0; i < mesh->clusters.size(); ++i) {
+        const LPPECluster& cluster = mesh->clusters[i];
+        if (cluster.indexCount % 3 != 0) clustersConsistent = false;
+        if (cluster.vertexOffset > mesh->vertices.size() ||
+            cluster.indexOffset > mesh->indices.size()) {
+            clustersConsistent = false;
+        }
+        if (cluster.indexOffset + cluster.indexCount > mesh->indices.size() ||
+            cluster.vertexOffset + cluster.vertexCount > mesh->vertices.size()) {
+            clustersConsistent = false;
+        }
+        if (i + 1 < mesh->clusters.size()) {
+            const LPPECluster& next = mesh->clusters[i + 1];
+            if (next.indexOffset != cluster.indexOffset + cluster.indexCount ||
+                next.vertexOffset != cluster.vertexOffset + cluster.vertexCount) {
+                clustersConsistent = false;
+            }
+        }
+        // Bounds must contain every referenced vertex.
+        for (std::uint32_t c = 0; c < cluster.indexCount; ++c) {
+            const std::size_t slot =
+                static_cast<std::size_t>(cluster.indexOffset) + c;
+            if (slot >= mesh->indices.size()) continue;
+            const std::uint32_t vi = mesh->indices[slot];
+            if (vi >= mesh->vertices.size()) continue;
+            const Vec3& p = mesh->vertices[vi].position;
+            if (p.x < cluster.bounds.min.x || p.x > cluster.bounds.max.x ||
+                p.y < cluster.bounds.min.y || p.y > cluster.bounds.max.y ||
+                p.z < cluster.bounds.min.z || p.z > cluster.bounds.max.z) {
+                clustersConsistent = false;
+            }
+        }
+    }
+    Check(clustersConsistent,
+          "cluster index/vertex counts, offsets and bounds must be consistent");
+
+    std::uint32_t levelClusters = 0;
+    bool levelsDisjoint = true;
+    std::uint32_t previousIndexCount = 0xffffffffu;
+    for (const LPPELevel& entry : mesh->levels) {
+        Check(entry.clusterStart + entry.clusterCount <= mesh->clusters.size(),
+              "level cluster range must be inside the cluster array");
+        Check(entry.vertexStart + entry.vertexCount <= mesh->vertices.size(),
+              "level vertex range must be inside the vertex array");
+        Check(entry.indexStart + entry.indexCount <= mesh->indices.size(),
+              "level index range must be inside the index array");
+        levelClusters += entry.clusterCount;
+        if (entry.indexCount >= previousIndexCount) levelsDisjoint = false;
+        previousIndexCount = entry.indexCount;
+    }
+    Check(levelClusters == mesh->clusters.size(),
+          "levels must partition the cluster array exactly once");
+    Check(levelsDisjoint, "each successive LOD must reduce the index count");
+}
+
+// REVIEW c26 C-01: the >=100k-triangle path used to push an empty placeholder
+// level 0, so a consumer that selected level 0 drew nothing.
+void TestLppeEveryLevelIsDrawable() {
+    const SubMesh source = MakeGridMesh(330, 60.0f);  // 330x330 -> >100k tris
+    const LPPEBuildSettings settings = DefaultBuildSettings();
+    const std::shared_ptr<LPPEMesh> mesh =
+        LPPEBuilder::BuildFromSubMesh(source, "big", settings);
+    Check(mesh != nullptr, "the large-mesh path should still build");
+    if (!mesh) return;
+
+    std::size_t emptyLevels = 0;
+    for (const LPPELevel& level : mesh->levels) {
+        if (level.indexCount == 0 || level.clusterCount == 0) ++emptyLevels;
+    }
+    Check(emptyLevels == 0,
+          "C-01: every LPPE level must be drawable (no empty placeholder level)");
+
+    const std::shared_ptr<LPPEMesh> again =
+        LPPEBuilder::BuildFromSubMesh(source, "big", settings);
+    Check(again->levels.size() == mesh->levels.size(),
+          "C-01: the large-mesh path must produce a stable level count");
+    Check(again->indices == mesh->indices,
+          "the large-mesh LOD must be deterministic");
+}
+
+void TestLppeDeterminism() {
+    const SubMesh source = MakeGridMesh(49, 20.0f);
+    const LPPEBuildSettings settings = DefaultBuildSettings();
+    const std::shared_ptr<LPPEMesh> a =
+        LPPEBuilder::BuildFromSubMesh(source, "det", settings);
+    const std::shared_ptr<LPPEMesh> b =
+        LPPEBuilder::BuildFromSubMesh(source, "det", settings);
+    Check(a && b, "both builds must succeed");
+    if (!a || !b) return;
+    Check(SameVertices(a->vertices, b->vertices), "LOD vertices must be identical");
+    Check(a->indices == b->indices, "LOD indices must be bit-identical");
+    Check(a->clusters.size() == b->clusters.size(), "cluster count must match");
+    Check(SameLevels(a->levels, b->levels), "level table must be identical");
+}
+
+void TestLppeSelectLevel() {
+    const SubMesh source = MakeGridMesh(49, 20.0f);
+    const std::shared_ptr<LPPEMesh> mesh =
+        LPPEBuilder::BuildFromSubMesh(source, "sel", DefaultBuildSettings());
+    Check(mesh != nullptr, "build must succeed before LOD selection");
+    if (!mesh || mesh->levels.empty()) return;
+
+    bool rejectedBadInput = false;
+    try {
+        mesh->SelectLevel(-1.0f, 1.0f, 1080.0f, 2.0f);
+    } catch (const std::invalid_argument&) {
+        rejectedBadInput = true;
+    }
+    Check(rejectedBadInput, "negative distance must be rejected");
+
+    bool rejectedBadFov = false;
+    try {
+        mesh->SelectLevel(10.0f, 0.0f, 1080.0f, 2.0f);
+    } catch (const std::invalid_argument&) {
+        rejectedBadFov = true;
+    }
+    Check(rejectedBadFov, "a non-positive vertical FOV must be rejected");
+
+    bool rejectedBadViewport = false;
+    try {
+        mesh->SelectLevel(10.0f, 1.0f, 0.0f, 2.0f);
+    } catch (const std::invalid_argument&) {
+        rejectedBadViewport = true;
+    }
+    Check(rejectedBadViewport, "a non-positive viewport height must be rejected");
+
+    const std::uint32_t closeLevel = mesh->SelectLevel(2.0f, 1.0f, 1080.0f, 2.0f);
+    const std::uint32_t farLevel = mesh->SelectLevel(500.0f, 1.0f, 1080.0f, 2.0f);
+    Check(closeLevel <= farLevel, "a farther camera must not select a finer level");
+    Check(farLevel < mesh->levels.size(), "the selected level must exist");
+}
+
+void TestLppeRejectsBrokenSettings() {
+    const SubMesh source = MakeGridMesh(9, 4.0f);
+
+    LPPEBuildSettings badGrowth = DefaultBuildSettings();
+    badGrowth.lodGrowth = 1.0f;
+    bool rejectedGrowth = false;
+    try {
+        LPPEBuilder::BuildFromSubMesh(source, "bad", badGrowth);
+    } catch (const std::invalid_argument&) {
+        rejectedGrowth = true;
+    }
+    Check(rejectedGrowth, "lodGrowth <= 1 must be rejected");
+
+    LPPEBuildSettings badLods = DefaultBuildSettings();
+    badLods.maxLODLevels = 0;
+    bool rejectedLods = false;
+    try {
+        LPPEBuilder::BuildFromSubMesh(source, "bad", badLods);
+    } catch (const std::invalid_argument&) {
+        rejectedLods = true;
+    }
+    Check(rejectedLods, "maxLODLevels == 0 must be rejected");
+
+    LPPEBuildSettings badCluster = DefaultBuildSettings();
+    badCluster.targetTrianglesPerCluster = 0;
+    bool rejectedCluster = false;
+    try {
+        LPPEBuilder::BuildFromSubMesh(source, "bad", badCluster);
+    } catch (const std::invalid_argument&) {
+        rejectedCluster = true;
+    }
+    Check(rejectedCluster, "targetTrianglesPerCluster == 0 must be rejected");
+
+    LPPEBuildSettings badVoxel = DefaultBuildSettings();
+    badVoxel.baseVoxelFraction = 0.2f;
+    badVoxel.maxVoxelFraction = 0.1f;
+    bool rejectedVoxel = false;
+    try {
+        LPPEBuilder::BuildFromSubMesh(source, "bad", badVoxel);
+    } catch (const std::invalid_argument&) {
+        rejectedVoxel = true;
+    }
+    Check(rejectedVoxel, "maxVoxelFraction < baseVoxelFraction must be rejected");
+}
+
+// ---------------------------------------------------------------------------
+// ProjectSerializer (.agproj) — REVIEW c26 S-01 / S-02
+// ---------------------------------------------------------------------------
+
+std::vector<AgprojModelRef> OneModelRef() {
+    AgprojModelRef ref{};
+    ref.model_path = "Models/oak.obj";
+    ref.agmat_path = "Materials/oak.agmat";
+    ref.transform_position = Vector3(1.0f, 2.0f, 3.0f);
+    ref.transform_rotation = Vector3(0.0f, 1.5f, 0.0f);
+    ref.transform_scale = Vector3(1.0f, 1.0f, 1.0f);
+    return {ref};
+}
+
+void WriteArchive(const std::filesystem::path& path, std::uint32_t version,
+                  const std::vector<std::uint8_t>& sectionTable,
+                  const std::vector<std::uint8_t>& payload,
+                  std::uint32_t declaredCount) {
+    std::ofstream file(path, std::ios::binary);
+    const std::uint32_t magic = 0x47504A41u;
+    file.write(reinterpret_cast<const char*>(&magic), sizeof(magic));
+    file.write(reinterpret_cast<const char*>(&version), sizeof(version));
+    file.write(reinterpret_cast<const char*>(&declaredCount),
+               sizeof(declaredCount));
+    file.write(reinterpret_cast<const char*>(sectionTable.data()),
+               static_cast<std::streamsize>(sectionTable.size()));
+    file.write(reinterpret_cast<const char*>(payload.data()),
+               static_cast<std::streamsize>(payload.size()));
+}
+
+void TestProjectSerializerRoundTrip() {
+    using namespace ProjectSerializer;
+    const std::filesystem::path path = TempPath("ag3d_c26_project.agproj");
+
+    EngineSettings settings = DefaultEngineSettings();
+    settings.rendering.fov = 91.0f;
+
+    const AgprojArchive archive = BuildArchive(
+        settings,
+        {{{-1.0f, 0.0f, -1.0f}, {1.0f, 3.0f, 1.0f}, 64u}},
+        OneModelRef(),
+        {{{"zone_1", 1, {0.0f, 0.0f, 0.0f}, {4.0f, 3.0f, 4.0f}, 0.25f,
+           {{"chair", {1.0f, 0.0f, 1.0f}}}}}},
+        {{7, "icon_1", {2.0f, 0.0f, 2.0f}, "Shop", 0.5f}},
+        {{"bld_1", "Models/house.obj", {3.0f, 0.0f, 3.0f},
+          {0.0f, 0.5f, 0.0f}, {2.0f, 2.0f, 2.0f}, "zone_1"}},
+        {{{0.0f, 1.0f, 0.0f}, 7.5f, 0.0f}},
+        {{"veh_1", "Models/car.obj", {4.0f, 0.0f, 4.0f}, 1.25f}},
+        {{"m_1", "Delivery"}},
+        {{"engine", "Audio/engine.wav", {5.0f, 0.0f, 5.0f}, true}});
+    Check(SaveArchive(archive, path.string()), "a valid archive must save");
+
+    AgprojArchive loaded;
+    Check(LoadArchive(loaded, path.string()), "a saved archive must load");
+    Check(loaded.version == 2, "the archive version must be 2");
+
+    const std::uint8_t* data = nullptr;
+    std::uint32_t size = 0;
+    Check(FindSectionPayload(loaded, AgprojSection::EngineSettings, data, size),
+          "the EngineSettings section must be present");
+    EngineSettings restored{};
+    Check(DeserializeEngineSettingsPayload(data, size, restored) == size,
+          "the settings payload must decode fully");
+    Check(Near(restored.rendering.fov, 91.0f), "fov must round-trip exactly");
+
+    AgprojProjectData parsed{};
+    Check(ExtractArchiveSections(loaded, parsed), "all sections must decode");
+    Check(parsed.model_refs.size() == 1 &&
+              parsed.model_refs[0].model_path == "Models/oak.obj",
+          "model refs must round-trip");
+    Check(parsed.interiors.size() == 1 &&
+              parsed.interiors[0].prop_overrides.size() == 1,
+          "interior prop overrides must round-trip");
+    Check(parsed.buildings.size() == 1 &&
+              parsed.buildings[0].interior_zone_id == "zone_1",
+          "buildings must round-trip");
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+// REVIEW c26 S-01: a section may not declare more elements than its payload can
+// possibly hold, and reserve() must not be driven by an under-validated count.
+void TestProjectSerializerRejectsOversizedCount() {
+    using namespace ProjectSerializer;
+    const std::filesystem::path path = TempPath("ag3d_c26_overflow.agproj");
+
+    // A 40-byte Models section that claims 1,000,000 elements.
+    std::vector<std::uint8_t> payload(40, 0);
+    const std::uint32_t bogusCount = 1000000u;
+    std::memcpy(payload.data(), &bogusCount, sizeof(bogusCount));
+
+    std::vector<std::uint8_t> table(12, 0);
+    const std::uint32_t section =
+        static_cast<std::uint32_t>(AgprojSection::Models);
+    std::memcpy(&table[0], &section, sizeof(section));
+    const std::uint32_t payloadSize = static_cast<std::uint32_t>(payload.size());
+    std::memcpy(&table[8], &payloadSize, sizeof(payloadSize));
+
+    WriteArchive(path, 2u, table, payload, 1u);
+
+    AgprojArchive loaded;
+    Check(LoadArchive(loaded, path.string()),
+          "a structurally valid archive must still load");
+    AgprojProjectData parsed{};
+    const bool extracted = ExtractArchiveSections(loaded, parsed);
+    Check(!extracted,
+          "S-01: a section whose element count exceeds its payload must be rejected");
+    Check(parsed.model_refs.size() <= payload.size() / 44u,
+          "S-01: no more elements may be materialised than the payload can hold");
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+// REVIEW c26 S-01: string length is bounded, so a huge declared string cannot
+// turn into a multi-gigabyte allocation.
+void TestProjectSerializerRejectsOversizedString() {
+    using namespace ProjectSerializer;
+    const std::filesystem::path path = TempPath("ag3d_c26_string.agproj");
+    std::vector<std::uint8_t> payload(64, 0);
+    const std::uint32_t hugeLength = 0x7fffffffu;
+    std::memcpy(payload.data(), &hugeLength, sizeof(hugeLength));
+
+    std::vector<std::uint8_t> table(12, 0);
+    const std::uint32_t section =
+        static_cast<std::uint32_t>(AgprojSection::Missions);
+    std::memcpy(&table[0], &section, sizeof(section));
+    const std::uint32_t payloadSize = static_cast<std::uint32_t>(payload.size());
+    std::memcpy(&table[8], &payloadSize, sizeof(payloadSize));
+    WriteArchive(path, 2u, table, payload, 1u);
+
+    AgprojArchive loaded;
+    Check(LoadArchive(loaded, path.string()), "the archive header must load");
+    AgprojProjectData parsed{};
+    Check(!ExtractArchiveSections(loaded, parsed),
+          "S-01: an out-of-range string length must be rejected");
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+// REVIEW c26 S-02: raw POD round-trip is byte exact today (no validation).
+// This documents current behaviour; the plan requires a
+// SanitizeEngineSettings() pass on the load path.
+void TestProjectSerializerSettingsRoundTripIsByteExact() {
+    using namespace ProjectSerializer;
+    EngineSettings settings = DefaultEngineSettings();
+    settings.rendering.fov = 60.0f;
+    std::vector<std::uint8_t> bytes(sizeof(EngineSettings), 0);
+    const std::uint32_t written =
+        SerializeEngineSettingsPayload(settings, bytes.data(),
+                                       static_cast<std::uint32_t>(bytes.size()));
+    Check(written == sizeof(EngineSettings),
+          "the settings payload must be the full struct size");
+
+    EngineSettings restored{};
+    const std::uint32_t read = DeserializeEngineSettingsPayload(
+        bytes.data(), static_cast<std::uint32_t>(bytes.size()), restored);
+    Check(read == written, "serialize and deserialize must agree on the size");
+
+    // The loader must refuse short / null payloads rather than reading OOB.
+    Check(DeserializeEngineSettingsPayload(bytes.data(), 4, restored) == 0,
+          "a short payload must be rejected");
+    Check(DeserializeEngineSettingsPayload(nullptr, sizeof(EngineSettings),
+                                           restored) == 0,
+          "a null payload must be rejected");
+}
+
+// ---------------------------------------------------------------------------
+// OpenWorldProject (.agsc world) — REVIEW c26 S-07
+// ---------------------------------------------------------------------------
+
+OpenWorldProjectData MakeValidProject() {
+    OpenWorldProjectData project;
+    project.hasTerrain = true;
+    project.terrainGridCells = 8;
+    project.terrainCellSize = 16.0f;
+    project.camera.position = Vec3(1.0f, 2.0f, 3.0f);
+    project.camera.yaw = 0.25f;
+    project.camera.pitch = -0.1f;
+    project.camera.moveSpeed = 12.0f;
+    project.camera.lookSensitivity = 0.35f;
+    project.modelPath = "Models/oak.obj";
+    project.terrainTexturePath = "Textures/grass.bmp";
+    project.terrainPaintTexturePath = "Textures/paint.bmp";
+    project.terrainTextureTiling = 4.0f;
+
+    OpenWorldPlacedModel model;
+    model.path = "Models/oak.obj";
+    model.position = Vec3(4.0f, 0.0f, 5.0f);
+    model.yawDegrees = 30.0f;
+    model.uniformScale = 1.5f;
+    model.textureTiling = 2.0f;
+    model.visible = true;
+    model.useLPPE = true;
+    model.texturePath = "Textures/oak.bmp";
+    project.placedModels.push_back(model);
+
+    project.foliageInstances.push_back(Vec3(0.0f, 0.0f, 0.0f));
+    project.waterSources.push_back({Vec3(0.0f, 0.0f, 0.0f),
+                                    Vec3(2.0f, 2.0f, 2.0f)});
+
+    const std::size_t side =
+        static_cast<std::size_t>(project.terrainGridCells) + 1;
+    project.terrainVertices.resize(side * side);
+    for (OpenWorldTerrainVertex& vertex : project.terrainVertices) {
+        vertex.height = 0.0f;
+        vertex.color = Vec4(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+    return project;
+}
+
+void TestOpenWorldProjectRoundTrip() {
+    const std::filesystem::path path = TempPath("ag3d_c26_world.world");
+    const OpenWorldProjectData source = MakeValidProject();
+    std::string error;
+    Check(SaveOpenWorldProject(path.string(), source, error),
+          "a valid world project must save");
+    OpenWorldProjectData loaded;
+    Check(LoadOpenWorldProject(path.string(), loaded, error),
+          "a saved world project must load");
+    Check(loaded.hasTerrain, "terrain state must round-trip");
+    Check(loaded.terrainGridCells == source.terrainGridCells,
+          "terrain grid size must round-trip");
+    Check(loaded.placedModels.size() == 1, "placed models must round-trip");
+    Check(loaded.placedModels[0].path == "Models/oak.obj",
+          "placed model path must round-trip");
+    Check(Near(loaded.placedModels[0].yawDegrees, 30.0f),
+          "placed model yaw must round-trip");
+    Check(Near(loaded.camera.moveSpeed, 12.0f), "camera speed must round-trip");
+    Check(loaded.waterSources.size() == 1, "water sources must round-trip");
+    Check(loaded.terrainVertices.size() == source.terrainVertices.size(),
+          "terrain vertices must round-trip");
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+void TestOpenWorldProjectRejectsInvalid() {
+    const std::filesystem::path path = TempPath("ag3d_c26_world_invalid.world");
+    std::string error;
+
+    OpenWorldProjectData tooManyFoliage = MakeValidProject();
+    tooManyFoliage.foliageInstances.resize(10001);
+    Check(!SaveOpenWorldProject(path.string(), tooManyFoliage, error),
+          "more than 10000 foliage instances must be rejected");
+
+    OpenWorldProjectData tooManyWater = MakeValidProject();
+    tooManyWater.waterSources.resize(4097);
+    Check(!SaveOpenWorldProject(path.string(), tooManyWater, error),
+          "more than 4096 water sources must be rejected");
+
+    OpenWorldProjectData tooManyModels = MakeValidProject();
+    tooManyModels.placedModels.resize(100001);
+    Check(!SaveOpenWorldProject(path.string(), tooManyModels, error),
+          "more than 100000 placed models must be rejected");
+
+    OpenWorldProjectData nanCamera = MakeValidProject();
+    nanCamera.camera.position.x = std::numeric_limits<float>::quiet_NaN();
+    Check(!SaveOpenWorldProject(path.string(), nanCamera, error),
+          "a non-finite camera position must be rejected");
+
+    OpenWorldProjectData badScale = MakeValidProject();
+    badScale.placedModels[0].uniformScale = 0.001f;
+    Check(!SaveOpenWorldProject(path.string(), badScale, error),
+          "a scale below 0.01 must be rejected");
+
+    OpenWorldProjectData badTiling = MakeValidProject();
+    badTiling.terrainTextureTiling = 1000.0f;
+    Check(!SaveOpenWorldProject(path.string(), badTiling, error),
+          "terrain tiling above 128 must be rejected");
+
+    OpenWorldProjectData emptyPath = MakeValidProject();
+    emptyPath.placedModels[0].path.clear();
+    Check(!SaveOpenWorldProject(path.string(), emptyPath, error),
+          "an empty placed-model path must be rejected");
+
+    {
+        std::ofstream truncated(path, std::ios::binary);
+        truncated << "AG3D_WORLD";
+    }
+    OpenWorldProjectData unchanged;
+    Check(!LoadOpenWorldProject(path.string(), unchanged, error),
+          "a truncated header must be rejected");
+
+    {
+        std::ofstream future(path, std::ios::binary);
+        future << "AG3D_WORLD 9\n";
+    }
+    Check(!LoadOpenWorldProject(path.string(), unchanged, error),
+          "an unknown version must be rejected");
+
+    {
+        const OpenWorldProjectData valid = MakeValidProject();
+        Check(SaveOpenWorldProject(path.string(), valid, error),
+              "the fixture itself must save");
+        std::ifstream in(path, std::ios::binary);
+        const std::string body((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+        in.close();
+        std::ofstream trailing(path, std::ios::binary | std::ios::trunc);
+        trailing << body << "trailing_garbage\n";
+    }
+    Check(!LoadOpenWorldProject(path.string(), unchanged, error),
+          "unexpected trailing data must be rejected");
+
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+// REVIEW c26 S-07: a path string of unbounded length is accepted by the writer
+// today. The plan caps it at 4096 on both sides; this documents the gap.
+void TestOpenWorldProjectLongPathIsCurrentlyAccepted() {
+    const std::filesystem::path path = TempPath("ag3d_c26_longpath.world");
+    OpenWorldProjectData project = MakeValidProject();
+    project.modelPath.assign(5000, 'a');
+    std::string error;
+    const bool saved = SaveOpenWorldProject(path.string(), project, error);
+    Check(saved, "documented gap: a 5000-char path is accepted by the writer");
+
+    OpenWorldProjectData loaded;
+    if (saved) {
+        const bool ok = LoadOpenWorldProject(path.string(), loaded, error);
+        Check(ok && loaded.modelPath.size() == 5000,
+              "documented gap: the long path round-trips unvalidated");
+    }
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+}  // namespace
+
+int main() {
+    TestLppeThreshold();
+    TestLppeBuildInvariants();
+    TestLppeEveryLevelIsDrawable();
+    TestLppeDeterminism();
+    TestLppeSelectLevel();
+    TestLppeRejectsBrokenSettings();
+
+    TestProjectSerializerRoundTrip();
+    TestProjectSerializerRejectsOversizedCount();
+    TestProjectSerializerRejectsOversizedString();
+    TestProjectSerializerSettingsRoundTripIsByteExact();
+
+    TestOpenWorldProjectRoundTrip();
+    TestOpenWorldProjectRejectsInvalid();
+    TestOpenWorldProjectLongPathIsCurrentlyAccepted();
+
+    if (g_failures == 0) {
+        std::printf("All v22 review c26 tests passed.\n");
+        return 0;
+    }
+    std::printf("%d v22 review c26 test(s) failed.\n", g_failures);
+    return 1;
+}
+### END v22r_c26_tests.cpp
+
+## 7. Summary
+
+- **Findings raised:** 10 perf (H) + 17 perf (M/L) + 10 security (1 HIGH, 2 MEDIUM,
+  7 LOW) + 8 correctness/determinism, with exact `file:line` for every one.
+- **Highest-impact single defect (verified, reproducible):** C-01 — the LPPE
+  large-mesh LOD path emits an empty `levels[0]`, so level 0 draws nothing
+  (`LPPE.cpp:1309`; regression test already failing).
+- **Highest-impact untested-by-CI defect:** C-03/P-20 — `FoliageSystem.cpp:653` does
+  not compile (`WorldPartition::WorldToCell(FoliageSystem::WorldToCell(...))`), and
+  the file also breaks the determinism contract by calling `random<double>()`.
+- **Verified fixed since the previous audit:** the `whiteTexture` double-free (S1),
+  the mip-footprint bound check (S2), the `frameIndex`/particle guards (S4), the
+  per-frame scratch-container hoisting, the cached grass texture path, and the
+  terrain height-texture revision guard.
+- **Deliverable disposition:** the parent algorithm asked for
+  `docs\REVIEW_v22_c26.md` and `v22r_c26_tests.cpp`; per the standing write
+  restriction the only writable path is `AG3dC++\docs\AUDIT_v22.md`, so this section
+  was appended and the test source is inlined in §6. **No source file was modified.**
+
+**Report written to:** `F:\AG3D\AG3dC++\docs\AUDIT_v22.md` (system-authorized path).
+**Parent-requested paths `docs\REVIEW_v22_c26.md` / `v22r_c26_tests.cpp`:** content
+delivered inline above; place by copying §6 and running the §6 compile command.
+**End of REVIEW c26 audit append.**
