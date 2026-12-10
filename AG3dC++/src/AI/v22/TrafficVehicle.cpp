@@ -1109,6 +1109,7 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         }
         if (vehicle.m_heldIntersection == wanted) {
             state.hasReservation = true;
+            vehicle.m_reservationHoldTime += deltaSeconds;
         } else {
             mustYield = true;
             stopDistance = std::max(0.0f, distanceToEnd - m_tuning.intersectionStopOffset);
@@ -1116,9 +1117,17 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     } else if (info.movement) {
         state.intersection = info.intersection;
         state.hasReservation = HasReservation(vehicle.m_id);
+        if (state.hasReservation) {
+            vehicle.m_reservationHoldTime += deltaSeconds;
+        }
     } else {
         state.intersection = kInvalidLane;
         state.hasReservation = false;
+        // The junction body is left behind: hand the intersection over.
+        if (vehicle.m_heldIntersection != kInvalidLane &&
+            vehicle.m_releaseIntersection == kInvalidLane) {
+            ReleaseReservation(vehicle.m_id);
+        }
     }
 
     // --- longitudinal acceleration (IDM-like) -------------------------------------

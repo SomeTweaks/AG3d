@@ -274,3 +274,11 @@ int main() {
     std::cerr << g_failures << " CHECK(S) FAILED" << "\n";  
     return 1;  
 } 
+        std::cout << "  pass: " << message << '\''\n'''';  
+        std::cerr << "  FAIL: " << message << ''\n''''; 
+        std::cout << "  pass: " << message << ''\n''; 
+        std::cout << "  pass: " << message << ''\n''; 
+        std::cout << "  pass: " << message << ''\n'';  
+        std::cerr << "  FAIL: " << message << ''\n''; 
+        std::cout << "  pass: " << message << '\n'';  
+        std::cerr << "  FAIL: " << message << ''\n''; 
