@@ -80,7 +80,7 @@ void Section(const char* name) {
 void TestPropDestructionBreakThreshold() {
     Section("propdestruction break threshold");
 
-    PropDestructionConfig fence = PropDestruction::DefaultFenceConfig();
+    PropDestructionConfig fence = DefaultFenceConfig();
     // fence.breakForceThreshold == 300 N
     PropDestruction prop(fence);
 
@@ -108,7 +108,7 @@ void TestPropDestructionBreakThreshold() {
 void TestPropDestructionCrackAccumulation() {
     Section("propdestruction crack accumulation");
 
-    PropDestructionConfig glass = PropDestruction::DefaultGlassConfig();
+    PropDestructionConfig glass = DefaultGlassConfig();
     // glass.breakForceThreshold == 50 N, recoveryRate == 0.0f
     PropDestruction prop(glass);
 
@@ -136,7 +136,7 @@ void TestPropDestructionCrackAccumulation() {
 void TestPropDestructionDeterminism() {
     Section("propdestruction determinism");
 
-    PropDestructionConfig post = PropDestruction::DefaultPostConfig();
+    PropDestructionConfig post = DefaultPostConfig();
     PropDestruction a(post);
     PropDestruction b(post);
 
@@ -288,3 +288,4 @@ int main() {
     std::cerr << "RESULT: " << g_failures << " TEST(S) FAILED\n";
     return 1;
 }
+

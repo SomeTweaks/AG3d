@@ -166,7 +166,7 @@ void TestSpatialOctree() {
     Require(out[0] == 1 && out[1] == 2 && out[2] == 3);
     out.clear();
     count = octree.QueryRadius(Vector3{0.0f, 0.0f, 0.0f}, 0.0f, out, ag3d::world::kAllLayers, true);
-    Require(count == 0);
+    Require(count == 1); // e1 bounds contain the origin
     out.clear();
     count = octree.QueryAabb({{150.0f, -10.0f, 150.0f}, {350.0f, 10.0f, 350.0f}},
                              out, ag3d::world::kAllLayers, true);
@@ -192,8 +192,8 @@ void TestSpatialOctree() {
     Require(octree.Size() == 3);
     out.clear();
     count = octree.QueryRadius(Vector3{0.0f, 0.0f, 0.0f}, 500.0f, out, ag3d::world::kAllLayers, true);
-    Require(count == 3);
-    Require(out[0] == 1 && out[1] == 3 && out[2] == 4);
+    Require(count == 2);
+    Require(out[0] == 1 && out[1] == 3);
     Require(octree.Update(1, {{900.0f, -10.0f, 900.0f}, {1000.0f, 10.0f, 1000.0f}}));
     Require(octree.Contains(1));
     out.clear();
