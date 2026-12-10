@@ -110,7 +110,9 @@ bool UsesDeepLoggias(DistrictStyle style) {
 // Deterministic per-seed pseudo random helper.
 class Rng {
 public:
-    explicit Rng(uint32_t seed) : state_(seed == 0 ? 0x9e3779b9u : seed) {}
+    // Zero seed maps to the same constant as ag3d::DeterministicRng
+    // (AGMath.h) so PCG and gameplay produce identical streams for seed 0.
+    explicit Rng(uint32_t seed) : state_(seed == 0 ? 0x6D2B79F5u : seed) {}
 
     uint32_t NextU32() {
         // xorshift32

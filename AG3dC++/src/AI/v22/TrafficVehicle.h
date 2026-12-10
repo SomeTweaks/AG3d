@@ -10,7 +10,7 @@
 // Model
 // -----
 //   * Lane constrained motion. The vehicle state is (lane, arc length along
-//     the lane, lateral offset, lateral offset rate, yaw, speed). A lateral
+//     the lane, lateral error, lateral error rate, yaw, speed). A lateral
 //     controller (spring + damper) tracks the centre line of the lane the
 //     vehicle occupies. The reported lateral error is the genuine cross track
 //     error of that controller: it is perturbed by the centrifugal load of a
@@ -22,9 +22,7 @@
 //     in front of an intersection the vehicle does not own yet.
 //   * Intersections: a per-intersection reservation table. Only the owner of
 //     an intersection may enter it, therefore two vehicles can never occupy
-//     the same intersection body. Ownership is granted to the vehicle that is
-//     closest to the stop line, which keeps the junction flowing and avoids
-//     deadlocks between opposing approaches.
+//     the same intersection body at the same time.
 //   * Lane change: when a slow leader blocks a vehicle, the vehicle may
 //     switch to a free parallel lane of the same lane group while it blends
 //     laterally over a configurable distance.
@@ -78,7 +76,7 @@ struct TrafficTuning {
     float vehicleLength = 4.5f;
     float vehicleWidth = 1.9f;
     float laneWidth = 3.0f;
-    // Distance between two parallel lanes of the same direction.
+    // Distance between two parallel lanes of the same road segment.
     float laneSpacing = 3.0f;
     // Length over which parallel lanes fan out from / merge into their
     // shared junction port.
@@ -116,11 +114,12 @@ struct TrafficTuning {
     // --- lane change -------------------------------------------------------
     bool enableLaneChanges = true;
     float laneChangeMinSpeed = 3.0f;      // do not change below this speed
-    float laneChangeTriggerGap = 18.0f;   // leader closer than this
+    float laneChangeTriggerGap = 25.0f;   // leader closer than this
     float laneChangeLeaderSpeedRatio = 0.7f;
     float laneChangeMinDuration = 1.2f;   // [s]
     float laneChangeMaxDuration = 6.0f;   // [s]
     float laneChangeTargetClearDistance = 35.0f;
+    float laneChangeMinSeparation = 1.0f;  // [m] lateral distance to be useful
 };
 
 enum class TrafficVehicleMode : std::uint8_t {
@@ -243,11 +242,13 @@ private:
     std::uint32_t m_seed = 0;
     float m_cruiseSpeed = 0.0f;
     float m_camber = 0.0f;          // signed lateral bias [m/s^2]
-    float m_lateralOffset = 0.0f;   // signed offset from the lane centre line
-    float m_lateralRate = 0.0f;     // d(offset)/dt
+    float m_lateralError = 0.0f;     // signed cross track error [m]
+    float m_lateralRate = 0.0f;      // d(cross track error)/dt
     float m_changeDuration = 1.0f;
-    std::uint32_t m_requestedIntersection = kInvalidLane;
-    std::uint32_t m_laneNumber = 0; // lane number continuity across junctions
+    float m_exitDistance = 0.0f;     // distance travelled since leaving I
+    std::uint32_t m_heldIntersection = kInvalidLane;     // owned junction
+    std::uint32_t m_requestedIntersection = kInvalidLane; // queued junction
+    std::uint32_t m_laneNumber = 0;  // lane number continuity across junctions
     std::array<std::uint8_t, 3> m_turnPreference{
         static_cast<std::uint8_t>(TrafficTurnKind::Straight),
         static_cast<std::uint8_t>(TrafficTurnKind::Right),
@@ -301,6 +302,11 @@ public:
     // Signed curvature of the lane at the given arc length (positive when
     // the lane turns to the right).
     [[nodiscard]] float LaneCurvature(std::uint32_t lane, float distance) const noexcept;
+    // Lateral distance between two parallel lanes at a given arc fraction,
+    // measured along the right normal of the reference lane.
+    [[nodiscard]] float LaneSeparation(std::uint32_t fromLane,
+                                        std::uint32_t toLane,
+                                        float fraction) const noexcept;
     // Projects a point onto a lane. Returns the signed lateral offset and
     // writes the arc length of the projection into `outDistance`.
     [[nodiscard]] float ProjectOntoLane(std::uint32_t lane,
@@ -318,7 +324,7 @@ public:
     // Local intersection id of a pcg node (kInvalidLane for boundary nodes).
     [[nodiscard]] std::uint32_t IntersectionOfNode(std::uint32_t nodeIndex) const noexcept;
     // True when the given lane lives inside an intersection body.
-    [[nodiscard]] bool IsIntersectionBody(std::uint32_t lane) const noexcept;
+    [[nodiscard] bool IsIntersectionBody(std::uint32_t lane) const noexcept;
     // Successor lane for a vehicle that reached the end of `lane`.
     [[nodiscard]] std::uint32_t SuccessorOf(std::uint32_t lane,
                                             const TrafficVehicle& vehicle) const noexcept;
@@ -328,9 +334,9 @@ public:
     // vehicle owns the intersection and may cross the stop line.
     [[nodiscard]] bool RequestReservation(std::uint32_t intersectionIndex,
                                           std::uint32_t vehicleId);
-    [[nodiscard]] bool HasReservation(std::uint32_t vehicleId) const noexcept;
+    [[nodiscard] bool HasReservation(std::uint32_t vehicleId) const noexcept;
     [[nodiscard]] std::uint32_t ReservationOf(std::uint32_t vehicleId) const noexcept;
-    [[nodiscard]] std::uint32_t ReservationOwner(
+    [[nodiscard] std::uint32_t ReservationOwner(
         std::uint32_t intersectionIndex) const noexcept;
     void ReleaseReservation(std::uint32_t vehicleId) noexcept;
 
@@ -342,7 +348,7 @@ public:
         float speed = 0.0f;
         std::uint32_t id = kInvalidVehicle;
     };
-    [[nodiscard]] LeaderInfo FindLeader(const TrafficVehicle& vehicle) const noexcept;
+    [[nodiscard] LeaderInfo FindLeader(const TrafficVehicle& vehicle) const noexcept;
 
 private:
     friend class TrafficVehicle;
@@ -352,20 +358,19 @@ private:
     void UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds);
     void UpdateReservations();
     void UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo& leader);
-    [[nodiscard]] std::uint32_t ChooseSuccessor(const TrafficVehicle& vehicle,
+    [[nodiscard] std::uint32_t ChooseSuccessor(const TrafficVehicle& vehicle,
                                                 std::uint32_t lane) const noexcept;
-    [[nodiscard]] float LaneCornerLimit(std::uint32_t lane) const noexcept;
-    [[nodiscard]] bool IsLaneClear(std::uint32_t lane,
+    [[nodiscard] float LaneCornerLimit(std::uint32_t lane) const noexcept;
+    [[nodiscard] bool IsLaneClear(std::uint32_t lane,
                                    float aroundDistance,
                                    float clearance) const noexcept;
-    // Signed lateral distance between two parallel lanes at a given arc
-    // fraction, measured along the right normal of the reference lane.
-    [[nodiscard]] float LaneSeparation(std::uint32_t fromLane,
-                                        std::uint32_t toLane,
-                                        float fraction) const noexcept;
+    // Point of the tracked reference path of a vehicle (handles the lane
+    // change blend between two parallel lanes).
+    [[nodiscard] Vector3 ReferencePoint(const TrafficVehicle& vehicle,
+                                         float distance) const noexcept;
     // Distance from the vehicle to the stop line of the intersection it is
     // approaching (negative when the vehicle is already inside the junction).
-    [[nodiscard]] float DistanceToStopLine(const TrafficVehicle& vehicle,
+    [[nodiscard] float DistanceToStopLine(const TrafficVehicle& vehicle,
                                            std::uint32_t intersection) const noexcept;
 
     const ag3d::pcg::RoadGraph* m_graph = nullptr;

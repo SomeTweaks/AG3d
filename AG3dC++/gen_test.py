@@ -1,1 +1,5 @@
-with open(r'F:/AG3D/AG3dC++/v22r_a02_tests.cpp', 'w', encoding='utf-8') as f: 
+import os  
+os.chdir('F:/AG3D/AG3dC++')  
+f=open('v22r_h01_tests.cpp','w')  
+f.write('test')  
+f.close()  
