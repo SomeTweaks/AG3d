@@ -324,7 +324,7 @@ public:
     // Local intersection id of a pcg node (kInvalidLane for boundary nodes).
     [[nodiscard]] std::uint32_t IntersectionOfNode(std::uint32_t nodeIndex) const noexcept;
     // True when the given lane lives inside an intersection body.
-    [[nodiscard] bool IsIntersectionBody(std::uint32_t lane) const noexcept;
+    [[nodiscard]] bool IsIntersectionBody(std::uint32_t lane) const noexcept;
     // Successor lane for a vehicle that reached the end of `lane`.
     [[nodiscard]] std::uint32_t SuccessorOf(std::uint32_t lane,
                                             const TrafficVehicle& vehicle) const noexcept;
@@ -334,9 +334,9 @@ public:
     // vehicle owns the intersection and may cross the stop line.
     [[nodiscard]] bool RequestReservation(std::uint32_t intersectionIndex,
                                           std::uint32_t vehicleId);
-    [[nodiscard] bool HasReservation(std::uint32_t vehicleId) const noexcept;
+    [[nodiscard]] bool HasReservation(std::uint32_t vehicleId) const noexcept;
     [[nodiscard]] std::uint32_t ReservationOf(std::uint32_t vehicleId) const noexcept;
-    [[nodiscard] std::uint32_t ReservationOwner(
+    [[nodiscard]] std::uint32_t ReservationOwner(
         std::uint32_t intersectionIndex) const noexcept;
     void ReleaseReservation(std::uint32_t vehicleId) noexcept;
 
@@ -348,7 +348,7 @@ public:
         float speed = 0.0f;
         std::uint32_t id = kInvalidVehicle;
     };
-    [[nodiscard] LeaderInfo FindLeader(const TrafficVehicle& vehicle) const noexcept;
+    [[nodiscard]] LeaderInfo FindLeader(const TrafficVehicle& vehicle) const noexcept;
 
 private:
     friend class TrafficVehicle;
@@ -358,19 +358,19 @@ private:
     void UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds);
     void UpdateReservations();
     void UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo& leader);
-    [[nodiscard] std::uint32_t ChooseSuccessor(const TrafficVehicle& vehicle,
+    [[nodiscard]] std::uint32_t ChooseSuccessor(const TrafficVehicle& vehicle,
                                                 std::uint32_t lane) const noexcept;
-    [[nodiscard] float LaneCornerLimit(std::uint32_t lane) const noexcept;
-    [[nodiscard] bool IsLaneClear(std::uint32_t lane,
+    [[nodiscard]] float LaneCornerLimit(std::uint32_t lane) const noexcept;
+    [[nodiscard]] bool IsLaneClear(std::uint32_t lane,
                                    float aroundDistance,
                                    float clearance) const noexcept;
     // Point of the tracked reference path of a vehicle (handles the lane
     // change blend between two parallel lanes).
-    [[nodiscard] Vector3 ReferencePoint(const TrafficVehicle& vehicle,
+    [[nodiscard]] Vector3 ReferencePoint(const TrafficVehicle& vehicle,
                                          float distance) const noexcept;
     // Distance from the vehicle to the stop line of the intersection it is
     // approaching (negative when the vehicle is already inside the junction).
-    [[nodiscard] float DistanceToStopLine(const TrafficVehicle& vehicle,
+    [[nodiscard]] float DistanceToStopLine(const TrafficVehicle& vehicle,
                                            std::uint32_t intersection) const noexcept;
 
     const ag3d::pcg::RoadGraph* m_graph = nullptr;
