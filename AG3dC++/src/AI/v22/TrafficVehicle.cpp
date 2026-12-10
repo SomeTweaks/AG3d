@@ -1162,7 +1162,6 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     }
 
     // --- lateral controller ----------------------------------------------------------------
-    const TrafficLane& current = m_lanes[state.lane];
     const Vector3 tangent = LaneTangent(state.lane, state.distanceAlong);
     const float curvature = LaneCurvature(state.lane, state.distanceAlong);
     const Vector3 right = RightNormal(tangent);
