@@ -317,3 +317,368 @@ shutdown every consumer of those globals holds a stale COM pointer.
 **Fix:** null all four globals in `Renderer_Shutdown` (and after a failed
 `Renderer_Init` — the current `return false` paths leak the created objects, e.g.
 `:117` returns after `fence_event` was created but before the device is released).
+### P-05 (MED) Two `GetDeviceRemovedReason()` calls per frame
+**File:** `F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp:677-684` and `:778-785`
+```cpp
+// after g_editor.Render3D(...)
+if (device) { HRESULT reason = device->GetDeviceRemovedReason(); ... }   // :678
+...
+// after ExecuteCommandLists
+if (device) { HRESULT reason = device->GetDeviceRemovedReason(); ... }   // :779
+```
+**Impact:** `GetDeviceRemovedReason()` is a driver round-trip that can force a
+pipeline flush/sync; called twice per frame it directly eats into the 33.3 ms
+budget and can serialise CPU and GPU (the exact thing the `Present` comment at
+`:787-791` says the design avoids). **Fix:** only query it after a failed call
+(`FAILED(hr)`, failed `Close`, failed `Signal`), or sample it once every N frames
+behind an env flag; keep the existing calls at the failure sites (`:641`, `:766-768`,
+`:817-820`).
+
+### P-06 (MED) `Present(0,0)` on a swap chain created without `ALLOW_TEARING`
+**File:** `F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp:365` and `:792`
+```cpp
+desc.Flags = 0;                       // :365 — no DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING
+...
+swapchain->Present(0, 0);             // :792 — sync interval 0 with no tearing flag
+```
+The comment at `:787-791` claims the chain is "presented without vsync" and that the
+main loop paces against refresh. With `Flags = 0` a flip-model swapchain cannot
+present at sync interval 0: DXGI either fails with `DXGI_ERROR_INVALID_CALL` or
+silently clamps to sync interval 1 (vsync on), which then makes the two
+`GetDeviceRemovedReason()` round-trips in P-05 the dominant cost.
+**Fix:** `desc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;` (create via
+`CreateSwapChainForHwnd`, already used at `:368`) and `Present(0,
+DXGI_PRESENT_ALLOW_TEARING)`.
+
+### P-07 (LOW) The "opt-in" trace is unconditional on the early-return path
+**File:** `F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp:613-622`
+```cpp
+// Per-frame traces are opt-in: formatting six trace lines every frame is
+// pure overhead in the shipping build.
+const bool verbose = LogVerboseEnabled();
+Log("RenderFrame: START frame=%u ...", frameIndex, gpuReady, deviceLost);       // :618 — NOT gated
+...
+Log("RenderFrame: EARLY RETURN gpuReady=%d deviceLost=%d", gpuReady, deviceLost); // :620 — NOT gated
+```
+**Impact:** when `!gpuReady || deviceLost` (i.e. during shutdown / after a device
+loss) `Log()` is formatted and written every single frame — the exact overhead the
+comment says is avoided, plus log spam. `:626-627`, `:644-645`, `:670-671`, `:673-674`
+are correctly gated; only `:618` and `:620` are not.
+**Fix:** wrap both in `if (verbose)`.
+
+### P-08 (MED) Per-entity `std::string` comparison inside the per-frame loops
+**Files:** `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:11735`, `:12370`, `:12765`
+**Declaration:** `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:260` — `std::string kind = "Model"; // Model | Audio | ReHuman`
+```cpp
+for (auto& entity : entities)
+    if (entity.kind == "ReHuman" && entity.rehumanCharacter && ...)   // :11735
+... // two more in the shadow pass (:12370) and the main pass (:12765)
+```
+**Impact:** `std::string::operator==` (length check + memcmp) for **every** entity,
+**three** times per frame, on top of a per-entity heap/SSO string that the renderer
+never needs. With thousands of placed models/props this is a measurable slice of the
+CPU frame time. **Fix:** `enum class EntityKind : std::uint8_t { Model, Audio, ReHuman };`
+stored in `Entity` (keep the string only for serialisation, mapped once at save/load
+`EditorApp.cpp:5402`, `:5612`).
+
+### P-09 (MED) A full `ReHumanPose` is copied and discarded every frame
+**Files:** `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:11750`, `:11754`; type at
+`F:\AG3D\AG3dC++\src\Characters\ReHuman\ReHumanAnimator.h:54-62`
+```cpp
+const auto pose = entity.rehumanCharacter->Update(deltaSeconds, entity.rehumanAnimInput);
+// ... we just tick the simulation ...
+(void)pose;                                  // :11754 — whole pose discarded
+```
+`ReHumanPose` is `std::array<ReHumanBonePose, kReHumanBoneCount>` plus 6 floats.
+`ReHumanCharacter::Update` (`ReHumanCharacter.h:61`) returns it **by value**; the
+animator already exposes a reference accessor (`ReHumanAnimator.h:86`
+`const ReHumanPose& Pose() const noexcept`).
+**Fix:** add `const ReHumanPose& ReHumanCharacter::Pose() const noexcept` and use
+`character.Pose()` in the render passes instead of the by-value return; drop the
+discarded copy at `:11750`.
+
+### P-10 (LOW) Texture load/cache lookup runs every frame
+**File:** `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:12049-12051`
+```cpp
+if (grassTexturePath.empty()) grassTexturePath = (assetRoot / "Textures" / "grass.bmp").string();
+Texture2D* grass = LoadTexture(grassTexturePath, 512);
+```
+`LoadTexture` (`:4450-4471`) rebuilds `key = path + "#" + std::to_string(maxDimension)`
+(`:4451`) and does a hash lookup every frame. It is only a string concat + hash,
+but it is pure overhead on an immutable input.
+**Fix:** cache the resolved `Texture2D*` in a member (set once on first success)
+and skip the lookup entirely.
+
+### P-11 (MED) Full walk of the registered-entity map every streaming update
+**File:** `F:\AG3D\AG3dC++\src\World\Streaming\WorldStreamer.cpp:253-257`
+```cpp
+for (const auto& [id, entity] : m_entities) {
+    if (entity.streamClass == StreamClass::AlwaysLoaded) m_scratch.push_back(id);
+}
+```
+`m_entities` is an `unordered_map` of every registered entity; this loop runs on
+**every** `Update()`. It is O(registered), not O(active). `Register`/`Unregister`
+already maintain the map — they should maintain an `m_alwaysLoaded` list too.
+**Fix:** keep `std::vector<EntityId> m_alwaysLoaded` updated in `Register`
+(`:44`) / `Unregister` (`:56`) and iterate that.
+
+### P-12 (LOW) `m_scratch` is re-sorted and the active lists re-sorted every update
+**File:** `F:\AG3D\AG3dC++\src\World\Streaming\WorldStreamer.cpp:259-266`, `:283`
+`m_scratch` is appended with every id that is already active in **any** tier, then
+`std::sort` + `std::unique` (`:263-266`), and `SortActiveLists()` (`:219-223`) sorts
+all three active lists again. The sort of `m_activeByTier` is not needed for
+correctness (the lists are only consumed for stats and iteration).
+**Fix:** sort `m_scratch` once (needed for the `unique` that de-duplicates the three
+input sources), and drop the per-update `SortActiveLists()` — sort on mutation in
+`ApplyTier` (`:157`) if a deterministic iteration order is required.
+
+### P-13 (MED) Entries are inserted into *all* overlapping children
+**File:** `F:\AG3D\AG3dC++\src\World\Streaming\SpatialOctree.cpp:198-212` and
+`:159-170` (same pattern in `Subdivide`)
+```cpp
+for (const int child : children)
+    if (m_nodes[child].bounds.Overlaps(entryBounds)) { InsertIndex(child, entryIndex); placed = true; }
+```
+An AABB straddling octant boundaries is stored in 2, 4 or 8 nodes. `QueryRadiusNode`/
+`QueryAabbNode`/`QueryFrustumNode` therefore collect the same `EntityId` several
+times, and `Finalize` (`:334-345`) has to `std::sort` + `std::unique` the whole
+result vector to compensate (`:356`, `:369`, `:386` also allocate a fresh
+`std::vector<EntityId> collected` per query).
+**Fix:** either insert into exactly one child (the one with the largest overlap, or
+the parent's `items` when it straddles), or keep the duplicate insert but accumulate
+into a per-query `unordered_set`/`vector<bool>` seen-set instead of a sort.
+
+### P-14 (MED) `Remove`/`Update` are O(total items) and tombstones are never compacted
+**File:** `F:\AG3D\AG3dC++\src\World\Streaming\SpatialOctree.cpp:99-130`,
+`:215-231`, `:92`, `:108`
+`EraseIndex` recursively walks the entire tree doing a `std::remove` per node, and
+`Update` is implemented as `Remove` + `Insert` (`:128-129`), so a single bounds change
+is O(total stored items). Entries are tombstoned (`m_entries[index].alive = false`)
+and never compacted, so `m_entries` grows without bound under streaming churn while
+`m_count` (`:410-416`) only reports the live subset.
+**Fix:** (a) store each node's item list in a small-vector with swap-erase, or keep a
+`unordered_map<uint32_t, nodeIndex>` per entry for O(1) erase; (b) add `Compact()`
+that rebuilds `m_entries`/`m_indexById` when `dead/(dead+live) > 0.25`.
+
+### P-15 (HIGH) Navigation rebuilds the grid and 590 KB of A* scratch on every call
+**File:** `F:\AG3D\AG3dC++\src\World\Pathfinding\v22\GridNav.cpp:337-342`,
+`:32-37`, `:169-172`
+```cpp
+std::vector<Vector2> FindPath(const ag3d::pcg::CityRoadGrid& roadGrid, ...) {
+    Grid grid(cfg);                 // :339 — 256x256 = 65 536 cells allocated + :37 .assign() again
+    grid.BuildFromRoadGrid(roadGrid);   // :340 — rasterises every road segment
+    return FindPath(grid, startWorld, goalWorld, rng);
+}
+// and inside AStarSearch:
+std::vector<std::int32_t> gScore(cellCount, INT32_MAX);   // :170
+std::vector<std::int32_t> parent(cellCount, -1);          // :171
+std::vector<bool>        closed(cellCount, false);        // :172  (~590 KB per call)
+```
+**Impact:** the convenience overload costs a full grid rasterisation + three full-grid
+allocations/zero-inits per call, i.e. milliseconds per path. Today it is only reached
+from `v22k_nav_tests.cpp` and `docs\NAV_v22.md` — it is a **landmine** for the
+gameplay integration that `GridNav.h:101` promises.
+**Fix:** cache the built `Grid` keyed by a road-grid revision (the `FNVHash()` at
+`:122-129` was clearly intended for this and is currently unused); reuse
+`gScore`/`parent`/`closed` via thread_local or member scratch buffers; keep the
+per-call allocation only in the test path.
+### P-16 (LOW) `PathCache` is a linear-scan "LRU" that never evicts hot entries
+**File:** `F:\AG3D\AG3dC++\src\World\Pathfinding\v22\GridNav.cpp:275-312`
+`Lookup` (`:279-291`) and `Insert` (`:293-301`) are linear scans; eviction is a
+linear `std::min_element` over `accessCount` (`:302-310`). The comment says
+"least-recently-used (lowest accessCount; ties -> oldest)" — but `accessCount` is a
+monotonically increasing per-entry counter, so the criterion is actually
+*least-frequently-used*, and an entry that was popular early stays forever while a
+repeatedly-needed neighbour is evicted. `Lookup` also copies the entire path out
+(`:285`, the comment says this is to survive `cache_` reallocation).
+**Fix:** either use the documented LRU properly (a per-query `stamp`/generation
+counter, or an intrusive list) or rename to `FrequencyCache`; store
+`std::shared_ptr<const Path>` so `Lookup` can return without a copy, and back the
+index with `unordered_map<uint32_t, ...>`.
+
+### P-17 (LOW) Heuristic is weaker than the documented octile distance
+**File:** `F:\AG3D\AG3dC++\src\World\Pathfinding\v22\GridNav.cpp:180-189`; unused
+constants at `F:\AG3D\AG3dC++\src\World\Pathfinding\v22\GridNav.h:92-94`
+```cpp
+// Admissible octile heuristic (scaled x1000): h = 1000*max + 412*min
+// (D=1000 axis, D2=1412 diagonal: h = D*(dx+dy) + (D2-2D)*min).
+return (std::max(dx, dz) * 1000) + (std::min(dx, dz) * 412);   // :187-188
+```
+`1000*max + 412*min` is **admissible** (it underestimates the true octile distance
+`1000*(dx+dz) + 412*min`) but it is a much weaker bound, so A* expands far more nodes
+than intended. `GridNav.h:92-94` declares `kOctileDiagonal` / `kOctiteAxis`
+("kOctite" typo) that nothing consumes.
+**Fix:** `h = 1000*(dx + dz) + 412*min(dx,dz)`, and delete or actually use the
+`kOctile*` constants.
+
+### P-18 (LOW) Brush passes pay `sqrt` + `exp` per cell and recompute the radius 4x
+**File:** `F:\AG3D\AG3dC++\src\World\Terrain\TerrainSystem.cpp:249-336`
+`float dist = std::sqrt(dx*dx + dz*dz); if (dist > size) continue;` appears in all
+four brush branches (`:257`, `:276`, `:295`, `:331`) and `radiusCells` is recomputed
+at `:248`, `:267`, `:286`, `:322`. The `sqrt` is only used for the radius reject test;
+the Gaussian falloff needs `dist^2` anyway.
+**Fix:** `const float distSq = dx*dx + dz*dz; if (distSq > size*size) continue;`
+then `std::exp(-distSq / (size*size))`; hoist `radiusCells` above the branch.
+(The "Smooth" branch also copies the whole chunk heightmap at `:285` — that is
+necessary, but note it is an allocation per brush application.)
+
+### P-19 (LOW) Two object-constant upload paths, one of them rebuilding the matrix
+**Files:** `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:12096-12034` (cached world +
+AABB per entity) and `:12165-12176` vs `:12179-12189`
+`applyObject` (`:12165`) rebuilds `MakeWorldMatrix(...)` for every call while
+`applyObjectMatrix` (`:12179`) reuses the cached `Entity::world`. The
+precompute loop at `:12096-12034` already pays a matrix multiply plus an eight-corner
+AABB transform per entity per frame.
+**Fix:** make every draw path use `applyObjectMatrix`; in the precompute loop, derive
+the world AABB from the transformed centre + transformed extents (3 XM ops) instead
+of 8 `XMVector3Transform`, and skip entities that are culled this frame.
+
+---
+
+## ROUND 13 — CORRECTNESS / CONTRACT
+
+### C-01 (MED) Out-of-grid road segments smear walkable cells onto the grid border
+**File:** `F:\AG3D\AG3dC++\src\World\Pathfinding\v22\GridNav.cpp:50-51`, `:69-70`
+```cpp
+const auto [c0x, c0z] = WorldToGrid(cx - radius - half, cz - radius - half);
+const auto [c1x, c1z] = WorldToGrid(cx + radius + half, cz + radius + half);
+```
+`WorldToGrid` (`:107-114`) **clamps** to `[0, width-1]`. A segment that lies wholly
+outside the grid (or straddles the boundary) therefore collapses to a one-cell-wide
+stripe pinned to the border, and the `<= radius + half` test at `:61`/`:80` then
+marks cells that contain no road as `Walkable`. Nav agents walk into walls at the
+city edge.
+**Fix:** make `WorldToGrid` report out-of-range (`kInvalidIndex`-style) instead of
+clamping when used as a build-time bound, or skip the segment when
+`c0x > c1x || c0z > c1z` before the clamp.
+
+### C-02 (LOW) `SpatialOctree::Update` silently leaves a stale entry on bounds rejection
+**File:** `F:\AG3D\AG3dC++\src\World\Streaming\SpatialOctree.cpp:115-130`
+```cpp
+const Aabb normalized = NormalizeBounds(bounds);
+if (!m_tuning.bounds.Contains(normalized)) return false;   // :122-123 — old entry stays indexed
+```
+When an object moves outside the root AABB the update is rejected but the **old**
+bounds remain in the tree and in `m_indexById`, so the spatial index silently
+disagrees with the caller's state (and the caller only sees `false`).
+**Fix:** document/enforce the tri-state, or remove the entry (returning
+`kRejectedRemoved`) so the caller can decide; consider growing the root bounds
+instead (`WorldStreamer::RebuildIndex:189-195` already grows to the union of all
+entity bounds).
+
+### C-03 (LOW) `IsValid` is weaker than the writer's own checks
+**File:** `F:\AG3D\AG3dC++\OpenWorldProject.cpp:11-29` (global/camera only) vs
+`:49-64` (per-model) and `:243-249` (loader-side per-model)
+`IsValid` omits `path.empty()`, `uniformScale`, `textureTiling`, `yawDegrees`,
+`visible`/`useLPPE`. The save path re-validates them inline (`:37`, `:49-64`) so
+`.agproj` files are safe today, but `IsValid` is the natural gate for any *other*
+producer (net/editor/undo) and it will not catch them.
+**Fix:** fold the per-model loop into `IsValid` and keep the inline loop only for
+the per-record error message.
+
+### C-04 (LOW) `LPPEMesh::SelectLevel` has an unchecked monotonicity assumption
+**File:** `F:\AG3D\AG3dC++\LPPE.cpp:433-456`
+The loop keeps the **last** level whose `maxGeometricError * pixelsPerWorldUnit <=
+maxErrorPixels`, i.e. the coarsest acceptable LOD — that is correct *only if*
+`LPPELevel::maxGeometricError` is non-decreasing with the level index (`LPPE.h:30-38`).
+Nothing builds, checks or tests that invariant.
+**Fix:** assert it in `BuildFromSubMeshes` (`:483-...`, where the levels are filled)
+and add a golden-pin test; replace the linear scan with `std::upper_bound` over the
+error array (levels <= 16, so the win is small, but the invariant is the important
+part). *Correction to the earlier working note:* the missing `break` is intentional,
+not a bug — `SelectLevel` is supposed to land on the coarsest acceptable level.
+
+### C-05 (LOW) `textureCache["__white"]` uses `operator[]` on a `unique_ptr` map
+**File:** `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp:3432-3433`
+`textureCache.count("__white") && textureCache["__white"]->error.c_str()` is safe
+today only because `&&` short-circuits; `operator[]` on a
+`map<string, unique_ptr<...>>` inserts a null entry if the guard is ever reordered
+or refactored, and it double-hashes on the success path.
+**Fix:** `auto it = textureCache.find("__white"); if (it != textureCache.end() && it->second) ...`
+(matching `CreateTexture:4249` and `LoadTexture:4452`).
+
+---
+
+## DETERMINISM
+
+### D-01 (MED) Five divergent copies of the same xorshift32 RNG
+**Files / lines:**
+- `F:\AG3D\AG3dC++\src\Core\Math\AGMath.h:872-907` (the authority)
+- `F:\AG3D\AG3dC++\src\AI\AIMath.h:142`
+- `F:\AG3D\AG3dC++\src\Environment\Atmosphere\AtmosphereMath.h:236`
+- `F:\AG3D\AG3dC++\src\Gameplay\Weapons\GameplayMath.h:181`
+- `F:\AG3D\AG3dC++\src\PCG\BuildingGenerator.cpp:111-140` (second, ad-hoc `Rng`)
+The streams happen to match today (all are xorshift32 `13/17/5`, all remap seed 0 to
+`0x6D2B79F5u`, and `Rng::NextFloat()` == `DeterministicRng::NextFloat01()` both use
+the low 24 bits), but the **default seeds differ** (`0x9E3779B9u` in
+AGMath/AIMath/AtmosphereMath/GameplayMath, vs. value-initialised members that land
+on `0x9E3779B9u` in `AudioV22.h:146`, `PickupSpawner.h:220`, `WeatherSystem.h:224`,
+but `{}`-style defaults are easy to break), and nothing pins the byte-for-byte
+equality. Any drift silently desynchronises PCG, traffic, weather, audio and weapons.
+**Fix:** keep exactly one definition in `AGMath.h`; the other four become
+`using ag3d::DeterministicRng;` aliases (or a `static_assert` on the first 16
+outputs for 3 fixed seeds). Add `v22r_m02_tests.cpp`-style golden pins that assert
+`DeterministicRng{0}` -> `0x6D2B79F5u` state and the documented output stream.
+
+### D-02 (LOW) PCG derives seeds with ad-hoc constants instead of `HashCombine`
+**File:** `F:\AG3D\AG3dC++\src\PCG\BuildingGenerator.cpp:1519`, `:1698`, `:3866`
+`Rng rng(seed ^ 0x51ed270bu)`, `Rng rng(seed ^ 0x27d4eb2du)`,
+`Rng rng(params_.seed ^ (0x9e3779b9u * (damageCounter_ + 1)))` bypass the shared
+`HashCombine` (`AGMath.h:864`). The documented "same seed -> same city" property still
+holds for the top-level `Rng(params.seed)` at `:595`/`:4090`, but pre-damage state and
+post-damage state follow two different derivations, so a replayed
+`damageCounter_` is not guaranteed to reproduce.
+**Fix:** route all derivations through `HashCombine`/`Hash32` and add a determinism
+test that rebuilds a damaged building twice from the same seed + damage count.
+
+---
+
+## DEAD / NON-COMPILING SHIPPED SOURCES
+
+### X-01 (MED) `FoliageSystem.cpp` cannot compile and is in no build target
+**File:** `F:\AG3D\AG3dC++\FoliageSystem.cpp` (106 lines); header
+`F:\AG3D\AG3dC++\FoliageSystem.h:24-33`
+Errors, line by line:
+- `:33` `FoliageSystem::WorldToCell(...)` and `WorldPartition::WorldToCell({x, z})` — neither is declared.
+- `:34` `random<double>()` — undeclared.
+- `:36` `type.id` — `FoliageType` (`FoliageSystem.h:24-33`) has **no** `id` member.
+- `:68-69` `randomDouble()`, `randomUniform(...)` — undeclared as members; the file's own
+  `randomUniform` (`:103-105`) calls a two-argument `randomDouble(0.0f, 1.0f)` while
+  call sites pass none.
+- `:96` `clearAll()` vs the declared `ClearAll()` (`FoliageSystem.h:10`).
+- `:4` `#include <random>` is unused; no `imgui.h` include for `:86-99`.
+Target membership: `CMakeLists.txt:161` builds only
+`src/World/Foliage/ProceduralFoliageSystem.cpp`; the root `FoliageSystem.cpp` appears
+in **no** target. Its `RenderInstanced` (`:43-61`) also copies the entire instance
+vector and sorts it with a `sqrt` in the comparator on every call, and
+`PlaceFoliage` (`:74-76`) uses `erase(begin())` (an O(n) shift).
+**Fix:** delete `FoliageSystem.cpp` + `FoliageSystem.h`, or move both under a
+`legacy/` directory that no target globs.
+
+### X-02 (LOW) `docs\FIXLIST_v22.md` points at line numbers that do not exist
+**File:** `F:\AG3D\AG3dC++\docs\FIXLIST_v22.md:46`
+`| F-22 | MEDIUM | AG3dC++/FoliageSystem.cpp:654,688 | Replace random with DeterministicRng |`
+— the file is **106** lines. `docs\REVIEW_v22_b12.md:84` cites `:663-681`, `:636-660`,
+`:693-696`, `:716` for the same file; all are out of range (they describe a longer
+predecessor revision). Related: `docs\REVIEW_v22_b12.md:67` cites
+`TerrainSystem.cpp (root):141-147` but the root file is **99** lines.
+**Fix:** renumber the doc findings against the current files, or drop the entries now
+that X-01 removes the target.
+
+### X-03 (LOW) Root `TerrainSystem.cpp` / `WorldPartition.cpp` are in no build target
+**Files:** `F:\AG3D\AG3dC++\TerrainSystem.cpp` (99 lines),
+`F:\AG3D\AG3dC++\WorldPartition.cpp` (360 lines)
+`CMakeLists.txt` references only `src/World/Terrain/TerrainSystem.cpp:138`; neither
+root file is listed in any `add_library`/`add_executable`. They are kept alive only
+by the docs. (`hybrid_engine.cpp` *is* built — `CMakeLists.txt:198` — but it is a
+mock-era engine, 253 lines, with a mock ImGui namespace; only
+`docs\INTEGRATION_v22.md:388` and `docs\REVIEW_v22_c02.md:86` treat it as engine code.)
+**Fix:** delete or `legacy/`-gate all three, and fix the doc references so nobody
+ports from `hybrid_engine.cpp:5484-5541` as if it were the shipping vehicle model.
+
+### X-04 (INFO) Hygiene: `#include <tuple>` inside a namespace
+**File:** `F:\AG3D\AG3dC++\LPPE.cpp:18`
+`#include <tuple>` sits between `ShouldBuildLPPE` and the anonymous namespace, i.e. an
+include at namespace scope in the middle of a translation unit. Harmless, but it is the
+kind of ordering that breaks when a header starts using `std::apply`.
+**Fix:** move to the include block at `:1-12`.

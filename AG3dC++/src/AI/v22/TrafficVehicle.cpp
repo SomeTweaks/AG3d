@@ -264,8 +264,10 @@ void TrafficNetwork::Rebuild() {
             const Vector3 travel =
                 Normalize(base.back() - base.front(), Vector3{0.0f, 0.0f, 1.0f});
             const Vector3 right = RightNormal(travel);
+            // Lane 0 is the right most lane of the group (right hand traffic),
+            // the following lanes are placed further to the left.
             const float offset =
-                (static_cast<float>(k) - (static_cast<float>(count) - 1.0f) * 0.5f) *
+                ((static_cast<float>(count) - 1.0f) * 0.5f - static_cast<float>(k)) *
                 m_tuning.laneSpacing;
             if (Absf(offset) <= kTrafficEpsilon) {
                 continue;
