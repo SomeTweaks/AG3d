@@ -190,6 +190,23 @@ void PurpleBulbColour(float out[3]) {
     Set3(out, 0.55f, 0.15f, 0.95f);
 }
 
+// Sun-bleached Miami pastel wall palette (high value, low chroma). One shared
+// table keeps facade tints, plinths and the shader-side stucco classifier in
+// agreement; the variant is taken from the deterministic seed stream.
+void PastelWall(uint32_t variant, float out[3]) {
+    static const float palette[8][3] = {
+        {0.95f, 0.74f, 0.68f},  // coral
+        {0.74f, 0.91f, 0.86f},  // seafoam
+        {0.96f, 0.90f, 0.66f},  // butter
+        {0.82f, 0.78f, 0.95f},  // lavender
+        {0.70f, 0.88f, 0.94f},  // sky aqua
+        {0.96f, 0.83f, 0.78f},  // peach
+        {0.88f, 0.94f, 0.80f},  // pistachio
+        {0.94f, 0.88f, 0.92f}   // blush lilac
+    };
+    Copy3(palette[variant & 7u], out);
+}
+
 }  // namespace
 
 namespace detail {
