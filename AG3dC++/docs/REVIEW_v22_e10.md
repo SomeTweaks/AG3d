@@ -127,3 +127,96 @@ MissionRunner 2-point fallback. Not yet added to CMake/ctest.
 AG3dC++\v22r_e10_tests.cpp (new): 7 test functions, renderer-free, same
 Check() convention as *_tests.cpp. Follow-up: add to CMakeLists/ctest and
 compile with the existing test toolchain.
+
+## Round 2 - security review
+
+Files: ModelImporter.cpp, ProjectSerializer.{h,cpp}, SceneSerializer.cpp,
+AudioV22.cpp, GridNav.cpp, InteractiveWorldMap.cpp (+ BaseBuilding.cpp and
+WeaponTuningV22.cpp already covered above under C1/H1).
+
+- S-2a. ImportMaterialContext::LoadAGMAT - src\Assets\ModelImporter.cpp
+  L146-148: count read from the file and passed straight to resize() with no
+  cap and no stream-state check; a failed extraction leaves count
+  uninitialized. DoS (huge/negative resize) and uninitialized-memory risk.
+  Fix: validate 0 <= count <= 4096, check f >> count, reject on stream fail.
+- S-2b. ParseOBJ - src\Assets\ModelImporter.cpp L48-53: face indices
+  (vi[i]-1) are pushed unvalidated; negative or >= verts.size() indices flow
+  into mesh.indices and will OOB downstream when a buffer is built. Fix:
+  reject faces referencing vertices outside [0, verts.size()).
+- S-3. EngineSettings raw memcpy - ProjectSerializer.cpp L601-605: memcpy of
+  an untrusted payload into EngineSettings (POD today, no pointers, so not
+  memory-unsafe, but every field is attacker-controlled and unvalidated:
+  negative target_fps etc.). Also BuildArchive L568-570 uses a 256-byte
+  stack buffer for sizeof(EngineSettings): the struct currently fits
+  (~230 B) but any growth silently truncates (Serialize returns 0 and the
+  section is saved empty). Fix: static_assert(sizeof(EngineSettings) <= 256)
+  plus range-check the fields on load; treat bytes_written == 0 as an error.
+- S-7. InteractiveWorldMap::LoadMap - src\World\Map\InteractiveWorldMap.cpp
+  - L83-85: unvalidated count -> resize(count); no cap, no stream check.
+  - L87-90: unbounded labelLen -> resize + read; failbit ignored; LoadMap
+    returns true on truncated files.
+  - L72-74 (SaveMap): raw struct writes leak ABI padding bytes into the file
+    and are non-portable.
+  Fix: validate counts, size strings, check stream state after every read,
+  serialize fields explicitly.
+- SceneSerializer.cpp: no exploitable issue found. Magic/version checked,
+  all counts capped (L17-28), heights/paint/splatmap sizes pinned, AGPAK
+  directory entries range- and overlap-validated (L929-951), payload size
+  must match header (L685). Good reference implementation.
+- AudioV22.cpp: handles bounds-checked everywhere, filters clamp their own
+  state, no allocation in the render loop. Two nits: a moved-from
+  ProceduralAudioEngine has null m_impl (L984 would crash on post-move
+  Reset/Step); stats.activeVoices reflects only the last sample of a block.
+- GridNav.cpp: bounds-checked; nits: PackCellKey (L25) aliases coordinates
+  >= 65536 (cache collisions); PathCache::Insert (L301) with maxEntries_==0
+  behaves as a capacity of 1 because of the !cache_.empty() bypass.
+
+## Round 3+ - follow-up files (exhausted)
+
+- R3-1. SpatialSpline.cpp verified: the p[p.size()] OOB that MissionRunner.h
+  L30-37 warns about does NOT exist in the current code - PointOnSegment/
+  TangentOnSegment L173/L210 fall back to p[p.size()-1], which is safe for a
+  2-point spline. The MissionRunner.h comment is stale (and its 2-point
+  workaround is unnecessary but harmless). Related: AddEvent (L145-154)
+  drops t and its sort comparator is `return false` (documented); GetSegment
+  (L126-138) maps segment indices wrongly (pidx=i/2) - low impact.
+- R3-2. BuoyancyV22.cpp: clean. Restoring wave-follow torque sign is correct;
+  KE metric is consistent with the diagonal inverse inertia; substeps are
+  bounded; no NaN paths found.
+- R3-3. TrafficVehicle.cpp - F-T1 (functional bug): TrafficLane::groupMembers
+  is declared (TrafficVehicle.h L196) and read (UpdateLaneChange, cpp
+  L969/L976) but is NEVER populated anywhere in the codebase, so
+  groupMembers.size() < 2 always holds and lane changes are completely dead.
+  Fix: in TrafficNetwork::Rebuild(), assign lane.groupMembers = m_groups[g]
+  inside the group-metadata loop (cpp L352-358).
+  Also: public accessors LanePoint/LaneTangent/LaneLength/ProjectOntoLane/
+  DistanceToLane/LaneCurvature (L463-528) index m_lanes[lane] without a
+  bounds check, unlike the rest of the API - harden or document.
+- R3-4. PropDestruction.cpp - PD-1: CheckBreak is const but mutates
+  m_crackProgress (L34) via `mutable float m_crackProgress` (PropDestruction.h
+  L66): a damage *query* advances the crack state, so render-side previews or
+  double evaluation corrupts gameplay state. Fix: make CheckBreak pure and
+  expose an explicit AccumulateCrack()/ApplyBendImpulse (which already
+  duplicates the logic at L45-52).
+- R3-5. VehicleHandling.cpp - VH-1/VH-2: the whole TU is a placeholder:
+  hardcoded `static const float dt = 0.016f` (L11), "Assume m_currentSpeed
+  member exists" (L12), turnRadius*dt used as BOTH an angle increment and a
+  linear wheel step (L16-21), wheels moved in X/Y instead of the XZ plane,
+  and std::cout per call (L23) - violates the engine's no-IO-in-simulation
+  contract. Fix: implement properly against Suspension/VehicleDamage or drop
+  the TU from the build until real.
+
+## Summary
+
+- 21/21 src\Gameplay files reviewed (round 4), 7 security-relevant files
+  (round 2), 5 follow-up files (round 3+). ~40 findings logged, of which:
+  - 3 critical: C1 BaseBuilding save OOB/corruption, C2 BallisticSim::Spawn
+    UB on empty pool, C3 ProceduralAnimator uncompilable.
+  - 1 high (security): H1 WeaponTuningV22 text parsers read past the buffer.
+  - Security: S-2a/b, S-3, S-7 (unvalidated counts/labels/indices).
+  - Functional: F-T1 traffic lane changes dead; PD-1 const query mutates
+    state; M1-M7 gameplay quirks.
+  - New regression tests: AG3dC++\v22r_e10_tests.cpp (not yet wired into
+    CMake/ctest - follow-up for the fix agent).
+- Recommended fix order: C1, C2, H1, S-7, S-2a/b, F-T1, PD-1, C3/VH (delete
+  or rebuild the two stub TUs), then the M-tier items.

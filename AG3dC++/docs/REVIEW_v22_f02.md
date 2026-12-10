@@ -131,14 +131,14 @@ Suggested CMake wiring: mirror the existing `v22*_tests` target (`add_executable
 - Good: 2 GB per-asset cap (`:5441-5446`), duplicate-entry rejection in `SaveAssetPackage`, `kMaxStringLength`
   and count-vs-stride guards in `ProjectSerializer`.
 
-## ROUND 6 — threading
+## ROUND 7 — threading
 
 - **T-01 (good)** cloud-noise generation (`EditorApp.cpp:3648-3667`) spawns `min(hardware_concurrency, 8)`
   worker threads writing disjoint Z slices and joins them on both the success and the `std::system_error`
   path. No detached threads anywhere in `src\` (grep); the only other thread declaration (`WorldPartition`) is
   in the not-built legacy file.
 
-## ROUND 7 — resource lifecycle / lifetime
+## ROUND 8 — resource lifecycle / lifetime
 
 - **R-04 (NEW, Medium — stale state + latent UB) `EditorApp.cpp:9579-9595`, `:9867-9880`.**
   `pendingWaterImpacts` / `pendingSandDeposits` hold `const Entity* source` pointers into the `entities`
@@ -157,3 +157,37 @@ Suggested CMake wiring: mirror the existing `v22*_tests` target (`add_executable
 - **R-06 (good)** retired GPU meshes are released after `kFrameCount` frames
   (`retiredTerrainMeshes`, `:7756-7760`, `:7910-7916`), upload-heap Map/Unmap pairs are balanced in
   `Shutdown`, and the frame-index writes are guarded (`:13203`).
+
+---
+
+## ROUND 9+ — closing rounds (UI pairing, shader verification, tool panels)
+
+- **U-01 (good)** ImGui Begin/End pairing in `EditorApp.cpp` is balanced in every panel audited
+  (`DrawMenuBar` `:9999-10074`, `DrawOutliner` `:10084-10151`, `DrawRightPanel` `:10161-10208`,
+  `DrawScenePanel` `:10836-11053`, `DrawContentBrowser` `:11497-11525`); early-return paths call `End()`.
+- **S-10 (good) `src\Shaders\PostProcess.hlsl:780-802` + `AG3DCommon.hlsli:53-70`** — the "single-pass ACES,
+  no double gamma" claim in the v22 changelog verifies: the scene renders into a linear
+  `R16G16B16A8_FLOAT` target, `Tonemap()` (documented as RRT+ODT, output already display-referred) is applied
+  exactly once, the result is `saturate()`d straight into the UNORM backbuffer, and FXAA runs afterwards on
+  the LDR target. No stray `pow(1/2.2)` remains in the chain. `PostV2.hlsl:576` follows the same pattern.
+- **T-02 (extends S-03) `src\Editor\Tools\WheelSlicer.cpp:226, 272, 305, 342, 351`** — the OBJ slicing tool
+  indexes `mesh_vertices[...]` with parsed indices and no bounds check (same class as `ModelImporter.cpp:52`).
+  Include it in the S-03 fix.
+- **V-01 (good)** `OpenWorldProject.cpp` load path is the strongest validator in the tree: magic + version
+  range, per-section count caps, `std::isfinite` on every numeric, terrain-size cross-check, and rejection of
+  trailing data (`:1641-1821` in dump1). Use it as the reference for the `.AGSC`/`.agmat` fixes above.
+
+## Round f02 summary
+
+- Rounds completed: dump read-through (1-3), PERF over `src\` + editor (6), security (2), determinism (3+),
+  build hygiene (4), path/IO security (5), threading (7), resource lifecycle (8), UI/shader/tool panels (9+).
+- New findings: **P-01** (per-frame `getenv` regression), **P-08/H-02** (`std::cout` + fixed `dt` in a shipped
+  DLL), **S-02** (`Sanitize()` accepts NaN/Inf — reachable from `.rehuman`), **S-08** (arbitrary file read via
+  scene asset paths), **R-04** (impacts replay forever + stale `Entity*`), **D-04** (`SplineEvent` drops its
+  time, `QueryRadius` ignores `max_t`), **H-01** (non-compiling legacy files in the tree).
+- Still open from the baseline: S-03 (`ModelImporter`), S-04 (`EngineSettings` parse), S-06 (texture upload
+  bounds), P-03/P-04/P-05 (mid-frame GPU upload amortization, dust sort key, sand-LOD rebuild), D-01/D-02/D-03,
+  C-01..C-04.
+- Closed and verified: S1 (the `0xC0000374` double-free), the ProjectSerializer TODO, the three per-frame
+  allocation items of the baseline §4, the per-frame `getenv` in `EditorMain`.
+- Tests: `v22r_f02_tests.cpp` (8 test functions; two checks intentionally "OPEN" until S-02 and D-04 are fixed).

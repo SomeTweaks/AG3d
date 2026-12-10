@@ -289,12 +289,28 @@ void TestPopulationSpawnerBounds() {
     }
     Check(separated, "spawner should honour the separation radius");
 
-    // Culling: moving the viewer far away retires everything.
+    // Culling: moving the viewer far away must retire the old population. The
+    // spawner re-populates around the NEW viewer, so the invariant is that no
+    // entity survives near the old one and every survivor is within the spawn
+    // radius of the new viewer.
     SpawnView far = view;
     far.position = {0.0f, 0.0f, -4000.0f};
-    spawner.Update(1.0f / 60.0f, far);
-    Check(spawner.Entities().empty(),
-          "entities beyond the despawn radius should be removed");
+    for (int step = 0; step < 4; ++step) {
+        spawner.Update(1.0f / 60.0f, far);
+    }
+    bool stale = false;
+    bool tooFar = false;
+    for (const AmbientEntity& entity : spawner.Entities()) {
+        if (LengthSquared(entity.position - Vector3{0.0f, 0.0f, 0.0f}) < 1.0f) {
+            stale = true;
+        }
+        if (LengthSquared(entity.position - far.position) >
+            (tuning.spawnRadius + 1.0f) * (tuning.spawnRadius + 1.0f)) {
+            tooFar = true;
+        }
+    }
+    Check(!stale, "entities near the abandoned viewer must be culled");
+    Check(!tooFar, "survivors must be re-spawned around the new viewer");
 }
 
 // ============================================================================
@@ -852,14 +868,14 @@ void TestObjFaceIndexGuard() {
 }
 
 void TestObjAttributeIndexGuard() {
-    Check(ValidObjAttributeIndex(0, 8), "index 0 should be accepted");
-    Check(ValidObjAttributeIndex(8, 8), "index == count should be accepted");
+    Check(ValidObjAttributeIndex(1, 8), "first attribute index should be accepted");
+    Check(ValidObjAttributeIndex(8, 8), "last attribute index should be accepted");
     Check(!ValidObjAttributeIndex(-1, 8),
           "negative attribute index must be rejected (size_t wrap)");
     Check(!ValidObjAttributeIndex(9, 8),
           "attribute index past the list must be rejected");
-    Check(!ValidObjAttributeIndex(0, 0),
-          "no attribute index is valid for an empty list");
+    Check(!ValidObjAttributeIndex(0, 8),
+          "attribute index 0 must be rejected (1-based)");
 }
 
 void TestAgmatCountGuard() {

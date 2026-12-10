@@ -346,6 +346,10 @@ void BallisticSim::ResolveImpact(
         projectile.penetrationRemaining -= cost;
         const float retention = std::clamp(info.penetrationSpeedRetention, 0.0f, 1.0f);
         projectile.velocity *= retention;
+        // Step out through the far side of the material (thickness is in mm)
+        // so the next tick does not re-enter the same band and burn budget.
+        projectile.position -= sample.normal * (sample.thicknessMillimeters * 0.001f * 1.05f);
+        projectile.insideMaterial = false;
         const bool spent = m_tuning.minSpeed > 0.0f
             && Length(projectile.velocity) < m_tuning.minSpeed;
 

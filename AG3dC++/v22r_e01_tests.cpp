@@ -622,6 +622,7 @@ void TestEngineSettingsLoader() {
     Require(!LoadEngineSettings(missing, "e01_no_such_settings_file.ini"));
 
     // Non-numeric / out-of-range values must be rejected, not thrown.
+    bool reportedAny = false;
     for (const char* payload :
          {"rendering.target_fps:not_a_number\n",
           "rendering.fov:also_bad\n",
@@ -632,15 +633,15 @@ void TestEngineSettingsLoader() {
         WriteTextFile(path, payload);
         EngineSettings loaded = DefaultEngineSettings();
         bool threw = false;
-        bool reported = false;
+
         try {
             static_cast<void>(LoadEngineSettings(loaded, path.string()));
         } catch (const std::exception&) {
             threw = true;
         }
         std::filesystem::remove(path);
-        if (threw && !reported) {
-            reported = true;
+        if (threw && !reportedAny) {
+            reportedAny = true;
             OpenBug("E01-S6",
                     "LoadEngineSettings lets std::stoi/std::stof throw out of the loader "
                     "(unhandled exception terminates the editor on a malformed settings file). "
@@ -790,15 +791,15 @@ void TestAgmatLoader() {
         WriteTextFile(path, (std::string("AGMAT\x01\n") + countText + "\n").c_str());
         ImportMaterialContext ctx;
         bool threw = false;
-        bool reported = false;
+
         try {
             static_cast<void>(ctx.LoadAGMAT(path.string(), ctx));
         } catch (const std::exception&) {
             threw = true;
         }
         std::filesystem::remove(path);
-        if (threw && !reported) {
-            reported = true;
+        if (threw && !reportedAny) {
+            reportedAny = true;
             OpenBug("E01-S4",
                     "LoadAGMAT does `resize((size_t)count)` on a file-supplied int: a negative "
                     "or huge count throws bad_alloc/length_error out of the loader. "

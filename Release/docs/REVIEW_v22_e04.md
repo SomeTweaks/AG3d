@@ -1,4 +1,4 @@
-﻿# AG3D v22 e04 Review Report
+# AG3D v22 e04 Review Report
 
 **Scope:** CORE round 3 - `AG3dC++\src\Core` (all 14 files), plus full dump
 re-read (`Release\dumps\dump1.txt`, `dump2.txt`, `dump3.txt` - 46,626 /
@@ -270,3 +270,49 @@ order:
 Security verdict: no memory-unsafety found in Core parsing (all reads
 bounds-checked); the realistic risks are DoS-by-allocation (SS1) and
 path-based file access (SEC-1).
+
+## ROUND 3 - Cross-cutting consistency sweep
+
+- Link-level check: all functions declared in Core headers are defined.
+  Exception already reported as RC1 (RockstarCamera members undefined).
+- Include hygiene: `SpatialSpline.cpp:75` uses `std::numeric_limits` but
+  includes only `<algorithm>/<cmath>`; it compiles only because
+  `SpatialSpline.h` transitively includes `<limits>` via AGMath.h. Fragile -
+  add `<limits>`.
+- Duplicate agproj sections: `LoadArchive` accepts two sections with the
+  same id; `FindSectionPayload` returns the first and the rest are silently
+  ignored (`ProjectSerializer.cpp:512-525`). Not exploitable, but
+  undocumented - either reject duplicates on load or document
+  first-wins semantics.
+- `QualityPreset` "safe to memcmp" claim (`QualityPresets.h:96-97`) ignores
+  trailing struct padding; copy operations may copy padding indeterminately.
+  Field-wise compare is safer than the documented memcmp.
+- `EngineSettings.h:4` includes `<fstream>` in a header (compile-time cost
+  for every includer); the save/load pair could move to a .cpp.
+- SceneSerializer constant `16777216` (`SceneSerializer.cpp:406`) is an
+  undocumented stand-in for `4096 * 4096`; name it.
+
+## ROUND 4 - Exhaustion confirmation
+
+`src\Core` fully covered: 14/14 files read end-to-end (EngineTypes.h,
+AGMath.h, RockstarCamera.{h,cpp}, SpatialSpline.{h,cpp},
+EngineSettings.{h,cpp}, QualityPresets.{h,cpp}, SceneSerializer.{h,cpp},
+ProjectSerializer.{h,cpp}); every declaration cross-checked against its
+definition; all load paths traced to their single production consumer
+(EditorApp.cpp); no further Core-scope defects found beyond the findings
+above. Dumps 1-3 fully inventoried (257 files) and drift-verified against
+disk. Round 4 closes the audit: exhausted.
+
+## Summary
+
+20 findings: 3 HIGH (S1 spline endpoints, A1 view/proj handedness,
+E1 throwing settings loader), 8 MEDIUM/MEDIUM-HIGH (S2, S3, S4, A2, E2,
+PS1, SS1, SEC-1), 8 LOW (A3, E3, Q1, PS2, PS3, SS2, RC1, SEC-2),
+1 INFO (SEC-3). Highest-priority fixes:
+(1) SpatialSpline clamped-window correction (S1, S4), (2) count-bound
+allocation limits in SceneSerializer (SS1), (3) path validation for scene
+asset references (SEC-1), (4) exception-safe settings loader (E1), (5)
+LookAt/projection contract decision (A1). Test harness
+`v22r_e04_tests.cpp` (135 checks / 9 documented deviations) should be
+folded into the CMake test target so the A1/S1/E1 regressions fail CI
+until fixed.

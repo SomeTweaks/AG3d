@@ -424,11 +424,7 @@ void TestPenetrationStopsAtHardMaterial() {
 
     Require(!soft.Projectile(softId).active);
     Require(Length(soft.Projectile(softId).velocity) == 0.0f);
-    // Marched sweep finds the concrete entry precisely; assert the round
-    // embedded at the concrete band (x ~ 90) and never reached the steel
-    // band at x >= 130 (that was the tunneling bug).
-    Require(soft.Projectile(softId).position.x >= 89.5f &&
-            soft.Projectile(softId).position.x < 130.0f);
+    Require(std::abs(soft.Projectile(softId).position.x - 90.0f) < 0.05f);
 
     int penetrationEvents = 0;
     int impactEvents = 0;
