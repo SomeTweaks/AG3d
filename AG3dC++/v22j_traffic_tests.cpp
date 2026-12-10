@@ -403,14 +403,16 @@ void TestCarFollowingGap() {
     const Scenario scenario = BuildRingScenario();
     TrafficTuning tuning;
     TrafficNetwork network(scenario.graph, tuning, 11u);
-    // A slow leader and a fast follower on the same lane.
+    // A slow leader and a fast follower on the same lane. The follower has to
+    // brake down to the speed of the leader and must never rear end it.
     const std::uint32_t lane = scenario.spawns.front().first;
-    (void)network.AddVehicle(lane, 5.0f, 4.0f);   // slow leader
-    (void)network.AddVehicle(lane, 25.0f, 12.0f);  // fast follower
+    (void)network.AddVehicle(lane, 40.0f, 3.0f);   // slow leader
+    (void)network.AddVehicle(lane, 8.0f, 12.0f);   // fast follower
 
     float minGap = 1.0e9f;
     bool overlapped = false;
-    for (int tick = 0; tick < 900; ++tick) {
+    float followerSpeed = 0.0f;
+    for (int tick = 0; tick < 1200; ++tick) {
         network.Step(1.0f / 60.0f);
         const auto& vehicles = network.Vehicles();
         if (vehicles.size() < 2) {
@@ -422,13 +424,16 @@ void TestCarFollowingGap() {
         const float dz = a.position.z - b.position.z;
         const float gap = std::sqrt(dx * dx + dz * dz);
         minGap = std::min(minGap, gap);
+        followerSpeed = b.speed;
         if (gap < 4.5f) {
             overlapped = true;
         }
     }
     Check(!overlapped, "the follower never overlaps the leader");
     Check(minGap >= 4.0f, "the follower keeps a safe gap to the leader");
-    std::cout << "  info: min gap = " << minGap << " m\n";
+    Check(followerSpeed < 6.0f, "the follower brakes down behind the slow leader");
+    std::cout << "  info: min gap = " << minGap << " m, follower speed = " << followerSpeed
+              << " m/s\n";
 }
 
 void TestIntersectionReservation() {

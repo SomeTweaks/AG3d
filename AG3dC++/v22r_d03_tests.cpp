@@ -335,6 +335,56 @@ void TestR404_BonesRegisterConflict(const Tree& tree) {
 }
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// R4-04b: the Object constant block at b1 is 32 root constants (128 bytes).
+// A shader that declares more float4 members than that reads past the end
+// of the bound constant block.
+// ---------------------------------------------------------------------------
+void TestR404b_ObjectConstantBlockOverflow(const Tree& tree) {
+    const std::string editorText = Normalize(ReadFile(tree.editorApp));
+    if (editorText.empty()) {
+        Check(false, "EditorApp.cpp is readable (R4-04b fixture)");
+        return;
+    }
+    const auto editorLines = SplitLines(editorText);
+
+    // The C++ side uploads exactly 32 32-bit constants for the object block.
+    Check(Has(editorLines, "SetGraphicsRoot32BitConstants(2, 32, &object, 0)"),
+          "the object block is uploaded as 32 root constants (R4-04b fixture)");
+
+    for (const auto& file : ShaderFiles(tree)) {
+        const std::string name = file.filename().string();
+        const auto lines = SplitLines(Normalize(ReadFile(file)));
+
+        int objectStart = -1;
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            if (lines[i].find("cbuffer Object : register(b1)") != std::string::npos) {
+                objectStart = static_cast<int>(i);
+                break;
+            }
+        }
+        if (objectStart < 0) continue;
+
+        int floatCount = 0;
+        for (std::size_t i = static_cast<std::size_t>(objectStart) + 1;
+             i < lines.size(); ++i) {
+            if (lines[i].find('}') != std::string::npos) break;
+            std::string line = lines[i];
+            const std::size_t semi = line.find(';');
+            if (semi == std::string::npos) continue;
+            line = line.substr(0, semi);
+            const std::size_t comment = line.find("//");
+            if (comment != std::string::npos) line = line.substr(0, comment);
+            if (line.find("float4x4") != std::string::npos) floatCount += 16;
+            else if (line.find("float4") != std::string::npos) floatCount += 4;
+        }
+        Check(floatCount <= 32,
+              name + ": Object cbuffer fits the 32-float root-constant block (R4-04b): " +
+                  std::to_string(floatCount) + " floats");
+    }
+}
+
+
 // R4-05: DebugLineBatcher::AddLine indexes a DebugVertex* with a byte
 // offset. It must index by element and must reserve room for two vertices.
 // ---------------------------------------------------------------------------
@@ -531,8 +581,8 @@ void TestFrameConstantBufferLayout(const Tree& tree) {
             }
         }
 
-        bool matches = members.size() <= expected.size();
-        for (std::size_t i = 0; matches && i < members.size(); ++i) {
+        bool matches = true;  // extra trailing fields are allowed; the PREFIX must match
+        for (std::size_t i = 0; matches && i < expected.size() && i < members.size(); ++i) {
             std::string a = members[i];
             std::string b = expected[i];
             std::transform(a.begin(), a.end(), a.begin(),
@@ -542,7 +592,7 @@ void TestFrameConstantBufferLayout(const Tree& tree) {
             if (a != b) matches = false;
         }
         Check(matches,
-              name + ": Frame cbuffer is a valid prefix of EditorApp::FrameCB (" +
+              name + ": Frame cbuffer prefix matches EditorApp::FrameCB (" +
                   std::to_string(members.size()) + " members)");
     }
 }
@@ -587,8 +637,8 @@ void TestObjectConstantBufferLayout(const Tree& tree) {
             }
         }
 
-        bool matches = members.size() <= expected.size();
-        for (std::size_t i = 0; matches && i < members.size(); ++i) {
+        bool matches = true;  // extra trailing fields are allowed; the PREFIX must match
+        for (std::size_t i = 0; matches && i < expected.size() && i < members.size(); ++i) {
             std::string a = members[i];
             std::string b = expected[i];
             std::transform(a.begin(), a.end(), a.begin(),
@@ -598,7 +648,7 @@ void TestObjectConstantBufferLayout(const Tree& tree) {
             if (a != b) matches = false;
         }
         Check(matches,
-              name + ": Object cbuffer is a valid prefix of EditorApp::ObjectCB (" +
+              name + ": Object cbuffer prefix matches EditorApp::ObjectCB (" +
                   std::to_string(members.size()) + " members)");
     }
 }

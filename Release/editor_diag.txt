@@ -1,17 +1,2 @@
 init start
 frame constants reason=0x0
-pipelines reason=0x0
-depth buffer reason=0x0
-shadow resources reason=0x0
-line buffer reason=0x0
-grid reason=0x0
-white texture reason=0x0
-foliage atlas reason=0x0
-grass blade mask reason=0x0
-cloud noise texture reason=0x0
-water simulation reason=0x0
-sand simulation reason=0x0
-post-processing resources reason=0x0
-water scene color reason=0x0
-sand particle resources reason=0x0
-height texture reason=0x0

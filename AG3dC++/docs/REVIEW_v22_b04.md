@@ -194,6 +194,18 @@ bus shelter, planter, umbrella and mailbox.
 **Impact:** silent, total loss of the v21/v22 street-dressing feature on the
 two most common editor operations (save + reload, and "add a road").
 
+**The contract is broken in both directions.** The header
+(`CityRoadGridGenerator.h:193-197`) says `roadMarkings` are "Cleared by
+RebuildNetworkMetadata **like streetProps**". The implementation clears
+`streetProps` (`:1632`) but **not** `roadMarkings` - so the two derived
+collections are now inconsistent with each other: `streetProps` is destroyed
+(losing the dressing, B04-CR3) while `roadMarkings` survives with
+`roadIndex` / `intersectionIndex` values that point into the *pre-rebuild*
+road and intersection arrays (R2-CR3 - stale indices, verified: a marking
+with `roadIndex = 57005` / `intersectionIndex = 48879` survived a rebuild
+that left only 1 intersection). Both halves must be fixed together: clear
+both and regenerate both, or clear neither and repair the indices.
+
 **Fix (pick one):**
 1. Make the rebuild path re-derive the dressing. Because `AddStreetProps` is
    file-static, expose a public
@@ -589,8 +601,8 @@ in this round.
 
 ## Exhaustion summary (rounds 3+)
 
-* Round 1 (b19) found 16 defects; round 2 (b04) adds **12** new ones
-  (B04-CR1..CR4, PL1..PL4, DT1, DT2, IN1, BR1, BR2, SF1 - with SF1 and
+* Round 1 (b19) found 16 defects; round 2 (b04) adds **14** new ones
+  (B04-CR1..CR4, PL1..PL4, DT1, DT2, IN1, BR1, BR2, AG1, AG2 - with SF1 and
   RG1 carried over).
 * Three b19 findings were **fixed in-tree** during this round and are now
   verified green (R2-DT2, R2-AG1, R2-PL1).
@@ -599,11 +611,11 @@ in this round.
 * Every module under `src/PCG/**` has now been read end-to-end in at least one
   round. The remaining open items are all **localised, small, and have a
   named fix**; none of them require a redesign.
-* The two highest-impact items (B04-CR1 misplaced markings, B04-CR3 wiped
-  street dressing) are both in the *integration* of correct-looking parts
-  rather than in the parts themselves - they only reproduce when the
-  generator is driven with a non-degenerate boundary, which the existing
-  regression suites never do.
+* The three highest-impact items (B04-CR1 misplaced markings, B04-CR3 wiped
+  street dressing, B04-AG1 Promenade downgrade) are all in the *integration*
+  of correct-looking parts rather than in the parts themselves - they only
+  reproduce when the generator is driven with a non-degenerate boundary or a
+  round-tripped scene, which the existing regression suites never do.
 
 ---
 
@@ -628,7 +640,7 @@ cl /nologo /std:c++20 /EHsc /O2 /W3 /I AG3dC++ /I AG3dC++\src ^
 v22r_b04_tests.exe
 ```
 
-**Result on the current tree: `known bugs still present: 16`,
+**Result on the current tree: `known bugs still present: 18`,
 `v22r_b04_tests: all assertions passed`** (exit code 0; the KnownIssue probes
 report without failing the run).
 
@@ -666,6 +678,10 @@ Coverage:
    determinism, case-insensitive lookup, `DistrictByName` invalid sentinel.
 8. **AGSC** - a v22-style building (`style = 13`) saves and reloads (R2-AG1
    regression).
+9. **AGSC / editor road-type compat** - **B04-AG1**: a traffic-lane spline
+   carrying the v22 `Promenade` type (5) must still be saveable (the AGSC
+   bound is `roadType > 4`), and the editor's 0..4 road-type clamp must not
+   downgrade Promenade to Ramp.
 
 ---
 
@@ -687,15 +703,21 @@ Coverage:
 5. **B04-DT1 / B04-DT2** - set `out.district = district` and apply the
    archetype skew at full strength; give `ProfileByName` a reachable miss
    sentinel (or a `TryProfileByName`).
-6. **B04-BR1 / B04-BR2 / B04-IN1** - derive the bridge's ramp frame from the
+6. **B04-AG1** - widen the AGSC traffic-lane-spline road-type bound to 5
+   (`SceneSerializer.cpp:364` and `:605`) and the editor's road-type clamp to
+   0..5 (`EditorApp.cpp:5843`, `:5954`), so a Promenade road survives a
+   save/reload cycle.
+7. **B04-BR1 / B04-BR2 / B04-IN1** - derive the bridge's ramp frame from the
    chord (or validate the authored yaws against it), land the last ramp
    station exactly on the span joint, validate `BridgeParams` for finiteness,
    and sanitise non-finite `InteriorParams`.
-7. **B04-CR4** - compute the lot building hint in the lot's oriented frame.
-8. **B04-RG1** - refresh the stale b19 probes (R2-PL2's axis, R2-PL1's
+8. **B04-CR4 / B04-AG2** - compute the lot building hint in the lot's
+   oriented frame, and either persist the five v22 hint fields in AGSC or
+   remove them from `CityLot` and from `docs/PCG_v22D.md`.
+9. **B04-RG1** - refresh the stale b19 probes (R2-PL2's axis, R2-PL1's
    now-fixed defect).
-9. **R2-CR4 / R2-CR1 / R2-CR3 / R2-B2 / R2-B1 / R2-B3 / R2-SF1** - carried
-   over from b19; unchanged priority.
+10. **R2-CR4 / R2-CR1 / R2-CR3 / R2-B2 / R2-B1 / R2-B3 / R2-SF1** - carried
+    over from b19; unchanged priority.
 
 ---
 
@@ -766,3 +788,5 @@ non-functional across a save/reload cycle.
 AGSC version), or delete the fields from `CityLot` and stop advertising them
 in `docs/PCG_v22D.md` - an unused, non-persisted field that silently changes
 behaviour on reload is worse than no field at all.
+
+
