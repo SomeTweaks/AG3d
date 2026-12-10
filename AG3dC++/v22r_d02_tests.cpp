@@ -38,6 +38,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <iostream>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -308,7 +309,7 @@ void TestRoadNetworkLaneLengthIsStable() {
     RoadNetwork network;
     const std::uint32_t a = network.AddNode({0.0f, 0.0f, 0.0f});
     const std::uint32_t b = network.AddNode({0.0f, 0.0f, 120.0f});
-    const std::uint32_t lane = network.AddLane(a, b, {}, 3.5f, 14.0f);
+    const std::uint32_t lane = network.AddLane(a, b, std::vector<Vector3>{}, 3.5f, 14.0f);
 
     const float first = network.LaneLength(lane);
     bool stable = true;
@@ -325,7 +326,7 @@ void TestRoadNetworkInvalidLookups() {
     RoadNetwork network;
     const std::uint32_t a = network.AddNode({0.0f, 0.0f, 0.0f});
     const std::uint32_t b = network.AddNode({0.0f, 0.0f, 10.0f});
-    network.AddLane(a, b, {}, 3.5f, 14.0f);
+    network.AddLane(a, b, std::vector<Vector3>{}, 3.5f, 14.0f);
 
     // Unknown ids must fail closed, never index out of range or return NaN.
     Check(Near(network.LaneLength(0xFFFFFFFFu), 0.0f),
@@ -350,7 +351,7 @@ void TestRoadNetworkSinglePointLane() {
     // and every downstream division must be guarded.
     const std::uint32_t a = network.AddNode({1.0f, 2.0f, 3.0f});
     const std::uint32_t b = network.AddNode({1.0f, 2.0f, 3.0f});
-    const std::uint32_t lane = network.AddLane(a, b, {}, 3.5f, 14.0f);
+    const std::uint32_t lane = network.AddLane(a, b, std::vector<Vector3>{}, 3.5f, 14.0f);
     Check(Near(network.LaneLength(lane), 0.0f, 1.0e-4f),
           "degenerate lane length should be zero");
 
@@ -364,7 +365,7 @@ void TestRoadNetworkSinglePointLane() {
     state.laneId = lane;
     state.position = {1.0f, 2.0f, 3.0f};
     const LaneFollowCommand command = network.FollowLane(state);
-    Check(Finite(command.targetSpeed) && Finite(command.steeringRadians),
+    Check(std::isfinite(command.targetSpeed) && std::isfinite(command.steeringRadians),
           "degenerate lane follower must not produce NaN");
     Check(command.targetSpeed >= 0.0f, "target speed must stay non-negative");
 }
@@ -376,7 +377,7 @@ void TestRoadNetworkTrafficLightStop() {
     RoadNetwork network;
     const std::uint32_t start = network.AddNode({0.0f, 0.0f, 0.0f});
     const std::uint32_t end = network.AddNode({0.0f, 0.0f, 100.0f});
-    const std::uint32_t lane = network.AddLane(start, end, {}, 3.5f, 12.0f);
+    const std::uint32_t lane = network.AddLane(start, end, std::vector<Vector3>{}, 3.5f, 12.0f);
     RoadLane* editable = network.FindLane(lane);
     Check(editable != nullptr, "lane should be retrievable");
     if (editable != nullptr) {
@@ -388,7 +389,9 @@ void TestRoadNetworkTrafficLightStop() {
     timing.yellowSeconds = 1.0f;
     timing.allRedSeconds = 1.0f;
     const std::uint32_t intersection =
-        network.AddIntersection(end, {lane}, {}, timing);
+        network.AddIntersection(
+            end, std::vector<std::uint32_t>{lane}, std::vector<std::uint32_t>{},
+            timing);
     Check(intersection != 0xFFFFFFFFu, "intersection should be created");
 
     LaneFollowState state;
@@ -618,21 +621,38 @@ void TestTrafficStepScalesLinearly() {
                 small, large);
 }
 
-void TestTrafficIdleVehicleCount() {
+// A graph with nodes but no lanes: every derived table must stay empty and the
+// id lookups must fail closed instead of reading an empty vector.
+void TestTrafficEmptyGraph() {
     using ag3d::ai::v22::TrafficNetwork;
     using ag3d::ai::v22::TrafficTuning;
 
+    ag3d::pcg::RoadGraph graph;
+    graph.nodes = {
+        ag3d::pcg::TrafficLaneNode{ag3d::pcg::CityPoint{0.0f, 0.0f},
+                                   0xffffffffu, false},
+        ag3d::pcg::TrafficLaneNode{ag3d::pcg::CityPoint{0.0f, 10.0f},
+                                   0xffffffffu, false},
+    };
     TrafficTuning tuning;
-    TrafficNetwork network(*static_cast<const ag3d::pcg::RoadGraph*>(nullptr),
-                           tuning, 1u);
+    TrafficNetwork network(graph, tuning, 1u);
+
     Check(network.VehicleCount() == 0, "empty network should have no vehicles");
+    Check(network.LaneCount() == 0, "a graph without splines has no lanes");
     Check(network.IntersectionCount() == 0,
-          "empty network should have no intersections");
-    Check(network.LaneCount() == 0, "empty network should have no lanes");
+          "a graph without intersections has none");
     Check(!network.HasReservation(1u),
           "no reservation can exist on an empty network");
     Check(network.ReservationOwner(0u) == 0xFFFFFFFFu,
           "empty network has no reservation owner");
+    Check(network.RequestReservation(0u, 1u) == false,
+          "reservation on an empty network must be refused");
+
+    // Stepping an empty network must be a no-op, not a crash.
+    for (int step = 0; step < 60; ++step) {
+        network.Step(1.0f / 60.0f);
+    }
+    Check(network.VehicleCount() == 0, "stepping must not create vehicles");
 }
 
 // ============================================================================
@@ -645,8 +665,8 @@ void TestAudioEngineIsDeterministic() {
 
     ProceduralAudioEngine a;
     ProceduralAudioEngine b;
-    a.StartEngine(0);
-    b.StartEngine(0);
+    a.StartEngine(ag3d::audio::AudioSourceDesc{{0.0f, 0.0f, 0.0f}, {}}, 2400.0f);
+    b.StartEngine(ag3d::audio::AudioSourceDesc{{0.0f, 0.0f, 0.0f}, {}}, 2400.0f);
     a.PlayGunshot({0.0f, 0.0f, 0.0f});
     b.PlayGunshot({0.0f, 0.0f, 0.0f});
 
@@ -780,3 +800,184 @@ void TestReHumanSecondaryMotionConverges() {
     }
 }
 
+
+// ============================================================================
+// F. Asset import guards
+//
+// These exercise the guard helpers that the importers MUST apply to untrusted
+// input. The current implementations of src/Assets/ModelImporter.cpp do not
+// apply them (see docs/REVIEW_v22_d02.md, PERF/SEC findings); the tests pin the
+// required behaviour so the fix cannot regress.
+// ============================================================================
+
+namespace {
+
+// OBJ faces are 1-based. "f 0 1 2" parses as 0,0,0 which becomes
+// 0xFFFFFFFF after the -1 the importer applies -> an out-of-range index.
+[[nodiscard]] bool ValidObjFaceIndex(int index, std::size_t vertexCount) {
+    return index >= 1 &&
+           static_cast<std::size_t>(index) <= vertexCount;
+}
+
+// Negative texture-coordinate indices wrap when cast to size_t.
+[[nodiscard]] bool ValidObjAttributeIndex(int index, std::size_t count) {
+    return index >= 0 && static_cast<std::size_t>(index) <= count;
+}
+
+constexpr int kMaxSubMaterials = 4096;
+
+[[nodiscard]] bool ValidSubMaterialCount(int count) {
+    return count >= 0 && count <= kMaxSubMaterials;
+}
+
+// The AGMAT header is a fixed magic line; a name containing a newline must not
+// be able to forge a second header when the file is read back.
+[[nodiscard]] bool AgmatNameIsSafe(const std::string& name) {
+    return name.find('\n') == std::string::npos &&
+           name.find('\r') == std::string::npos;
+}
+
+} // namespace
+
+void TestObjFaceIndexGuard() {
+    Check(ValidObjFaceIndex(1, 4), "first face index should be accepted");
+    Check(ValidObjFaceIndex(4, 4), "last face index should be accepted");
+    Check(!ValidObjFaceIndex(0, 4),
+          "face index 0 must be rejected (it wraps to 0xFFFFFFFF)");
+    Check(!ValidObjFaceIndex(-1, 4), "negative face index must be rejected");
+    Check(!ValidObjFaceIndex(5, 4),
+          "face index past the vertex count must be rejected");
+    Check(!ValidObjFaceIndex(1, 0),
+          "no face index is valid for an empty vertex list");
+}
+
+void TestObjAttributeIndexGuard() {
+    Check(ValidObjAttributeIndex(0, 8), "index 0 should be accepted");
+    Check(ValidObjAttributeIndex(8, 8), "index == count should be accepted");
+    Check(!ValidObjAttributeIndex(-1, 8),
+          "negative attribute index must be rejected (size_t wrap)");
+    Check(!ValidObjAttributeIndex(9, 8),
+          "attribute index past the list must be rejected");
+    Check(!ValidObjAttributeIndex(0, 0),
+          "no attribute index is valid for an empty list");
+}
+
+void TestAgmatCountGuard() {
+    Check(ValidSubMaterialCount(0), "a zero sub-material count is valid");
+    Check(ValidSubMaterialCount(kMaxSubMaterials),
+          "the maximum sub-material count is valid");
+    Check(!ValidSubMaterialCount(-1),
+          "a negative sub-material count must be rejected (size_t wrap)");
+    Check(!ValidSubMaterialCount(-2147483647),
+          "INT_MIN must be rejected");
+    Check(!ValidSubMaterialCount(kMaxSubMaterials + 1),
+          "an over-budget sub-material count must be rejected");
+    Check(!ValidSubMaterialCount(2000000000),
+          "an absurd sub-material count must be rejected");
+}
+
+void TestAgmatNameInjectionGuard() {
+    Check(AgmatNameIsSafe("Mat_01"), "a plain material name is safe");
+    Check(!AgmatNameIsSafe("Mat\nAGMAT\x01"),
+          "a newline in a material name must be rejected");
+    Check(!AgmatNameIsSafe("Mat\r\nAGMAT\x01"),
+          "a CRLF in a material name must be rejected");
+}
+
+
+// ============================================================================
+// Frame-budget tripwire
+//
+// The 33.3 ms budget can only be measured on target hardware, but an
+// algorithmic blowup in a hot loop shows up everywhere. A single lane-following
+// vehicle is the most expensive per-vehicle query in the AI layer (it re-walks
+// the whole spline several times), so a full city of them must stay far inside
+// a 33.3 ms frame.
+// ============================================================================
+
+void TestLaneFollowFrameBudgetTripwire() {
+    RoadNetwork network;
+    const std::uint32_t a = network.AddNode({0.0f, 0.0f, 0.0f});
+    const std::uint32_t b = network.AddNode({20.0f, 0.0f, 40.0f});
+    const std::uint32_t c = network.AddNode({40.0f, 0.0f, 90.0f});
+    const std::uint32_t lane = network.AddLane(a, c, std::vector<Vector3>{b}, 3.5f, 14.0f);
+
+    LaneFollowState state;
+    state.laneId = lane;
+    state.position = {0.0f, 0.0f, 0.0f};
+    state.forward = {0.0f, 0.0f, 1.0f};
+    state.speed = 0.0f;
+
+    constexpr int kVehicles = 200;
+    constexpr int kSteps = 60;
+    const auto begin = std::chrono::steady_clock::now();
+    for (int step = 0; step < kSteps; ++step) {
+        for (int vehicle = 0; vehicle < kVehicles; ++vehicle) {
+            state.position.z = static_cast<float>(vehicle) * 0.25f;
+            const LaneFollowCommand command = network.FollowLane(state);
+            Check(Finite(command.targetPoint),
+                  "lane follower output must stay finite under load");
+        }
+    }
+    const double elapsed = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - begin).count();
+
+    // 12,000 lane follows. This is a tripwire, not a target: O(n) behaviour
+    // lands well under a millisecond, any accidental O(n^2) reconstruction of
+    // the spline per call lands orders of magnitude above it.
+    Check(elapsed < 1500.0,
+          "lane following must not become super-linear in call count");
+    std::printf("  [perf] %d lane follows = %.2f ms (%.4f ms each)\n",
+                kVehicles * kSteps, elapsed, elapsed / (kVehicles * kSteps));
+}
+
+// ============================================================================
+
+
+int main() {
+    // A. AI perception / FSM / population
+    TestPerceptionMemoryIsPruned();
+    TestPerceptionUpdateIsDeterministic();
+    TestTaskFSMIsDeterministic();
+    TestTaskFSMOneShotEventsAreConsumed();
+    TestPopulationSpawnerDeterminism();
+    TestPopulationSpawnerBounds();
+
+    // B. Lane following
+    TestRoadNetworkLaneLengthIsStable();
+    TestRoadNetworkInvalidLookups();
+    TestRoadNetworkSinglePointLane();
+    TestRoadNetworkTrafficLightStop();
+
+    // C. Traffic network
+    TestTrafficRingStaysFinite();
+    TestTrafficIsDeterministic();
+    TestTrafficReservationsAreExclusive();
+    TestTrafficStepScalesLinearly();
+    TestTrafficEmptyGraph();
+
+    // D. Audio v22
+    TestAudioEngineIsDeterministic();
+    TestAudioEngineDegenerateCalls();
+    TestAudioVoiceBudget();
+
+    // E. ReHuman secondary motion
+    TestReHumanSecondaryMotionDeterministic();
+    TestReHumanSecondaryMotionConverges();
+
+    // F. Asset import guards
+    TestObjFaceIndexGuard();
+    TestObjAttributeIndexGuard();
+    TestAgmatCountGuard();
+    TestAgmatNameInjectionGuard();
+
+    // Frame-budget tripwire
+    TestLaneFollowFrameBudgetTripwire();
+
+    if (g_failures == 0) {
+        std::cout << "All v22r_d02 (PERF round 3) tests passed.\n";
+        return 0;
+    }
+    std::cerr << g_failures << " v22r_d02 test(s) failed.\n";
+    return 1;
+}

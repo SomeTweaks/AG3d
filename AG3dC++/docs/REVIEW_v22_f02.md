@@ -95,3 +95,65 @@ Suggested CMake wiring: mirror the existing `v22*_tests` target (`add_executable
 8. **D-04** store the event time in `SplineEvent`, honour `max_t`.
 9. **D-02** consolidate `DeterministicRng`/PCG `Rng` to one seeded convention.
 10. **P-09** delete the legacy `FoliageSystem.cpp/.h` duplication.
+
+---
+
+## ROUND 4 — build hygiene (`CMakeLists.txt` vs the tree)
+
+- **H-01 (garbage in tree, would not compile)** the repo-root legacy files `FoliageSystem.cpp`, `FoliageSystem.h`,
+  `WorldPartition.cpp`, `WorldPartition.h`, `TerrainSystem.cpp` (root) and `LPPE.cpp` are **not** part of the
+  CMake build (`CMakeLists.txt:429,448,450` pick up `src\`-relative and root `LPPE.cpp`/`ModelHierarchy.cpp`/
+  `OpenWorldProject.cpp` only — the root `FoliageSystem*`/`TerrainSystem.cpp`/`WorldPartition.*` are absent).
+  `FoliageSystem.cpp` could not compile anyway: `RenderEditorUI():716` calls `clearAll()` while the member is
+  `ClearAll()` (`:699`), `:654`/`:688` use the MSVC-only `random<double>()`/zero-arg `randomDouble()` extensions,
+  and `randomUniform()` (`:725`) forwards two arguments to `randomDouble(0.0f, 1.0f)`.
+  Fix: delete the legacy duplicates (their replacements are `src\World\Foliage\ProceduralFoliageSystem.cpp` and
+  `src\World\Terrain\TerrainSystem.cpp`).
+- **H-02** `VehicleHandling.cpp` **is** shipped: `PhysicsVehicles` is a SHARED library built from
+  `src/Physics/Vehicles/VehicleHandling.cpp` (`CMakeLists.txt:32-36`), so its per-call `std::cout` (P-08) and the
+  hard-coded `dt` (D-01) are in the distributed DLL.
+- **H-03** `include_directories` exposes the whole source root (`CMakeLists.txt:25-29`) plus `vendor/tinygltf` and
+  `vendor/nlohmann`; the prior audit's F-04 (tiny_gltf loader hardening) therefore still applies to the tree.
+
+## ROUND 5 — file / path IO security
+
+- **S-08 (NEW, Medium) `src\Editor\EditorApp.cpp:5572-5575` — arbitrary file read through scene content.**
+  `resolveAsset()` accepts any `assetPath` that already `fs::exists()`, with no containment check, so an `.AGSC`
+  scene (semi-trusted, shareable content) can name `sourcePath`/`albedoPath` as an absolute path or a `..`
+  traversal. `SaveSceneToPath()` then reads those files (`:5434-5456`) and packages them into the sibling
+  `.AGPAK` — an arbitrary-file-read / exfiltration primitive through the editor, and `AddModelEntity()` will
+  happily load them.
+  Fix: canonicalize (`fs::weakly_canonical`) and require the result to live under `kAssetRoot`
+  (`F:/AG3D/assets`) or the scene's own directory; reject anything else (log + fail the load/save).
+- **S-09 (informational)** AGPAK payloads are unpacked into `%TEMP%\AG3DSceneAssets\<stem>\<hash><ext>`
+  (`:5582-5599`). The name is hash-keyed (no traversal from the entry name), but the directory is predictable —
+  a local attacker can pre-plant files there. Prefer a per-process random subdirectory.
+- Good: 2 GB per-asset cap (`:5441-5446`), duplicate-entry rejection in `SaveAssetPackage`, `kMaxStringLength`
+  and count-vs-stride guards in `ProjectSerializer`.
+
+## ROUND 6 — threading
+
+- **T-01 (good)** cloud-noise generation (`EditorApp.cpp:3648-3667`) spawns `min(hardware_concurrency, 8)`
+  worker threads writing disjoint Z slices and joins them on both the success and the `std::system_error`
+  path. No detached threads anywhere in `src\` (grep); the only other thread declaration (`WorldPartition`) is
+  in the not-built legacy file.
+
+## ROUND 7 — resource lifecycle / lifetime
+
+- **R-04 (NEW, Medium — stale state + latent UB) `EditorApp.cpp:9579-9595`, `:9867-9880`.**
+  `pendingWaterImpacts` / `pendingSandDeposits` hold `const Entity* source` pointers into the `entities`
+  vector, are consumed every frame by `UpdateWaterInteractions()` / `UpdateSandInteractions()` and are
+  **never cleared** (the only clears are `Shutdown` `:2041-2042`, `NewScene` `:5139-5140`, scene load
+  `:5801-5802`). Consequences: (a) up to 64 dead impacts re-emit ripples / deposits forever — the water and
+  sand simulations keep reacting to objects that moved on or were deleted; (b) `WaterSurfaceExposedAt(..., impact.source)`
+  compares a pointer that is dangling after `DeleteSelected()` or any `entities` reallocation
+  (technically UB; benign today because the pointer is only compared, never dereferenced —
+  see `:8406-8407`).
+  Fix: clear both vectors at the end of the consuming functions (impacts are per-frame impulses) and store an
+  entity index/id instead of a raw pointer.
+- **R-05 (good)** `textureCache` is the sole owner of every `Texture2D` and is only cleared in
+  `Impl::Shutdown()` (`:1868`) — no eviction path, so `Entity::albedoTexture` raw aliases (`:258-259`) cannot
+  dangle. Monotonic memory growth is bounded by the number of distinct textures a session touches.
+- **R-06 (good)** retired GPU meshes are released after `kFrameCount` frames
+  (`retiredTerrainMeshes`, `:7756-7760`, `:7910-7916`), upload-heap Map/Unmap pairs are balanced in
+  `Shutdown`, and the frame-index writes are guarded (`:13203`).

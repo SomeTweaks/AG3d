@@ -247,15 +247,13 @@ void TestSceneSerializerRejectsMalformed() {
     const std::vector<std::uint8_t> b = ReadFileBytes(two);
     Require(b.size() > a.size());
     std::size_t firstDiff = a.size();
-    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i) {
+    for (std::size_t i = 20; i < a.size() && i < b.size(); ++i) {  // skip the 20-byte header
         if (a[i] != b[i]) {
             firstDiff = i;
             break;
         }
     }
     Require(firstDiff + 4 <= a.size());
-    std::printf("  firstDiff=%zu a=%08X b=%08X (a.size=%zu b.size=%zu)\n", firstDiff,
-                LoadLE32(a, firstDiff), LoadLE32(b, firstDiff), a.size(), b.size());
     Require(LoadLE32(a, firstDiff) == 0u);
     Require(LoadLE32(b, firstDiff) == 2u);  // layout self-check
     std::printf("  AGSC entity-count field located at file offset %zu\n", firstDiff);
@@ -634,16 +632,18 @@ void TestEngineSettingsLoader() {
         WriteTextFile(path, payload);
         EngineSettings loaded = DefaultEngineSettings();
         bool threw = false;
+        bool reported = false;
         try {
             static_cast<void>(LoadEngineSettings(loaded, path.string()));
         } catch (const std::exception&) {
             threw = true;
         }
         std::filesystem::remove(path);
-        if (threw) {
+        if (threw && !reported) {
+            reported = true;
             OpenBug("E01-S6",
                     "LoadEngineSettings lets std::stoi/std::stof throw out of the loader "
-                    "(unterminates the editor on a malformed settings file). "
+                    "(unhandled exception terminates the editor on a malformed settings file). "
                     "Fix: parse with strtof/strtol + end-pointer checks and range validation.");
         }
     }
@@ -654,6 +654,7 @@ void TestEngineSettingsLoader() {
         WriteTextFile(path, "shadows.cascade_split:\n");
         EngineSettings loaded = DefaultEngineSettings();
         bool threw = false;
+        bool reported = false;
         try {
             static_cast<void>(LoadEngineSettings(loaded, path.string()));
         } catch (const std::exception&) {
@@ -713,11 +714,18 @@ void TestObjImporter() {
     using namespace ag3d::assets;
 
     // Baseline: a well-formed triangle must still import.
-    {
-        MeshResult mesh;
-        Require(ImportObj("e01_ok.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", mesh));
-        Require(mesh.indices.size() == 3u);
-        Require(EveryIndexInRange(mesh));
+    MeshResult baseline;
+    Require(ImportObj("e01_ok.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", baseline));
+    Require(baseline.indices.size() == 3u);
+
+    // E01-S1b: the parser fills the *local* verts vector and never copies it into
+    // mesh.positions, so every imported OBJ has indices but no vertices at all.
+    if (baseline.positions.size() != 3u) {
+        OpenBug("E01-S1b",
+                "ParseOBJ accumulates `v` lines into a local std::vector and never writes "
+                "mesh.positions: an imported OBJ has 3 indices and 0 positions, so every "
+                "downstream vertex-buffer build reads out of bounds. "
+                "Fix: mesh.positions.assign(verts.begin(), verts.end()) plus a size check.");
     }
 
     const char* kBadIndices[] = {
@@ -725,17 +733,22 @@ void TestObjImporter() {
         "v 0 0 0\nv 1 0 0\nv 0 1 0\nf -1 1 2\n",       // negative -> 0xFFFFFFFE
         "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 999 1 2\n",      // past the vertex list
         "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 4294967295 3\n"};
+    bool reportedS1 = false;
     for (const char* text : kBadIndices) {
         MeshResult mesh;
         const bool ok = ImportObj("e01_bad_index.obj", text, mesh);
-        if (ok && EveryIndexInRange(mesh)) {
+        const bool inRange = mesh.positions.empty() ? false : EveryIndexInRange(mesh);
+        if (ok && inRange) {
             continue;  // already hardened
         }
         OpenBug("E01-S1",
                 "OBJ face index is stored as (vi[i] - 1) with no `1 <= vi <= vertexCount` "
                 "check: 0/negative wrap to 0xFFFFFFF*, huge indices pass through and reach "
                 "the GPU buffer build. Fix: validate every index and reject the file.");
+        reportedS1 = true;
+        break;
     }
+    (void)reportedS1;
 
     // `f v/vt v/vt v/vt` never matches "%d %d %d", so textured faces vanish.
     {
@@ -745,11 +758,12 @@ void TestObjImporter() {
             "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n", mesh);
         if (ok && mesh.indices.size() == 3u) {
             /* already hardened: nothing to report */
+        } else {
+            OpenBug("E01-S2",
+                    "OBJ only parses the position-only face grammar; `f v/vt v/vt v/vt` is "
+                    "silently dropped (and can build ragged index triples). "
+                    "Fix: parse v, v/vt and v//vn forms and keep index streams in step.");
         }
-        OpenBug("E01-S2",
-                "OBJ only parses the position-only face grammar; `f v/vt v/vt v/vt` is "
-                "silently dropped (and can build ragged index triples). "
-                "Fix: parse v, v/vt and v//vn forms and keep index streams in step.");
     }
 
     // A file with no face at all must not "import".
@@ -776,13 +790,15 @@ void TestAgmatLoader() {
         WriteTextFile(path, (std::string("AGMAT\x01\n") + countText + "\n").c_str());
         ImportMaterialContext ctx;
         bool threw = false;
+        bool reported = false;
         try {
             static_cast<void>(ctx.LoadAGMAT(path.string(), ctx));
         } catch (const std::exception&) {
             threw = true;
         }
         std::filesystem::remove(path);
-        if (threw) {
+        if (threw && !reported) {
+            reported = true;
             OpenBug("E01-S4",
                     "LoadAGMAT does `resize((size_t)count)` on a file-supplied int: a negative "
                     "or huge count throws bad_alloc/length_error out of the loader. "
@@ -866,6 +882,7 @@ void TestGlbImporter() {
         WriteGlb(path, "{\"asset\":{\"version\":\"2.0\"},\"meshes\":[]}");
         GltfModel model;
         bool threw = false;
+        bool reported = false;
         try {
             Require(LoadGLB(path.string(), model));
         } catch (const std::exception&) {
@@ -889,6 +906,7 @@ void TestGlbImporter() {
         WriteGlb(path, json);
         GltfModel model;
         bool threw = false;
+        bool reported = false;
         try {
             static_cast<void>(LoadGLB(path.string(), model));
         } catch (const std::exception&) {

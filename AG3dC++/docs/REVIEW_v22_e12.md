@@ -60,3 +60,81 @@ ROUND 2 = security, ROUND 3+ = correctness/memory/contract until exhausted.
 ### Files audited for PERF and found clean (no change needed)
 - `src\Camera\GameplayCamera.cpp` (delta clamp 251, no allocations, springs stepped in place), `src\Characters\ReHuman\ReHumanAnimator.cpp` (clip baking only, reserve at 478), `src\Audio\v22\AudioV22.cpp` (pure DSP, no heap), `src\World\Streaming\WorldStreamer.cpp` `RebuildIndex`/`SortActiveLists` (dirty-flag driven, only on registration changes), `src\World\Foliage\ProceduralFoliageSystem.cpp` (atlas/mesh building is content-time), `src\Editor\Main\EditorMain.cpp` message pump + pacing (see P17), `src\Editor\EditorApp.cpp` shadow/grass/tree culling passes and the water-copy viewport clip (already optimised in earlier rounds - comments at 12293-12301, 13099-13101).
 
+
+---
+
+## ROUND 2 - SECURITY / MEMORY SAFETY (src\ + editor)
+
+- S1 (C, heap over-read): `src\Editor\EditorApp.cpp` 505-542 `WriteBmp` never validates its inputs. Line 531 `const unsigned char* src = &rgb[static_cast<size_t>(srcRow + x * 3)];` indexes `rgb` with coordinates derived only from `width/height`; there is no check that `rgb.size() == (size_t)width * height * 3`. Any caller that passes a buffer that is smaller than the claimed dimensions (or a 0-size buffer with non-zero dims) reads out of bounds and leaks heap bytes into the BMP on disk. `width * 3` / `rowSize * height` (509-511) are also `int` and overflow for large dimensions, so the header and the allocation disagree. Fix: `if (width <= 0 || height <= 0 || rgb.size() != static_cast<size_t>(width) * height * 3) return;` and do all size math in `std::size_t` with an overflow check before allocating.
+- S2 (M, untrusted input index): `src\Assets\ModelImporter.cpp` 46-53 - `ParseOBJ` reads `f %d %d %d` and pushes `vi[i] - 1` straight into `mesh.indices` **with no range check** while `EditorApp.cpp`'s own loader validates at 697 (`vi < 0 || vi >= positions.size()`). A crafted `.obj` (`f 100000 1 1`) therefore produces out-of-range indices that later mesh code dereferences. Fix: validate `1 <= vi <= verts.size()` (defer/resolve indices after the full parse, negative/relative OBJ indices are also unhandled) and share one OBJ front-end with `LoadObjFile` (see C5).
+- S3 (M, no input budget): `src\Assets\ModelImporter.cpp` 21-63 - the OBJ parser appends every `v`/`vn`/`vt`/`f` line with no cap on vertex/index counts and no file-size limit, so a hostile 1-line-per-vertex 10 GB `.obj` is an OOM/DoS vector for the editor's asset browser (which enumerates and imports user files). Fix: reject files above a size cap (e.g. 256 MB) and cap vertex/index counts with a clear error.
+- S4 (m, path squatting / non-portable): `src\Editor\Main\EditorMain.cpp` 1413 `std::ofstream diag("F:/AG3D/Release/editor_crash.txt", std::ios::trunc)` and `src\Editor\EditorApp.cpp` 1755/1761 (same for `editor_diag.txt`) write diagnostics to hard-coded absolute paths. On a shared machine the directory may not exist/writable or may be pre-populated (junction/reparse point), and the crash dump of a *shipped* build lands in a developer tree. Fix: derive the path from `GetModuleFileNameW` (module directory or `%TEMP%`), create the file with exclusive create semantics, and keep the hard-coded path only behind a debug macro.
+- S5 (m, env-var feature switches in release paths): `EditorApp.cpp` 1825 (`AG3D_DEMO_CITY`), 4096 (`AG3D_NO_POST`), 10873 (`AG3D_RAYTEST`), 13075 (`AG3D_NO_WATER_COPY`), `EditorMain.cpp` 1584/1590/1605 (`AG3D_SCREENSHOT`, `AG3D_SCREENSHOT_FRAME`, `AG3D_QUIT_AFTER`) mutate render/QA behaviour from the process environment. Any launcher (or a malicious parent process) can turn off post-processing or force early exit; `AG3D_SCREENSHOT` additionally writes to an attacker-chosen path (`g_app.screenshotPath = shot`, 1586). Fix: gate these behind `#ifdef AG3D_DEV` / a `--dev` command-line switch, and canonicalise the screenshot destination.
+- S6 (m, absolute paths inside shipped archives): `EditorApp.cpp` 5448 / 5475 / 5507 store the *absolute* source path of every referenced asset as the archive entry name (`entry.name = *assetPath`), and 5424 stores the derived `*.AGPAK` name; `SceneSerializer.cpp` 832-859 (`SaveAssetPackage`) accepts them. The archive therefore embeds the author's directory layout (information disclosure) and cannot be unpacked on another machine or on Xbox. Fix: store normalised, archive-relative names plus a sidecar manifest mapping them to the load-time location.
+- S7 (m, vendoted binary parsing): GLB/GLTF assets are parsed by `vendor/tiny_gltf` (`ModelImporter.cpp` 2/104-115) with no wrapper validation; `.glb` is a binary container with chunk lengths. Fix: pin the vendored version, wrap `LoadGLB` with chunk-length/size validation, and add a fuzz-ish test that a truncated/oversized GLB fails cleanly (no assertion/crash).
+- S8 (informational, verified clean): scene/asset serializers validate counts and section bounds (`src\Core\SceneSerializer.cpp` 832-859 rejects empty/oversized/duplicate names; `ProjectSerializer.cpp` 527+ decodes with bounds checks); asset packaging caps file size at 2 GB (`EditorApp.cpp` 5441-5446); `LoadTexture` caches failures and returns `nullptr` rather than a broken handle (4459-4463); no `system`/`CreateProcess`/`LoadLibrary`/`rand()` usage anywhere in `src\`.
+
+---
+
+## ROUND 3 - CORRECTNESS / CONTRACT FINDINGS
+
+- C1 (M, NaN propagation): `src\Editor\EditorApp.cpp` 728-742 - for a degenerate face (`facePositions.size() < 3`, or three collinear points) `XMVector3Normalize` of the zero cross product at 735 yields a zero/NaN normal which is then written into every vertex of the face at 741 and averaged into neighbours by the smoothing pass at 758+. One bad triangle can therefore poison the normals of a whole model. Fix: compute the area first and skip zero-area faces (`if (XMVectorGetX(XMVector3LengthSq(cross)) <= 1e-12f) continue;`).
+- C2 (M, winding contract): `src\Editor\EditorApp.cpp` 744-748 triangulates an n-gon face as a fan `faceIndices[0], [i-1], [i]` in *input* order. The engine contract is CW front faces with `FrontCounterClockwise = FALSE`; OBJ files from third parties are usually CCW, so imported models show up back-faced unless the source is authored for the contract. Fix: normalise winding on import (compute the signed area and flip when negative) and assert it in the tests.
+- C3 (M, divide-by-zero waiting to happen): `src\Editor\EditorApp.cpp` 9505-9512 (`PaintTerrain`), 9372-9374 (`UpdateTerrainPaintTexture`), 8064-8066 (grass weight sampler) and 9700 all divide by `res - 1`. Today `Terrain::paintResolution = 128` (445) and `Water::paintResolution = 256` (422) keep this safe, but nothing enforces `>= 2`, and a single future change of the constant to 1 turns every paint click into `#DE` (FP exception -> crash with default FP flags / 0.0f denominator). Fix: add `if (res < 2) return;` guards in all four places and a `static_assert`-style check next to the constants.
+- C4 (M, functional stub): `src\World\Terrain\TerrainSystem.cpp` 427-435 `SampleHeight` always returns `0.0f` when the `"default"` chunk exists and `-1000.0f` otherwise; it never reads `chunk.heightmap` (cf. 395). Any gameplay/AI height query built on it gets a flat world. Fix: implement the bilinear sample and add a regression test.
+- C5 (M, duplicated parsers drift): the same OBJ format is parsed twice with different guarantees - `EditorApp.cpp` `LoadObjFile` (623-760: validates indices, snprintf key dedupe, smoothing pass) and `ModelImporter.cpp` `ParseOBJ` (15-72: no validation, no dedupe, different normal/UV padding). They will drift further apart (and only the importer has the S2 bug). Fix: keep one parser (the validating one) and have the importer call it.
+- C6 (m, quad faces silently truncated): `src\Assets\ModelImporter.cpp` 48-53 uses `sscanf_s("%d %d %d")` on `f a b c d`, so n-gon faces lose all vertices after the third instead of being fan-triangulated. Fix: tokenise the face line (`strtol` loop) and triangulate an n-gon.
+- C7 (m, uninitialised-looking defaults): `EditorApp.cpp` 670 `XMFLOAT3 faceNormal = {0,1,0};` and 671 `bool haveFaceNormal` are re-created per face (good), but `WaterInteractionCB cb = {}` (9564/9697) plus `cb.countInfo` only at 9686 means the *host* code relies on `{}` zero-init of the mapped upload buffer; `setFrame` (12234-12238) logs an error but still calls `SetGraphicsRootConstantBufferView(0, frameCBAddress[frameIndex])` with a null mapped pointer afterwards. Fix: early-return instead of falling through with an invalid CBV address.
+- C8 (m, retry semantics): `PopulationSpawner::Update` 287-316 - on a failed spawn the timer is set to `retryDelay` (300/311) but the loop `break`s, so the next attempt can only happen on the *next* Update; combined with `maxSpawnsPerUpdate` this makes the effective spawn rate strictly `min(maxSpawnsPerUpdate, 1/interval)` per frame. Deterministic, but the tests should pin the intended rate.
+
+---
+
+## ROUND 4 - SUMMARY / PRIORITY
+
+| # | Severity | Location | Theme |
+|---|----------|----------|-------|
+| P6 | Major | EditorApp.cpp 7764-7868 (+ P7 8053-8128) | 8 m camera-grid triggers full sand/grass mesh rebuild: ~82 k height samples + new GPU buffers per rebuild (hitches) |
+| P2 | Minor | EditorApp.cpp 11751 / ReHumanCharacter.cpp 116-133 | per-frame pose copy discarded by the caller + `std::string kind` compares per entity per pass |
+| P12-P14 | Major | PopulationSpawner.cpp 47-62, 84-92, 107-133, 213-249 | O(N^2) despawn/spawn scans, per-call view-basis rebuild, `CountType` rescans |
+| P10/P11 | Major | SpatialOctree.cpp 348-394 / WorldStreamer.cpp 226-267 | temp vector + sort + dedupe + copy per query; full scratch sort per update |
+| P1/P3 | Minor | EditorApp.cpp 12051/4450-4455, 13075 | per-frame string-key texture lookup and `getenv` in the render path |
+| S1 | Critical | EditorApp.cpp 505-542 | `WriteBmp` heap over-read (no `rgb.size()` validation) |
+| S2 | Critical | ModelImporter.cpp 46-53 | unvalidated OBJ indices from untrusted files |
+| S7 | Minor | ModelImporter.cpp 21-63 | no size/count budget in the OBJ parser (DoS) |
+| S4-S6 | Minor | EditorMain.cpp 1413, EditorApp.cpp 1825/4096/10873/13075/5448 | fixed-path diagnostics, env-var feature switches, absolute paths in archives |
+| C1/C2 | Major | EditorApp.cpp 728-748 | NaN normals from degenerate faces; winding not normalised on import |
+| C3 | Major | EditorApp.cpp 9372/9505/8064/9700 | `res - 1` divisions without a `>= 2` guard |
+| C4 | Major | TerrainSystem.cpp 427-435 | `SampleHeight` is a flat stub |
+| C5 | Major | EditorApp.cpp 623-760 vs ModelImporter.cpp 15-72 | two divergent OBJ parsers |
+| P19/P20 | Minor | TerrainSystem.cpp 412-435 | string-keyed chunk map in a query API + `GetChunkIds` allocation |
+| P15/P16 | Major | EditorMain.cpp 1020-1299 / 1352-1416 | 280 lines of dead UI; crash handler runs on every C++ exception |
+
+**Recommended fix order:** S1 + S2 (memory safety on untrusted/derived input) -> P6/P7 (frame hitches) -> P12-P14 + P10/P11 (per-frame O(N log N)/O(N^2)) -> C1/C2/C3/C5 (import correctness) -> P1/P2/P3/P15/P16/P19/P20 (hygiene).
+
+**Tests delivered in `v22r_e12_tests.cpp`:** allocation/scratch-budget regressions for
+`PopulationSpawner::Update`, `SpatialOctree::Query*`, `WorldStreamer::Update`, the
+`LoadTexture` key build, the 8 m snap-grid rebuild trigger for the sand patch, the
+`WriteBmp` bounds guard, the `res - 1` guards, the degenerate-face normal guard and the
+spawn-rate/`CountType` semantics.
+
+---
+
+## Appendix A - measured arithmetic for P6/P7 (so the numbers above are defensible)
+
+- P6 numbers: `patchHalfExtent = 16` -> 32 m x 32 m patch, `targetSpacing = 0.25` ->
+  `intervalsX = intervalsZ = 128`, so 129 x 129 = **16 641 vertices** and
+  **5 x 16 641 = 83 205 `SampleTerrainHeight` calls** (1 centre + 4 neighbours each),
+  `12 288 quads -> 73 728 indices`, plus a ~0.8 MB vertex and ~0.3 MB index upload
+  through `CreateMesh` (a fresh committed + upload resource every rebuild).
+- P6 trigger rate: the snap grid is `round(camera/8)*8`, so the centre changes once
+  every 8 m of travel -> at 5 m/s (walking) that is ~0.6 rebuilds/second, at 30 m/s
+  (driving) ~3.8 rebuilds/second. Cost per rebuild is ~1-3 ms of CPU sampling plus a
+  GPU allocation + copy, i.e. a recurring sub-frame to multi-frame hitch while moving.
+- P7 numbers: `grassDiskArea = pi*18^2 = 1017.9 m^2`, `expectedRadialRetention = 0.71`
+  -> `automaticClumpCount = ceil(3000 * patchArea / 722.7)`. For a 64 m x 64 m cell
+  (4096 m^2) that is **~17 000 clumps**, each of which invokes the `sampleGrassWeight`
+  callback -> 1 `SampleTerrainHeight` + 4 x 3 `terrain.paint` texel reads
+  (~200 k paint reads) per rebuilt cell, and up to 2 cells are rebuilt per frame
+  (`grassBuildsRemaining = 2`). The 98 304 cap at 8121 only binds for cells far larger
+  than 22 m x 22 m.
+

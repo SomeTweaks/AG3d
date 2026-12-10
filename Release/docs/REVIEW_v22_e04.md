@@ -229,3 +229,44 @@ overlap rejection, agproj v2 round-trip (all 9 typed sections +
 EngineSettings), legacy v1 load, unknown-version and bad-section-range
 rejection, QualityPresets table bounds + bit-exact round-trip + malformed
 rejection + unknown-key tolerance + NaN clamping.
+
+## ROUND 2 - Security pass (Core load surfaces + consumers)
+
+Untrusted inputs reaching Core code: `.AGSC` scenes, `.AGPAK` packages,
+`.agproj` archives, `settings.ini`, preset INI text. Serialization itself is
+strongly hardened (bounds-checked Reader, magic+version+exact-size headers,
+strict trailing-byte checks, AGPAK overlap detection, agproj section-range
+validation, per-section count guards in ProjectSerializer). Gaps, in priority
+order:
+
+### SEC-1 (MEDIUM) - resolveAsset accepts arbitrary absolute/UNC paths from the scene
+- Files: `src\Editor\EditorApp.cpp:5572-5603` (resolveAsset), applied to
+  untrusted scene strings at `:5613-5614`.
+- The first branch `if (assetPath.empty() || fs::exists(assetPath)) return
+  true;` passes any **existing** path verbatim - including absolute
+  (`C:\...`), UNC (`\\server\share\...`) and `..\`-escaping relative paths.
+  A crafted AGSC therefore directs the editor's model/texture loaders at
+  arbitrary files (arbitrary-file-read surface, widened by whatever
+  ModelImporter accepts). AGPAK references are correctly constrained to bare
+  filenames (`:5554-5559`) - entity paths get no equivalent check.
+- Fix plan: require entity asset paths to be relative and free of
+  `..`/drive/UNC components (mirror the AGPAK-reference check), and resolve
+  them only against the scene directory or the package cache.
+
+### SEC-2 (LOW) - Cache file extension is taken from scene data
+- File: `src\Editor\EditorApp.cpp:5589-5591`.
+- The extracted-asset cache name is `hash + path(assetPath).extension()`.
+  The name itself is hash-bound (no traversal), but the extension is
+  attacker-chosen text (e.g. `.exe`-adjacent confusion, overly long tails).
+  Content comes from the AGPAK, so this is a low-risk hygiene issue.
+- Fix plan: whitelist extensions (`fbx/obj/png/...`) or derive the extension
+  from the detected format, not the string.
+
+### SEC-3 (INFO) - Corroboration with prior rounds
+- `v22r_b20_tests.cpp:1219-1315` already documents the same EngineSettings
+  defects found here (BUG-D1 lossy round trip = E2; BUG-D2b/D3 throwing
+  loader = E1), confirming E1/E2 are known-open regressions, not fixed.
+
+Security verdict: no memory-unsafety found in Core parsing (all reads
+bounds-checked); the realistic risks are DoS-by-allocation (SS1) and
+path-based file access (SEC-1).

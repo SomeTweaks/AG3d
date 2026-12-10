@@ -147,12 +147,13 @@ ag3d::core::SceneDocument MakeScene() {
     document.terrain.heightmap.assign(81, 0.0f);
     for (std::size_t i = 0; i < document.terrain.heightmap.size(); ++i)
         document.terrain.heightmap[i] = static_cast<float>(i) * 0.25f;
-    // The format only accepts an empty splatmap or a full 256x256 one    // (SceneSerializer.cpp:211-217).    // NOTE: assign(count, {..}) resolves to an unexpected overload on
+    // The format only accepts an empty splatmap or a full 256x256 one
+    // (SceneSerializer.cpp:211-217).
+    // NOTE: assign(count, {..}) resolves to an unexpected overload on
     // MSVC and silently leaves the vector empty; construct explicitly.
     document.terrain.splatmap =
         std::vector<std::array<float, 4>>(256u * 256u,
                                         std::array<float, 4>{0.25f, 0.5f, 0.25f, 0.0f});
-    std::printf("     [inside MakeScene] splatmap=%zu\n", document.terrain.splatmap.size());
 
     document.water.exists = true;
     document.water.level = 0.25f;
@@ -353,6 +354,7 @@ void TestSerializerRejectsCorruptFiles() {
         Check(file != nullptr, "garbage fixture open");
         if (file) {
 
+            const unsigned char bytes[12] = {'A', 'G', 'S', 'C', '\r', '\n', 0x1a, 0, 0xff, 0xff, 0xff, 0xff};
             std::fwrite(bytes, 1, sizeof(bytes), file);
             std::fclose(file);
         }
@@ -422,6 +424,11 @@ void TestTextureCacheFailurePolicy() {
 // WheelSlicer output contract (opt-in; see file header)
 // ---------------------------------------------------------------------------
 #if defined(AG3D_TEST_ENABLE_WHEELSLICER)
+using ag3d::editor::tools::CylinderSlice;
+using ag3d::editor::tools::SlicedWheel;
+using ag3d::editor::tools::WheelSlicingResult;
+using ag3d::editor::tools::SliceVehicleByCylinders;
+using ag3d::editor::tools::ComputeSuspensionAttachmentPoint;
 
 void TestWheelSlicerChassisContract() {
     // Two triangles far away from every cylinder: pure chassis.
@@ -477,7 +484,7 @@ void TestWheelSlicerWheelContract() {
           "wheel pivot is finite");
     Check(wheel.radius >= 0.0f && std::isfinite(wheel.radius),
           "wheel radius is finite and non-negative");
-    for (std::size_t w = 1; w < result.wheels.size(); ++w)
+    for (int w = 1; w < 4; ++w)
         Check(result.wheels[w].vertices.empty(), "empty cylinders stay empty");
     Check(!result.chassis_vertices.empty(), "the far triangle stays on the chassis");
     for (std::uint32_t index : result.chassis_indices)

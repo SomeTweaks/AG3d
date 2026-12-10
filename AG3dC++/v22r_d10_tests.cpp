@@ -102,6 +102,7 @@ void TestBallisticsLifetimeExpiry() {
     using namespace ag3d::gameplay::weapons::v22;
 
     BallisticTuning tuning;
+    tuning.fixedDt = 1.0f / 60.0f;
     tuning.maxLifetimeSeconds = 0.5f;   // 30 ticks at fixedDt 1/60
     tuning.maxRange = 0.0f;             // range expiry disabled
     tuning.minSpeed = 0.0f;
@@ -130,6 +131,7 @@ void TestBallisticsPenetrationBudget() {
     using namespace ag3d::gameplay::weapons::v22;
 
     BallisticTuning tuning;
+    tuning.fixedDt = 1.0f / 60.0f;
     tuning.penetrationPower = 6.0f;     // 6 RHA mm budget
     tuning.minSpeed = 0.0f;
     tuning.maxLifetimeSeconds = 0.0f;
@@ -139,10 +141,10 @@ void TestBallisticsPenetrationBudget() {
 
     // Flesh costs 0.08 * 50 = 4.0 RHA mm per region: the round punches the
     // first region (budget 6 -> 2), then embeds in the next (2 < 4).
-    const std::uint32_t id = sim.Spawn({0.0f, 0.0f, -100.0f}, {100.0f, 0.0f, 0.0f}, 3u);
+    const std::uint32_t id = sim.Spawn({-100.0f, 0.0f, 0.0f}, {100.0f, 0.0f, 0.0f}, 3u);
     int penetrations = 0;
     int impacts = 0;
-    for (int i = 0; i < 40 && sim.IsActive(id); ++i) {
+    for (int i = 0; i < 120 && sim.IsActive(id); ++i) {
         sim.StepOnce();
     }
     BallisticEvent event;
@@ -458,5 +460,8 @@ int main() {
     std::printf("RESULT: FAILURES PRESENT\n");
     return 1;
 }
+
+
+
 
 
