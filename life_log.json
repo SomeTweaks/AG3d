@@ -1,4 +1,12 @@
 {
   "schema_version": 1,
-  "events": []
+  "events": [
+    {
+      "timestamp": "2026-12-10 12:46:38",
+      "event_type": "system_updated",
+      "raw_text": "System updated",
+      "expected_duration_min": null,
+      "actual_duration_min": null
+    }
+  ]
 }

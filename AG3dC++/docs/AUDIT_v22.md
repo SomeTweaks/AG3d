@@ -4009,7 +4009,8 @@ Line-number drift notice: `EditorApp.cpp` grew since the original audit (S1 evid
 `:1170`->`:1187`, `:3398-3401`->`:3428-3433`, `:2038`->`:2066`, `:1172`->`:1189`, `:12037`->`:12191`).
 All S1 line references quoted in this document are the CURRENT ones.
 
-## N.2 New findings (not present in any prior report, verified line by line)
+## N.2 Findings -- N-01, N-02, N-05..N-09 are NEW (no prior report contains them);
+## N-03 and N-04 are prior findings re-verified as STILL OPEN in the current source
 
 ### N-01 (MEDIUM) `BuoyancyV22` runs two independent clocks; waves can freeze while the hull integrates
 `src\Physics\Water\v22\BuoyancyV22.h:77-78,255` + `BuoyancyV22.cpp:194-224`
@@ -4037,7 +4038,7 @@ All S1 line references quoted in this document are the CURRENT ones.
 - Fix: in `SetSpectrum`, clamp/reject `gravity <= 0` (default 9.81), `wavelength <= 0`, `amplitude < 0`,
   non-finite direction; and guard the sqrt: `speed = std::sqrt(std::max(g, 0.0f) / k) * 0.9f`.
 
-### N-03 (MEDIUM) `SpatialSpline::SegmentCount()`/`GetSegment()` disagree with the real segment count
+### N-03 (MEDIUM, STILL OPEN -- previously reported as REVIEW_v22_b05.md SP-1 and REVIEW_v22_b20.md S-4)
 `src\Core\Spline\SpatialSpline.cpp:15,125-143` (+ `SpatialSpline.h:50`)
 - What: the class advertises `SegmentCount() = 2 * (points - 1)` (`:15`), but every consumer inside the
   file uses `n - 1` segments (`Evaluate:38-45`, `Tangent:58-65`, `PointOnSegment:161-190`).
@@ -4046,11 +4047,12 @@ All S1 line references quoted in this document are the CURRENT ones.
   (`:139-142`). A caller looping `for (i = 0; i < SegmentCount(); ++i)` therefore gets n-1 usable
   segments, n-1 zero-length segments, and every real segment twice (both `frac` 0 and 1 return the same
   endpoints, so the intermediate point is never exposed).
-- Fix: make `m_segments = m_points.size() - 1` and `GetSegment(i)` return `PointOnSegment(i,0)` /
-  `PointOnSegment(i,1)` (or expose `SampleSegment(i, t)`); add a golden test
-  `Evaluate(1) == points.back()` and `SegmentCount() == points-1`.
+- Fix (preferred, since nothing calls it): delete `SegmentCount`, `GetSegment` and `QueryRadius` outright.
+  If they must stay: make `m_segments = m_points.size() - 1`, have `GetSegment(i)` return
+  `PointOnSegment(i,0)`/`PointOnSegment(i,1)` for `i < m_segments` and fail loudly otherwise, and add
+  a golden test `Evaluate(1) == points.back()` / `SegmentCount() == points-1`.
 
-### N-04 (MEDIUM) `SpatialSpline::QueryRadius` ignores `max_t` and tests the wrong quantity
+### N-04 (MEDIUM, STILL OPEN -- previously reported as REVIEW_v22_b20.md S-3 and REVIEW_v22_a10.md)
 `src\Core\Spline\SpatialSpline.cpp:96-123`
 - What: the function takes `max_t` (`:98`) and never uses it, and the "tube" test compares a point ON the
   spline (`p`, `:108`) with the segment midpoint (`:113-114`) instead of with a query point.
@@ -4058,9 +4060,9 @@ All S1 line references quoted in this document are the CURRENT ones.
   self-similarity, not proximity to anything; `max_t` (the documented range limiter) has no effect; and
   `count` keeps incrementing past `out_points.size()` (`:115-118`) so callers cannot distinguish
   "truncated" from "complete".
-- Fix: change the signature to `QueryRadius(const Vector3& point, float radius, span<Vector3> out,
-  float max_t)`, skip samples with `s > max_t`, clamp `count` to `out_points.size()` (or return
-  `std::optional`/two values: found + capacity). Until then, document it as unusable and delete it.
+- Fix: delete the function (no caller exists, verified above). If it must stay: change the signature to
+  `QueryRadius(const Vector3& point, float radius, span<Vector3> out, float max_t)`, skip samples with
+  `s > max_t`, test against the query point (not the midpoint) and return `min(matches, out.size())`.
 
 ### N-05 (MEDIUM) `PropLibrary` hardcodes the catalog size (13) in two loops and indexes without a count guard
 `src\PCG\v22c\PropLibrary.cpp:113-115,286-289` (+ `PropLibrary.h:27-61`)
@@ -4168,8 +4170,9 @@ All S1 line references quoted in this document are the CURRENT ones.
    already done for `idLen`), check the stream after every read, return `false` on truncation, and
    check that loaded positions/rotations are finite. (`InteractiveWorldMap.cpp:87-108`)
 4. **P2 `BuoyancyV22`**: N-01 (single clock) + N-02 (spectrum validation). Small, self-contained diff.
-5. **P2 `SpatialSpline`**: N-03 + N-04 (segment count / `QueryRadius`). Delete `QueryRadius` if no caller
-   exists (grep shows only `MissionRunner` uses `SpatialSpline`, and it does not call it).
+5. **P2 `SpatialSpline`**: N-03 + N-04. No caller of `SegmentCount`/`GetSegment`/`QueryRadius` exists in
+   `src\` or the tests (verified this round), so delete all three; keep `Evaluate`/`Tangent`/`ClosestTime`,
+   which `MissionRunner` uses. The previously reported `AddEvent` UB (b05 SP-2 / b20 S-5) is **already fixed** in the current tree: `SpatialSpline.h:22` carries the `float t` field and `SpatialSpline.cpp:150-153` sorts with a valid `a.t < b.t` comparator.
 6. **P2 `PropLibrary`**: N-05 + N-06 + N-07 (named catalog count, capped lateral offset, sort-then-cap).
 7. **P3 `PropDestruction`/`Vehicles`/`Water` stubs**: N-08 -- implement or quarantine; no `std::cout` in
    library code.
@@ -4225,3 +4228,14 @@ Build command (mirrors prior rounds):
 `cl /std:c++20 /EHsc /I F:\AG3D\AG3dC++ /Fe:F:\WinTemp\v22r_n01_tests.exe F:\WinTemp\v22r_n01_tests.cpp`
 with the AG3D sources linked for the non-header-only cases (T8/T14/T15/T18 need `ModelImporter.cpp`,
 `VehicleHandling.cpp`, `InteractiveWorldMap.cpp`; T19 needs the full editor target).
+
+## N.1c Addendum -- S2/S3/S4 re-verified against the current `EditorApp.cpp` (same round)
+
+| ID | Prior report | Current status (evidence) |
+|----|--------------|---------------------------|
+| S2 | mip upload trusted `GetCopyableFootprints` without bounds validation (`:4257-4259`, `:4304-4315`) | **FIXED.** `:4296-4304` re-sizes `uploadSize` to `max(Offset + RowPitch*rows)` over all mips, and `:4353-4365` rejects any mip with `rowPitch < rowBytes` or `mipEnd > uploadSize` (unmap + error string + log + cache insert) before the first `memcpy` at `:4366-4369`. |
+| S4 | `frameCBMapped[frameIndex]` (`:12081-12082`) and `sandParticleVertexMapped[frameIndex]` (`:13053-13055`) unchecked | **FIXED.** `:12234-12238` guards `frameIndex < kFrameCount && frameCBMapped[frameIndex]` and logs on failure; `:13206-13208` clamps `drawCount = min(size, kMaxSandParticleVertices)` and the buffer is sized `sizeof(MeshVertex) * kMaxSandParticleVertices` (`:108`, `:8744`, reserve at `:8835`). |
+| S3 | decode size not validated before `DownscaleRgba` (`:1683-1688`, `:5641-5645`) | **STILL OPEN (narrowed).** `DownscaleRgba` (`:1700-1729`) still reads `sourceWidth*sourceHeight*4` bytes from the caller with no size argument, and the packed-texture call site (`:5700-5704`) validates format/limits (`:5684-5695`) but never checks `texture.pixels.size() == width*height*4`. `DecodeTextureAsset` (`SceneSerializer.cpp:815-819`) enforces `pixelBytes == rowPitch*height` and `rowPitch >= width*bpp`, so AGPAK-decoded data is safe today; any other producer of `TextureAssetBuffer` still gets an OOB read. |
+| -- | -- | Net: the whole crash family S1/S2/S4 is closed in the working tree; S3 is the only surviving member and is now a defensive check. |
+
+Fix for the remaining S3: add `const std::size_t required = static_cast<std::size_t>(width) * height * bytesPerPixel; if (pixels.size() != required) return false;` at the `:5684` validation block (and make `DownscaleRgba` take an explicit byte count).

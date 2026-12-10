@@ -256,7 +256,7 @@ float3 CharlieSheen(float3 V, float3 L, float3 N, float3 T, float roughness, flo
     const float cosThetaD = dot(V, L);
     const float sheenLobe = pow(saturate(1.0f - cosThetaD), 1.0f / max(sheenRoughness, 0.01f));
 
-    const float3 sheenTint = lerp(float3(1.0f), albedo, 0.65f);
+    const float3 sheenTint = lerp(float3(1.0f, 1.0f, 1.0f), albedo, 0.65f);
     return sheenTint * D_sheen * sheenLobe * sheenWeight;
 }
 
@@ -278,31 +278,49 @@ FabricParams GetFabricParams(uint fabricID)
     switch (fabricID)
     {
         case 0u: // Cotton
-            p = {0.72f, 0.25f, 0.15f, 0.6f, 0.3f, float3(1.0f, 0.95f, 0.9f)};
+            p.baseRoughness = 0.72f; p.sheenWeight = 0.25f; p.anisotropy = 0.15f;
+            p.weaveVisibility = 0.6f; p.fuzzVisibility = 0.3f;
+            p.specularTint = float3(1.0f, 0.95f, 0.9f);
             break;
         case 1u: // Denim
-            p = {0.68f, 0.18f, 0.35f, 0.9f, 0.15f, float3(0.9f, 0.9f, 1.0f)};
+            p.baseRoughness = 0.68f; p.sheenWeight = 0.18f; p.anisotropy = 0.35f;
+            p.weaveVisibility = 0.9f; p.fuzzVisibility = 0.15f;
+            p.specularTint = float3(0.9f, 0.9f, 1.0f);
             break;
         case 2u: // Wool
-            p = {0.85f, 0.35f, 0.1f, 0.3f, 0.7f, float3(1.0f, 0.98f, 0.95f)};
+            p.baseRoughness = 0.85f; p.sheenWeight = 0.35f; p.anisotropy = 0.1f;
+            p.weaveVisibility = 0.3f; p.fuzzVisibility = 0.7f;
+            p.specularTint = float3(1.0f, 0.98f, 0.95f);
             break;
         case 3u: // Leather
-            p = {0.45f, 0.08f, 0.05f, 0.1f, 0.05f, float3(1.0f, 0.9f, 0.8f)};
+            p.baseRoughness = 0.45f; p.sheenWeight = 0.08f; p.anisotropy = 0.05f;
+            p.weaveVisibility = 0.1f; p.fuzzVisibility = 0.05f;
+            p.specularTint = float3(1.0f, 0.9f, 0.8f);
             break;
         case 4u: // Silk
-            p = {0.25f, 0.45f, 0.4f, 0.4f, 0.05f, float3(1.0f, 0.9f, 0.7f)};
+            p.baseRoughness = 0.25f; p.sheenWeight = 0.45f; p.anisotropy = 0.4f;
+            p.weaveVisibility = 0.4f; p.fuzzVisibility = 0.05f;
+            p.specularTint = float3(1.0f, 0.9f, 0.7f);
             break;
         case 5u: // Technical
-            p = {0.35f, 0.12f, 0.25f, 0.7f, 0.1f, float3(0.95f, 0.95f, 1.0f)};
+            p.baseRoughness = 0.35f; p.sheenWeight = 0.12f; p.anisotropy = 0.25f;
+            p.weaveVisibility = 0.7f; p.fuzzVisibility = 0.1f;
+            p.specularTint = float3(0.95f, 0.95f, 1.0f);
             break;
         case 6u: // Knit
-            p = {0.78f, 0.3f, 0.2f, 0.5f, 0.5f, float3(1.0f, 0.98f, 0.95f)};
+            p.baseRoughness = 0.78f; p.sheenWeight = 0.3f; p.anisotropy = 0.2f;
+            p.weaveVisibility = 0.5f; p.fuzzVisibility = 0.5f;
+            p.specularTint = float3(1.0f, 0.98f, 0.95f);
             break;
         case 7u: // Linen
-            p = {0.75f, 0.22f, 0.3f, 0.8f, 0.25f, float3(1.0f, 0.95f, 0.9f)};
+            p.baseRoughness = 0.75f; p.sheenWeight = 0.22f; p.anisotropy = 0.3f;
+            p.weaveVisibility = 0.8f; p.fuzzVisibility = 0.25f;
+            p.specularTint = float3(1.0f, 0.95f, 0.9f);
             break;
         default:
-            p = {0.7f, 0.25f, 0.15f, 0.6f, 0.3f, float3(1.0f, 0.95f, 0.9f)};
+            p.baseRoughness = 0.7f; p.sheenWeight = 0.25f; p.anisotropy = 0.15f;
+            p.weaveVisibility = 0.6f; p.fuzzVisibility = 0.3f;
+            p.specularTint = float3(1.0f, 0.95f, 0.9f);
     }
     return p;
 }

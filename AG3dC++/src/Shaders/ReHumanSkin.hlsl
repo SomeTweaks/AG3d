@@ -318,7 +318,7 @@ float3 SkinSpecular(float NdotH, float NdotV, float NdotL, float roughness,
     const float D = D_GGX(NdotH, roughness);
     const float V = V_Smith(NdotV, NdotL, roughness);
     const float3 F0 = float3(0.028f, 0.028f, 0.028f); // Skin F0
-    const float F = lerp(F0, float3(1.0f), pow(1.0f - NdotH, 5.0f));
+    const float3 F = lerp(F0, float3(1.0f, 1.0f, 1.0f), pow(1.0f - NdotH, 5.0f));
     return D * V * F * lerp(0.4f, 1.8f, oiliness) * specularColor;
 }
 
@@ -381,7 +381,7 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     // Base melanin variation (fbm for natural variation)
     const float melaninVar = Fbm(input.uv * 28.0f + 3.7f, 3);
-    albedo *= lerp(float3(0.88f), float3(1.12f), melaninVar);
+    albedo *= lerp(float3(0.88f, 0.88f, 0.88f), float3(1.12f, 1.12f, 1.12f), melaninVar);
 
     // Apply melanin/hemoglobin/carotene tinting
     // Melanin: darker, more saturated in red-brown

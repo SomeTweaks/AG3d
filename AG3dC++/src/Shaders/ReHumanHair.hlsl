@@ -202,7 +202,7 @@ float3 MarschnerHair(
         lerp(0.1f, 0.6f, melanin * eumelaninRatio) + lerp(0.02f, 0.2f, melanin * pheomelaninRatio), // G
         lerp(0.1f, 0.3f, melanin * eumelaninRatio) + lerp(0.01f, 0.1f, melanin * pheomelaninRatio)  // B
     );
-    const float3 transmissionColor = float3(1.0f) - absorption;
+    const float3 transmissionColor = float3(1.0f, 1.0f, 1.0f) - absorption;
 
     // Specular components
     const float3 R_color = float3(1.0f, 1.0f, 1.0f);           // White highlight

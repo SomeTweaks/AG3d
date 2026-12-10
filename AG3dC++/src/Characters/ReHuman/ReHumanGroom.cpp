@@ -8,12 +8,18 @@
 namespace ag3d::rehuman {
 namespace {
 
-// Hash function for clump ID generation
-float Hash21(float2 p) noexcept
+// Hash function for clump ID generation (C++ version)
+float Hash21(const Vector2& p) noexcept
 {
-    p = frac(p * float2(123.34f, 456.21f));
-    p += dot(p, p + 45.32f);
-    return frac(p.x * p.y);
+    Vector2 v = {std::fmod(p.x * 123.34f, 1.0f), std::fmod(p.y * 456.21f, 1.0f)};
+    if (v.x < 0.0f) v.x += 1.0f;
+    if (v.y < 0.0f) v.y += 1.0f;
+    v.x += v.x * (v.x + 45.32f) + v.y * (v.y + 45.32f);
+    v.y += v.x * (v.x + 45.32f) + v.y * (v.y + 45.32f);
+    float result = v.x * v.y;
+    result = std::fmod(result, 1.0f);
+    if (result < 0.0f) result += 1.0f;
+    return result;
 }
 
 struct HeadFrame {
@@ -234,7 +240,7 @@ void BuildGuide(const ReHumanDescriptor& d,
 
     // Assign clump ID based on root position for strand clumping
     const float clumpScale = d.hairClumpScale * 50.0f;
-    const float2 clumpUV = float2(root.x, root.z) * clumpScale;
+    const Vector2 clumpUV = {root.x * clumpScale, root.z * clumpScale};
     guide.clumpId = Hash21(clumpUV);
 
     const float rootWidth = (d.hairStyle == HairStyle::Braids ? 0.026f : 0.011f)
