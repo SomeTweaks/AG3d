@@ -289,3 +289,21 @@
 | 101 | AG_V22_DEPTH_SKY = 0.999, AG_V22_DEPTH_SKY_LO = 0.99965, AG_V22_DEPTH_SKY_HI = 0.99998. **Contract**: sky VS outputs pos.z = pos.w = 1.0. Post uses smoothstep(0.99965, 0.99998). **Correct**. | - | Line 26-36 |
 | 102 | AGWetness01() delegates to WeatherWetness01(SkyParams.w). **Extension point** for future FrameCB weather float. **Good**. | - | Line 50-53 |
 | 103 | AGStarField() uses AGHash13 (line 110) - 3D hash. h^8 magnitude law. **Different from AtmosphereSky's Hash31** - intentional? Document. | Low | Line 100-130 |
+
+
+---
+
+## ROUND 2 SECURITY PASS
+
+| # | Finding | Severity | Files Affected |
+|---|---------|----------|----------------|
+| S1 | Unvalidated resource indices: No bounds checks on Texture2D[] / Texture3D[] array accesses (none used, but future-proofing). | Low | All |
+| S2 | Division by zero guards: max(x, 1e-4) used consistently (e.g., max(shadowPosition.w, 1.0e-4f), max(NdotV, 1e-4f)). Good. | - | All |
+| S3 | NaN/Inf propagation: saturate() on final colors, but intermediate exp(-opticalDepth) can underflow to 0 (safe). pow(0, large) -> 0 (safe). log(0) not used. Good. | - | All |
+| S4 | Buffer overflow in cbuffers: All cbuffers use explicit float4/float4x4 - no dynamic indexing. Good. | - | All |
+| S5 | Shader injection via #include: Only #include AG3DCommon.hlsli and #include ../AG3DCommon.hlsli - fixed paths. Good. | - | All |
+| S6 | Uninitialized output: All PS outputs fully initialized (e.g., float4 color = 0). Good. | - | All |
+| S7 | clip() with negative values: Used for alpha testing (e.g., clip(alpha - 0.35f)). clip(<0) discards pixel - correct. | - | All |
+| S8 | discard in non-uniform flow: OverlayV2ApplySceneDepth() calls discard inside if (OverlayV2DepthTestEnabled()). Risk: helper function called from PS, flow is uniform per pixel - safe. | - | OverlayV2.hlsl |
+| S9 | Resource binding conflicts: All shaders use same register layout (b0 Frame, b1 Object, b2 Bones/Interaction, t0-t6, s0-s2). Consistent. | - | All |
+| S10 | Constant buffer alignment: float4 arrays in Interaction cbuffer (WaterSimulation, RainV2, ExplosionV2) - 16-byte aligned. Good. | - | WaterSimulation, RainV2, ExplosionV2 |

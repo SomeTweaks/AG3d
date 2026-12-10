@@ -154,9 +154,12 @@ ReHumanPerformanceBudget MakeBudgetForPlatform(ReHumanTargetPlatform platform) n
     switch (platform) {
     case ReHumanTargetPlatform::ConsoleSeriesS:
         // 4 TFLOPS, 10 GB shared, 30 fps. The crowd gets a sixth of the frame.
+        // The cap is set well above what the 4 ms share actually pays for, so
+        // the budget - not the cap - decides crowd size on this target.
         budget.rehumanShareMilliseconds = 4.0f;
         budget.characterBudgetMilliseconds = 0.30f;
-        budget.maxCharacters = 200;
+        budget.maxCharacters = 400;
+        budget.maxCrowdTriangles = 2500000u;
         budget.maxHairCards = 12000;
         budget.maxBonesPerCharacter = 60;
         budget.unbatchedDrawCalls = false;
@@ -165,7 +168,8 @@ ReHumanPerformanceBudget MakeBudgetForPlatform(ReHumanTargetPlatform platform) n
         // Radeon 890M class: same 30 fps contract, slightly more CPU headroom.
         budget.rehumanShareMilliseconds = 6.0f;
         budget.characterBudgetMilliseconds = 0.35f;
-        budget.maxCharacters = 220;
+        budget.maxCharacters = 400;
+        budget.maxCrowdTriangles = 2500000u;
         budget.maxHairCards = 20000;
         budget.maxBonesPerCharacter = 60;
         budget.unbatchedDrawCalls = false;
@@ -174,7 +178,8 @@ ReHumanPerformanceBudget MakeBudgetForPlatform(ReHumanTargetPlatform platform) n
         // 60 fps but 12 TFLOPS: the frame is the constraint, not the GPU.
         budget.rehumanShareMilliseconds = 6.0f;
         budget.characterBudgetMilliseconds = 0.35f;
-        budget.maxCharacters = 320;
+        budget.maxCharacters = 480;
+        budget.maxCrowdTriangles = 6000000u;
         budget.maxHairCards = 40000;
         budget.maxBonesPerCharacter = 60;
         budget.unbatchedDrawCalls = false;
@@ -183,7 +188,8 @@ ReHumanPerformanceBudget MakeBudgetForPlatform(ReHumanTargetPlatform platform) n
     default:
         budget.rehumanShareMilliseconds = 10.0f;
         budget.characterBudgetMilliseconds = 0.50f;
-        budget.maxCharacters = 480;
+        budget.maxCharacters = 640;
+        budget.maxCrowdTriangles = 10000000u;
         budget.maxHairCards = 80000;
         budget.maxBonesPerCharacter = 60;
         budget.unbatchedDrawCalls = false;
@@ -376,8 +382,35 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
         plan.dropped = static_cast<std::uint32_t>(excess);
     }
 
+    // 2b. The per-character cap is a hard constraint, not a soft one: a character
+    // whose tier costs more than `characterBudgetMilliseconds` gets demoted
+    // even if the whole crowd would fit. This is what stops a single
+    // close-up character from quietly costing a fifth of the frame.
+    if (budget.characterBudgetMilliseconds > 0.0f) {
+        for (ReHumanCrowdAssignment& assignment : plan.assignments) {
+            while (assignment.lod != LodLevel::Proxy &&
+                   costOf(assignment.lod) > budget.characterBudgetMilliseconds) {
+                assignment.lod = static_cast<LodLevel>(
+                    static_cast<std::uint8_t>(assignment.lod) + 1);
+            }
+        }
+    }
+
     // 3. Demote until the budget closes.
     const float effective = plan.frameBudgetMilliseconds;
+    // Geometry is what the raster stage actually pays for, and the per-tier ms
+    // model is only an approximation of it. A second, hard constraint on total
+    // crowd triangles catches the case the ms estimate gets wrong: a crowd that
+    // is cheap in milliseconds because its characters are cheap to simulate but
+    // still enormous because they are near and detailed.
+    const std::uint64_t triangleCap = std::max<std::uint64_t>(budget.maxCrowdTriangles, 1u);
+    const auto crowdTriangles = [&]() {
+        std::uint64_t total = 0;
+        for (const ReHumanCrowdAssignment& assignment : plan.assignments) {
+            total += GetLodTier(assignment.lod).triangles;
+        }
+        return total;
+    };
     const auto totalCost = [&]() {
         float total = 0.0f;
         for (const ReHumanCrowdAssignment& assignment : plan.assignments) {
@@ -420,16 +453,20 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
     };
 
     // The loop is O(5 * N log N) worst case; a demotion pass walks the sorted
-    // candidate list and stops as soon as the budget closes, which for a crowd
-    // that only just overflows is a single pass over a handful of characters.
+    // candidate list and stops as soon as both constraints close, which for a
+    // crowd that only just overflows is a single pass over a handful of
+    // characters.
+    const auto overConstrained = [&]() {
+        return totalCost() > effective || crowdTriangles() > triangleCap;
+    };
     for (int pass = 0; pass < 5; ++pass) {
-        if (totalCost() <= effective) {
+        if (!overConstrained()) {
             break;
         }
         const std::vector<std::uint32_t> candidates = demotionOrder();
         bool demotedAny = false;
         for (std::uint32_t index : candidates) {
-            if (totalCost() <= effective) {
+            if (!overConstrained()) {
                 break;
             }
             ReHumanCrowdAssignment& assignment = plan.assignments[index];
@@ -455,6 +492,7 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
         if (assignment.demoted) {
             ++plan.demoted;
         }
+        plan.crowdTriangles += GetLodTier(assignment.lod).triangles;
         const ReHumanCostBreakdown cost = EstimateTierCost(assignment.lod, budget);
         plan.cost.simulationMilliseconds += cost.simulationMilliseconds;
         plan.cost.skinningMilliseconds += cost.skinningMilliseconds;
@@ -468,7 +506,19 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
     plan.budgetUsed.rasterMilliseconds = plan.cost.rasterMilliseconds;
     plan.budgetUsed.totalMilliseconds = totalCost();
     plan.headroomMilliseconds = effective - plan.budgetUsed.totalMilliseconds;
-    plan.fits = plan.budgetUsed.totalMilliseconds <= effective;
+    plan.fits = plan.budgetUsed.totalMilliseconds <= effective &&
+                crowdTriangles() <= triangleCap;
+    // Everyone already at the cheapest tier and still over budget means the
+    // frame simply cannot hold this crowd, which the caller needs to know
+    // rather than having to infer from `fits`.
+    bool allProxy = !plan.assignments.empty();
+    for (const ReHumanCrowdAssignment& assignment : plan.assignments) {
+        if (assignment.lod != LodLevel::Proxy) {
+            allProxy = false;
+            break;
+        }
+    }
+    plan.overBudget = !plan.fits && allProxy;
     return plan;
 }
 

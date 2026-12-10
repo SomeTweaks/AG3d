@@ -26,7 +26,7 @@ TYPES = {
 }
 
 def now():
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%:%M:%S")
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 def parse_duration_min(text):
     m = re.search(r"(\d+(?:[.,]\d+)?)\s*(ч|час|часа|часов|h|мин|минут|m)", text, re.I)

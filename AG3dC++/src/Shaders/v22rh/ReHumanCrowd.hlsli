@@ -37,10 +37,10 @@
 //   t2 CrowdInstances : 4 x N texels, one instance per column:
 //                          (row 0..2) = world matrix rows 0..2
 //                          (row 3)    = world matrix row 3 with the tint in xyz
-//   t3 CrowdBones     : kReHumanBoneAtlasRows x N texels, one instance per
-//                       column, texel(row = boneIndex * 4 + matrixRow) is the
-//                       matching row of the bone's skin matrix
-//                       (boneWorld * bindInverse).
+//   t3 CrowdBones     : kReHumanBoneAtlasRows texels tall, one instance per
+//                       column. Row `boneIndex * 4 + matrixRow` is the matching
+//                       row of the bone's skin matrix (boneWorld * bindInverse),
+//                       so a whole crowd is one contiguous upload.
 // ---------------------------------------------------------------------------
 
 #ifndef REHUMAN_CROWD_HLSLI
@@ -53,21 +53,25 @@
 static const uint kReHumanBoneAtlasRows = 60u * 4u;
 
 // Crowd characters are small on screen, so four bone influences buy nothing
-// the player can see; two is enough. Collapsing to two influences halves the
-// atlas reads per vertex, which is the vertex-shader cost of the instanced
-// crowd path. The mesh data still carries four weights, so the hero path can
-// keep using all of them.
+// the player can see; two is enough. `CrowdSkin` below switches between them
+// with `REHUMAN_CROWD_LOD`. The mesh data still carries four weights, so the
+// hero path keeps using all of them and the crowd path just renormalises.
 #ifdef REHUMAN_CROWD_LOD
-static const uint kReHumanCrowdBoneInfluences = 2u;
+static const bool kReHumanCrowdTwoBones = true;
 #else
-static const uint kReHumanCrowdBoneInfluences = 4u;
+static const bool kReHumanCrowdTwoBones = false;
 #endif
 
 // One row of a bone's skin matrix, straight from the atlas.
+//
+// The atlas is kReHumanBoneAtlasRows texels tall, one instance per texel
+// column, so `int3(x = instanceId, y = atlasRow, 0)` addresses it. Bone b's
+// matrix occupies rows b*4 .. b*4+3, which makes the whole crowd one
+// contiguous upload and keeps the arithmetic to two multiplies.
 float4 CrowdBoneRow(Texture2D<float4> bones, uint instanceId, uint boneIndex, uint matrixRow)
 {
-    const uint row = instanceId * kReHumanBoneAtlasRows + boneIndex * 4u + matrixRow;
-    return bones.Load(int3(row, 0, 0));
+    const uint atlasRow = boneIndex * 4u + matrixRow;
+    return bones.Load(int3((int)instanceId, (int)atlasRow, 0));
 }
 
 // The skin matrix for one bone, assembled from its four atlas rows.
@@ -88,32 +92,38 @@ void CrowdSkin(Texture2D<float4> bones, uint instanceId,
 {
     float4x4 skin = CrowdBoneMatrix(bones, instanceId, blendIndices.x) * blendWeights.x;
     skin += CrowdBoneMatrix(bones, instanceId, blendIndices.y) * blendWeights.y;
-#ifdef REHUMAN_CROWD_LOD
-    // Re-normalise the remaining influence so the two weights still sum to 1.
-    const float renormalised = 1.0f / max(blendWeights.x + blendWeights.y, 1.0e-4f);
-    skin *= renormalised;
-#else
-    skin += CrowdBoneMatrix(bones, instanceId, blendIndices.z) * blendWeights.z;
-    skin += CrowdBoneMatrix(bones, instanceId, blendIndices.w) * blendWeights.w;
-#endif
+    if (kReHumanCrowdTwoBones)
+    {
+        // Renormalise the two surviving influences so the weights still sum
+        // to 1 and the crowd character does not shrink towards its first bone.
+        const float renormalised = 1.0f / max(blendWeights.x + blendWeights.y, 1.0e-4f);
+        skin *= renormalised;
+    }
+    else
+    {
+        skin += CrowdBoneMatrix(bones, instanceId, blendIndices.z) * blendWeights.z;
+        skin += CrowdBoneMatrix(bones, instanceId, blendIndices.w) * blendWeights.w;
+    }
     position = mul(float4(position, 1.0f), skin).xyz;
     normal = normalize(mul(float4(normal, 0.0f), skin).xyz);
 }
 
-// The per-instance world matrix, read column-major from the atlas.
+// The per-instance world matrix, one row per texel. The atlas is 4 texels tall
+// with one column per instance, so the upload is a single memcpy of the
+// renderer's own world matrices.
 float4x4 CrowdInstanceMatrix(Texture2D<float4> instances, uint instanceId)
 {
-    return transpose(float4x4(instances.Load(int3(instanceId, 0, 0)),
-                              instances.Load(int3(instanceId, 1, 0)),
-                              instances.Load(int3(instanceId, 2, 0)),
-                              instances.Load(int3(instanceId, 3, 0))));
+    return float4x4(instances.Load(int3((int)instanceId, 0, 0)),
+                    instances.Load(int3((int)instanceId, 1, 0)),
+                    instances.Load(int3((int)instanceId, 2, 0)),
+                    instances.Load(int3((int)instanceId, 3, 0)));
 }
 
 // The per-instance tint rides in the translation row so the instance atlas
-// stays 4 texels wide.
+// stays 4 texels tall.
 float3 CrowdInstanceTint(Texture2D<float4> instances, uint instanceId)
 {
-    return instances.Load(int3(instanceId, 3, 0)).xyz;
+    return instances.Load(int3((int)instanceId, 3, 0)).xyz;
 }
 
 // ---------------------------------------------------------------------------

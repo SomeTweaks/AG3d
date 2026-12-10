@@ -7,6 +7,13 @@
       "raw_text": "System updated",
       "expected_duration_min": null,
       "actual_duration_min": null
+    },
+    {
+      "timestamp": "2026-12-10 16:00:15",
+      "event_type": "class",
+      "raw_text": "я пошел 15 42 щас 10 12 26 на занятие напишу когда прийду",
+      "expected_duration_min": null,
+      "actual_duration_min": null
     }
   ]
 }

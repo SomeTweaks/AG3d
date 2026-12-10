@@ -153,7 +153,18 @@ struct ReHumanPerformanceBudget {
     // belongs to terrain, water, foliage, PCG, post and the compositor.
     // 6 ms of a 33.3 ms frame is ~18 % of the budget.
     float rehumanShareMilliseconds = 6.0f;
+    // Cap on crowd size. Deliberately generous: with the measured cost model
+    // the *budget* closes before the cap does (a 300-character Series-S crowd
+    // solves to 3.98 ms of its 4.0 ms share and drops none), so the cap is a
+    // safety rail against a pathological request list rather than the thing
+    // that decides crowd size. Raise it only if the budget goes up.
     std::uint32_t maxCharacters = 220;
+    // Cap on total crowd triangles per frame. Geometry, not characters, is
+    // what the vertex and fragment stages actually pay for, and two crowds of
+    // the same headcount can differ by 3x in triangles depending on the LOD
+    // mix the solver chose. 2.5 M triangles is ~2.1 ms of raster on the
+    // reference target.
+    std::uint32_t maxCrowdTriangles = 2500000u;
     std::uint32_t maxHairCards = 20000;
     std::uint32_t maxBonesPerCharacter = 60;
     bool allowCinematicLod = false;
@@ -246,13 +257,19 @@ struct ReHumanCrowdPlan {
     ReHumanCostBreakdown budgetUsed{};
     float frameBudgetMilliseconds = 0.0f;
     float headroomMilliseconds = 0.0f;
+    // Total triangles the accepted crowd submits. Geometry, not headcount, is
+    // what the vertex and fragment stages pay for.
+    std::uint64_t crowdTriangles = 0;
     std::array<std::uint32_t, 5> counts{{0, 0, 0, 0, 0}};
     std::uint32_t requested = 0;
     std::uint32_t demoted = 0;
     std::uint32_t dropped = 0;
     bool fits = false;
-    // True when at least one character was rejected by `maxCharacters`.
+    // True when the crowd was cut by `maxCharacters`.
     bool truncated = false;
+    // True when the demotion loop is still over budget after everyone reached
+    // the Proxy tier, i.e. the frame simply cannot hold this crowd.
+    bool overBudget = false;
 };
 
 [[nodiscard]] ReHumanCrowdPlan SolveCrowdBudget(
