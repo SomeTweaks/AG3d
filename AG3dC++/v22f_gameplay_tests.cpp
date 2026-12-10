@@ -228,10 +228,10 @@ void TestMissionGoldenHash() {
 
     // Pinned golden hash: schedule + timeline fingerprint.
     // PINNED (verified twice with cl /std:c++20 /EHsc, Release and Debug):
-    // 0xE7C0F6AC for GoldenMission at fixedDt = 1/60, speed = 9.5 m/s.
-    // (Re-pinned after the SpatialSpline last-segment fix: the curve now passes
-    // through BOTH final control points, so mission endpoints moved again.)
-    const std::uint32_t golden = 0xE7C0F6ACu;
+    // 0xA41E6C69 for GoldenMission at fixedDt = 1/60, speed = 9.5 m/s.
+    // (Re-pinned after the SpatialSpline first-segment fix: segment 0 now spans
+    // p[0]->p[1] instead of jumping to p[2].)
+    const std::uint32_t golden = 0xA41E6C69u;
     std::printf("  golden mission history hash = 0x%08X (events=%zu, ticks=%llu)\n",
                 a.HistoryHash(), eventsA.size(),
                 static_cast<unsigned long long>(a.Tick()));

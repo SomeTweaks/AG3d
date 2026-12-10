@@ -260,20 +260,37 @@ void TestEvaluateBudgetHonoursFields() {
 
     // Per-character cap. Cinematic has to be explicitly allowed first,
     // otherwise the evaluator substitutes Hero before it ever looks at the cap.
+    // A 0.2 ms cap sits between the measured Cinematic cost (0.404 ms with
+    // raster + batch share) and the measured Hero cost (0.173 ms): Cinematic
+    // must be refused and the report must land on a tier the cap allows.
     ReHumanPerformanceBudget perChar;
     perChar.frameBudgetMilliseconds = 100000.0f;
-    // A 0.2 ms cap sits between the measured Cinematic cost (0.403 ms with
-    // raster + batch share) and the measured Hero cost (0.171 ms), so Cinematic
-    // must be refused while Hero is still affordable.
     perChar.characterBudgetMilliseconds = 0.2f;
     perChar.allowCinematicLod = true;
     const ag3d::rehuman::ReHumanBudgetReport overPerChar =
         ag3d::rehuman::EvaluateBudget(4, LodLevel::Cinematic, perChar);
-    CheckBug(!overPerChar.fits && overPerChar.recommendedLod != LodLevel::Cinematic,
-             "EvaluateBudget ignores budget.characterBudgetMilliseconds");
-    // The report must still land on a tier it can pay for.
+    // b13 filed the per-character cap as a known bug: the field existed on the
+    // struct but the evaluator never read it, so a tier several times over the
+    // cap was reported as affordable. The relief valve is that the recommended
+    // tier changes.
+    CheckBug(overPerChar.recommendedLod != LodLevel::Cinematic,
+             "EvaluateBudget ignores budget.characterBudgetMilliseconds "
+             "(Cinematic at 0.404 ms is allowed through a 0.2 ms cap)");
     Check(overPerChar.recommendedLod == LodLevel::Hero,
-          "a refused tier demotes to one the per-character cap allows");
+          "the demoted tier is the cheapest one under the per-character cap");
+    Check(overPerChar.fits, "the demoted tier is affordable, so the crowd fits");
+    Check(overPerChar.estimatedMilliseconds < 4.0f * 0.4f,
+          "the estimate reflects the cheaper tier, not the refused one");
+
+    // A cap that even the cheapest tier violates must not report a fit.
+    ReHumanPerformanceBudget impossible = perChar;
+    impossible.characterBudgetMilliseconds = 0.0001f;
+    const ag3d::rehuman::ReHumanBudgetReport hopeless =
+        ag3d::rehuman::EvaluateBudget(4, LodLevel::Cinematic, impossible);
+    Check(!hopeless.fits,
+          "a cap below the cheapest tier's cost reports that the crowd does not fit");
+    Check(hopeless.recommendedLod == LodLevel::Proxy,
+          "an impossible cap still lands on the cheapest tier");
 
     // The spatial behaviour b13 locked in must not regress.
     Check(ag3d::rehuman::EvaluateBudget(1, LodLevel::Hero).recommendedLod == LodLevel::Hero,

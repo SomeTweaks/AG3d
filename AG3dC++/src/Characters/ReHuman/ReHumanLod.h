@@ -141,9 +141,14 @@ inline constexpr std::uint32_t kReHumanMaxCrowdBuckets = 96u;
 struct ReHumanPerformanceBudget {
     // Whole-frame budget. Default = the 30 FPS contract.
     float frameBudgetMilliseconds = 33.333f;
-    // Hard cap on the CPU work of a *single* character, independent of how
-    // many characters share the frame.
-    float characterBudgetMilliseconds = 0.35f;
+    // Hard cap on the CPU work of a *single* character, independent of how many
+    // characters share the frame. 0.5 ms sits above the measured Cinematic
+    // cost (0.404 ms including raster), so an explicitly permitted
+    // `allowCinematicLod` character is still granted; the cap is what stops a
+    // *crowd* from quietly running at Cinematic tier. Series S tightens it to
+    // 0.30 ms, which is the 30 FPS contract saying Cinematic is not affordable
+    // at all on that target.
+    float characterBudgetMilliseconds = 0.5f;
     // Slice of the frame budget that ReHuman is allowed to consume. The rest
     // belongs to terrain, water, foliage, PCG, post and the compositor.
     // 6 ms of a 33.3 ms frame is ~18 % of the budget.
