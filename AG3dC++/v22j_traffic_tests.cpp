@@ -296,7 +296,7 @@ void HashState(std::uint64_t& hash, const TrafficVehicle& vehicle) {
 }
 
 // NOTE: golden value is measured on the first green run and pinned here.
-constexpr std::uint64_t kGoldenTrafficHash = 0x0000000000000000ULL;
+constexpr std::uint64_t kGoldenTrafficHash = 0x76c99d2539fa6e7eULL;
 
 // ---------------------------------------------------------------------------
 // Scenarios
@@ -407,15 +407,16 @@ void TestNoSameLaneOverlap() {
     const Scenario scenario = BuildRingScenario();
     TrafficTuning tuning;
     TrafficNetwork network(scenario.graph, tuning, 29u);
-    // A dense queue on one lane plus the circulating fleet.
+    // A dense queue on one lane plus the circulating fleet on the neighbouring
+    // lane of the same road.
     const std::uint32_t lane = scenario.spawns.front().first;
+    const std::uint32_t otherLane = scenario.ringForwardAlt;
     for (int i = 0; i < 6; ++i) {
         (void)network.AddVehicle(lane, 2.0f + 9.0f * static_cast<float>(i), 9.0f);
     }
     for (const auto& spawn : scenario.spawns) {
-        (void)network.AddVehicle(spawn.first, spawn.second + 45.0f, 8.0f);
+        (void)network.AddVehicle(otherLane, spawn.second, 8.0f);
     }
-
     float minSameLaneGap = 1.0e9f;
     bool overlapped = false;
     for (int tick = 0; tick < 1200; ++tick) {

@@ -524,6 +524,76 @@ defect is fixed.
 
 ---
 
+### B04-AG1 (MEDIUM-HIGH, serialization): AGSC cannot store a Promenade traffic-lane spline, and the editor silently downgrades Promenade roads to Ramp on reload
+
+Two independent halves of the same incompatibility, both introduced by the v22
+`CityRoadType::Promenade = 5` enum member
+(`CityRoadGridGenerator.h:21-22`):
+
+**(a) The AGSC writer rejects `roadType > 4` for traffic-lane splines.**
+`SceneSerializer.cpp:364` (write) and `:605` (read) both validate
+`spline.roadType > 4` and fail. `TrafficLaneSpline::roadType` is a
+`CityRoadType` (`CityRoadGridGenerator.h:84`), whose v22 range is now 0..5, so
+a valid Promenade lane spline makes the **whole scene fail to save**.
+
+**Measured:** `SaveScene` with one `trafficLaneSpline` carrying
+`roadType = 5` returns `false` with
+"Scene data exceeds format limits or has inconsistent terrain data." - the
+error string does not even hint at the road type.
+
+**(b) The editor clamps the road type to 0..4 on load.**
+`EditorApp.cpp:5843` and `:5954` do
+`std::clamp(static_cast<int>(std::lround(first.roadType)), 0, 4)`, so a
+Promenade road (5) is reloaded as **Ramp (4)**. The save path
+(`EditorApp.cpp:5333` / `:5338`) writes `road.type` verbatim, so the type is
+faithfully stored in the file and then destroyed by the reader.
+
+**Measured:** `GenerateCityGrid` produces **4** Promenade roads for a
+DowntownHighRise city; after the editor's save/load clamp they come back as
+Ramp - a one-way ramp with 1 forward / 0 backward lanes instead of a
+pedestrian esplanade.
+
+Note (a) is currently latent for the *generated* grid, because
+`AddTrafficLanes` gives promenade roads `forwardLanes = 0` and
+`backwardLanes = 0` (`CityRoadGridGenerator.cpp:1901-1905`), so no lane
+spline is created for them; but any hand-authored or future Promenade lane
+spline breaks the save outright.
+
+**Fix:** widen the AGSC bound to `<= 5` on both the write (`:364`) and the
+read (`:605`) path - the format already carries the value as a `uint32` and
+the road-point path already stores 5 fine (`SceneRoadPoint::roadType` is a
+float, verified to round-trip 5 unchanged) - and widen the editor's clamp to
+0..5 at `EditorApp.cpp:5843` and `:5954`. If the format version must change,
+bump `kSceneVersion` (`SceneSerializer.cpp:15`) and gate the new bound.
+
+---
+
+### B04-AG2 (MEDIUM, serialization): the v22 per-lot building-placement hint is not persisted at all
+
+`CityLot` gained five v22 fields (`CityRoadGridGenerator.h:64-72`):
+`buildingStyleHint`, `buildingCenter`, `buildingYaw`, `buildingFootprintX`,
+`buildingFootprintZ`. `docs/PCG_v22D.md` presents them as the placement
+contract ("the editor may adopt it instead of re-deriving placement").
+
+The AGSC `SceneCityLot` (`SceneSerializer.h:77-84`) has **none** of them, the
+writer (`:321-333`) and the reader (`:517-533`) do not carry them, and the
+editor's save (`:5341-5354`) and load (`:5928-5944`) loops skip them.
+
+**Impact:** the hint is regenerated on every load from the *current* grid
+settings rather than restored from the file, so a scene saved with one set of
+grid settings and reopened with another silently changes every building
+placement - and `buildingStyleHint` (the only field that names the intended
+`DistrictStyle`) is lost entirely. Combined with B04-CR4 (the hint is already
+wrong on a rotated grid), the whole per-lot placement contract is
+non-functional across a save/reload cycle.
+
+**Fix:** either extend `SceneCityLot` with the five fields (and bump the
+AGSC version), or delete the fields from `CityLot` and stop advertising them
+in `docs/PCG_v22D.md` - an unused, non-persisted field that silently changes
+behaviour on reload is worse than no field at all.
+
+---
+
 ## Fixed in-tree during this round (verified, no action needed)
 
 | ID | Status | Evidence |
@@ -707,91 +777,20 @@ Coverage:
 5. **B04-DT1 / B04-DT2** - set `out.district = district` and apply the
    archetype skew at full strength; give `ProfileByName` a reachable miss
    sentinel (or a `TryProfileByName`).
-6. **B04-AG1** - widen the AGSC traffic-lane-spline road-type bound to 5
-   (`SceneSerializer.cpp:364` and `:605`) and the editor's road-type clamp to
-   0..5 (`EditorApp.cpp:5843`, `:5954`), so a Promenade road survives a
-   save/reload cycle.
+6. **B04-AG1 / B04-AG2** - widen the AGSC traffic-lane-spline road-type
+   bound to 5 (`SceneSerializer.cpp:364` and `:605`) and the editor's
+   road-type clamp to 0..5 (`EditorApp.cpp:5843`, `:5954`) so a Promenade
+   road survives a save/reload cycle; and either persist the five v22 lot
+   building-hint fields in AGSC or remove them from `CityLot` and from
+   `docs/PCG_v22D.md`.
 7. **B04-BR1 / B04-BR2 / B04-IN1** - derive the bridge's ramp frame from the
    chord (or validate the authored yaws against it), land the last ramp
    station exactly on the span joint, validate `BridgeParams` for finiteness,
    and sanitise non-finite `InteriorParams`.
-8. **B04-CR4 / B04-AG2** - compute the lot building hint in the lot's
-   oriented frame, and either persist the five v22 hint fields in AGSC or
-   remove them from `CityLot` and from `docs/PCG_v22D.md`.
+8. **B04-CR4** - compute the lot building hint in the lot's oriented frame.
 9. **B04-RG1** - refresh the stale b19 probes (R2-PL2's axis, R2-PL1's
    now-fixed defect).
 10. **R2-CR4 / R2-CR1 / R2-CR3 / R2-B2 / R2-B1 / R2-B3 / R2-SF1** - carried
     over from b19; unchanged priority.
-
----
-
-### B04-AG1 (MEDIUM-HIGH, serialization): AGSC cannot store a Promenade traffic-lane spline, and the editor silently downgrades Promenade roads to Ramp on reload
-
-Two independent halves of the same incompatibility, both introduced by the v22
-`CityRoadType::Promenade = 5` enum member
-(`CityRoadGridGenerator.h:21-22`):
-
-**(a) The AGSC writer rejects `roadType > 4` for traffic-lane splines.**
-`SceneSerializer.cpp:364` (write) and `:605` (read) both validate
-`spline.roadType > 4` and fail. `TrafficLaneSpline::roadType` is a
-`CityRoadType` (`CityRoadGridGenerator.h:84`), whose v22 range is now 0..5, so
-a valid Promenade lane spline makes the **whole scene fail to save**.
-
-**Measured:** `SaveScene` with one `trafficLaneSpline` carrying
-`roadType = 5` returns `false` with
-"Scene data exceeds format limits or has inconsistent terrain data." - the
-error string does not even hint at the road type.
-
-**(b) The editor clamps the road type to 0..4 on load.**
-`EditorApp.cpp:5843` and `:5954` do
-`std::clamp(static_cast<int>(std::lround(first.roadType)), 0, 4)`, so a
-Promenade road (5) is reloaded as **Ramp (4)**. The save path
-(`EditorApp.cpp:5333` / `:5338`) writes `road.type` verbatim, so the type is
-faithfully stored in the file and then destroyed by the reader.
-
-**Measured:** `GenerateCityGrid` produces **4** Promenade roads for a
-DowntownHighRise city; after the editor's save/load clamp they come back as
-Ramp - a one-way ramp with 1 forward / 0 backward lanes instead of a
-pedestrian esplanade.
-
-Note (a) is currently latent for the *generated* grid, because
-`AddTrafficLanes` gives promenade roads `forwardLanes = 0` and
-`backwardLanes = 0` (`CityRoadGridGenerator.cpp:1901-1905`), so no lane
-spline is created for them; but any hand-authored or future Promenade lane
-spline breaks the save outright.
-
-**Fix:** widen the AGSC bound to `<= 5` on both the write (`:364`) and the
-read (`:605`) path - the format already carries the value as a `uint32` and
-the road-point path already stores 5 fine (`SceneRoadPoint::roadType` is a
-float, verified to round-trip 5 unchanged) - and widen the editor's clamp to
-0..5 at `EditorApp.cpp:5843` and `:5954`. If the format version must change,
-bump `kSceneVersion` (`SceneSerializer.cpp:15`) and gate the new bound.
-
----
-
-### B04-AG2 (MEDIUM, serialization): the v22 per-lot building-placement hint is not persisted at all
-
-`CityLot` gained five v22 fields (`CityRoadGridGenerator.h:64-72`):
-`buildingStyleHint`, `buildingCenter`, `buildingYaw`, `buildingFootprintX`,
-`buildingFootprintZ`. `docs/PCG_v22D.md` presents them as the placement
-contract ("the editor may adopt it instead of re-deriving placement").
-
-The AGSC `SceneCityLot` (`SceneSerializer.h:77-84`) has **none** of them, the
-writer (`:321-333`) and the reader (`:517-533`) do not carry them, and the
-editor's save (`:5341-5354`) and load (`:5928-5944`) loops skip them.
-
-**Impact:** the hint is regenerated on every load from the *current* grid
-settings rather than restored from the file, so a scene saved with one set of
-grid settings and reopened with another silently changes every building
-placement - and `buildingStyleHint` (the only field that names the intended
-`DistrictStyle`) is lost entirely. Combined with B04-CR4 (the hint is already
-wrong on a rotated grid), the whole per-lot placement contract is
-non-functional across a save/reload cycle.
-
-**Fix:** either extend `SceneCityLot` with the five fields (and bump the
-AGSC version), or delete the fields from `CityLot` and stop advertising them
-in `docs/PCG_v22D.md` - an unused, non-persisted field that silently changes
-behaviour on reload is worse than no field at all.
-
 
 

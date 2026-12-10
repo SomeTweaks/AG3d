@@ -72,4 +72,10 @@ findstr /c:\" "ERROR\   F:\\AG3D\\Release\\editor_log.txt   rem must find nothin
 - **Order is risk-ranked:** P0 first (one file each, verify), then P1, then P2. 
 - **Rollback:** Every P0/P1 fix is a single-file edit or a one-constant revert; no cross-file dependency. 
   
+## v23 additions (2026-12-10)
+
+- **P0** `CityRoadGridGenerator.cpp` `RebuildNetworkMetadata` clears `streetProps` but never regenerates them — any manual road edit / scene reload strips all street dressing (B04-CR3, measured 596→0 props). Fix: regenerate via `AddStreetProps` (needs polygon+settings) or stop clearing.
+- **P0** `AddIntersectionDetail` emits crosswalks/stop lines/curb fillets at grid origin instead of at their intersection (wrong `ToWorld` usage) — 100% of markings stacked at origin (B04-CR1).
+- **P1** AGSC rejects `roadType > 4`, so Promenade (5) scenes fail to save (B04-AG1).
+
 *End of FIXLIST_v22.md* 
