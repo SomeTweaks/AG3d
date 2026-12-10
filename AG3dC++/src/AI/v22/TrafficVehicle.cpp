@@ -1139,7 +1139,12 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     if (info.endIntersection != kInvalidLane) {
         const std::uint32_t wanted = info.endIntersection;
         state.intersection = wanted;
-        stopDistance = std::max(0.0f, distanceToEnd - m_tuning.intersectionStopOffset);
+        // The stop line has to sit in front of the merge zone in which the
+        // parallel lanes of the approach still occupy their own corridor,
+        // otherwise a yielding vehicle would block its neighbours.
+        const float stopOffset =
+            std::max(m_tuning.intersectionStopOffset, m_tuning.laneMergeDistance);
+        stopDistance = std::max(0.0f, distanceToEnd - stopOffset);
         if (distanceToEnd <= m_tuning.intersectionApproachDistance &&
             vehicle.m_requestedIntersection == kInvalidLane &&
             vehicle.m_heldIntersection == kInvalidLane) {
@@ -1215,12 +1220,10 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         }
     }
     if (mustYield) {
-        // The vehicle must not cross the stop line of the junction it does not
-        // own yet. The clamp is relative to the current arc position so that a
-        // vehicle that already stands on the stop line simply waits.
-        const float maxAdvance = distanceToEnd - stopDistance;
-        if (maxAdvance < advance) {
-            advance = std::max(0.0f, maxAdvance);
+        // The vehicle may advance at most up to its stop line; the distance
+        // shrinks as the vehicle approaches and becomes zero on the line.
+        if (stopDistance < advance) {
+            advance = std::max(0.0f, stopDistance);
             state.speed = std::min(state.speed, advance / std::max(deltaSeconds, 1.0e-4f));
         }
     }

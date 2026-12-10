@@ -13,7 +13,14 @@
       "event_type": "class",
       "raw_text": "я пошел 15 42 щас 10 12 26 на занятие напишу когда прийду",
       "expected_duration_min": null,
-      "actual_duration_min": null
+      "actual_duration_min": 194.3
+    },
+    {
+      "timestamp": "2026-12-10 19:14:34",
+      "event_type": "return",
+      "raw_text": "я дома 19 09 101226",
+      "expected_duration_min": null,
+      "actual_duration_min": 194.3
     }
   ]
 }

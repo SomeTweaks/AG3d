@@ -658,16 +658,23 @@ int main() {
             std::vector<CityPoint> straight = {{0, 0}, {200, 0}};
             v22c::PropPlacementParams two = pp;
             two.maxPropsPerSpline = 128;
-            std::size_t plus[3] = {0, 0, 0};
+            int side[3] = {0, 0, 0};
             for (std::uint32_t si = 0; si < 3; ++si) {
                 auto props =
                     v22c::PlacePropsAlongSpline(straight, 4.5f, two, si);
+                int plus = 0;
+                int minus = 0;
                 for (const auto& pr : props) {
                     if (pr.type != CityStreetPropType::Lamppost) continue;
-                    if (pr.position[2] > 0.0f) ++plus[si];
+                    if (pr.position[2] > 0.0f) ++plus;
+                    else if (pr.position[2] < 0.0f) ++minus;
                 }
+                // +1 => all on one side, -1 => all on the other, 0 => none.
+                side[si] = plus > 0 && minus == 0 ? 1
+                         : minus > 0 && plus == 0 ? -1 : 0;
             }
-            KnownIssue(plus[0] > 0 && plus[1] > 0 && plus[2] > 0,
+            KnownIssue(side[0] != 0 && side[0] == side[1] &&
+                           side[1] == side[2],
                        "B04-PL3: SideForType ignores the spline index "
                        "(PropLibrary.cpp:79-84), so every spline places a "
                        "given prop type on the SAME side - the documented "
@@ -752,9 +759,16 @@ int main() {
                        "`district` argument - out.district stays the BASE "
                        "theme's district (CityStyleProfile.cpp:240 copies "
                        "baseTheme wholesale)");
-            const float baseDeco = base.archetypeWeights[9];
-            const float appliedDeco = applied.archetypeWeights[9];
-            KnownIssue(std::fabs(appliedDeco - baseDeco) < 1.0e-4f,
+            // NightCity declares a +0.25 skew toward ModernBalconyHighRise
+            // (index 0) but its variationStrength is 0.20, so only +0.05
+            // reaches the weights before renormalisation: the profile's
+            // defining signature is applied at 20% strength.
+            const float baseHero = base.archetypeWeights[0];
+            const float appliedHero = applied.archetypeWeights[0];
+            const float rawSkew = prof.archetypeSkew[0];
+            const float effectiveSkew = appliedHero - baseHero;
+            KnownIssue(rawSkew > 0.1f &&
+                           effectiveSkew < rawSkew * prof.variationStrength * 0.6f,
                        "B04-DT1: the profile archetype skew is multiplied by "
                        "variationStrength (CityStyleProfile.cpp:246), so a "
                        "profile with a strong signature barely changes the "
@@ -823,3 +837,4 @@ int main() {
     std::cout << "v22r_b04_tests: " << g_failures << " FAILURES\n";
     return 1;
 }
+
