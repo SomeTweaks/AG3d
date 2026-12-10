@@ -81,7 +81,7 @@ void Section(const char* name) { std::cout << "[" << name << "]\n"; }
 // that the lane change logic has somewhere to go.
 
 constexpr float kLaneSpacing = 3.0f;    // lateral offset between two lanes
-constexpr float kArmLength = 70.0f;      // distance between two intersections
+constexpr float kArmLength = 120.0f;     // distance between two intersections
 constexpr float kStopDistance = 14.0f;   // distance from the centre to the port
 
 enum class Arm : int { North = 0, East = 1, South = 2, West = 3 };

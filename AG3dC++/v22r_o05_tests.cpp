@@ -94,8 +94,8 @@ void TestAgMathContracts() {
     Check(Near(Wrap(10.5f, 10.0f), 0.5f), "Wrap must fold values above one period");
     const float wrappedAngle = WrapAngle(3.5f * kPi);
     Check(wrappedAngle > -kPi && wrappedAngle <= kPi, "WrapAngle must stay in (-pi, pi]");
-    Check(!ApproxEqual(1.0f, 1.0f + 1.0e-6f), "ApproxEqual default epsilon must reject 1e-6 drift");
-    Check(ApproxEqual(1.0f, 1.0f + 1.0e-6f), "ApproxEqual default epsilon 1e-4 must accept 1e-6 drift");`r`n    Check(!ApproxEqual(1.0f, 1.1f), "ApproxEqual default epsilon must reject 0.1 drift");
+    Check(ApproxEqual(1.0f, 1.0f + 1.0e-6f), "ApproxEqual default epsilon 1e-4 must accept 1e-6 drift");
+    Check(!ApproxEqual(1.0f, 1.1f), "ApproxEqual default epsilon must reject 0.1 drift");
 }
 
 // ---------------------------------------------------------------------------
@@ -332,10 +332,15 @@ void TestProjectSerializerContracts() {
               restored.rendering.fov == 77.0f,
           "EngineSettings round trip must preserve edited fields");
 
-    // Contract: absent sections report false.
+    // Contract: empty typed sections are still emitted (4-byte count prefix).
+    const uint8_t* emptySection = nullptr;
+    uint32_t emptySectionSize = 0;
+    Check(FindSectionPayload(loaded, AgprojSection::Terrain, emptySection, emptySectionSize) &&
+              emptySectionSize == 4,
+          "an empty typed section must be present with its 4-byte count prefix");
     const uint8_t* missing = nullptr;
     uint32_t missingSize = 0;
-    Check(!FindSectionPayload(loaded, AgprojSection::Terrain, missing, missingSize),
+    Check(!FindSectionPayload(loaded, AgprojSection::None, missing, missingSize),
           "FindSectionPayload must report false for an absent section");
 
     // Contract: unknown versions are rejected, never guessed.
@@ -449,13 +454,24 @@ void TestOpenWorldProjectContracts() {
 void TestLppeContracts() {
     using namespace ag3d;  // Vec3 etc. come from ModelHierarchy.h (global types)
 
-    LPPEMesh empty;
-    Check(empty.SelectLevel(10.0f, 1.0f, 1080.0f, 4.0f) == 0,
-          "SelectLevel on a level-less mesh must return level 0");
+    LPPEMesh levelless;
+    Check(levelless.SelectLevel(10.0f, 1.0f, 1080.0f, 4.0f) == 0,
+          "SelectLevel on a level-less mesh must return level 0 (documented early-out; argument validation only applies once levels exist)");
+
+    // Build a one-level mesh so SelectLevel exercises its validation path.
+    SubMesh tri;
+    tri.cpuVertices.resize(3);
+    tri.cpuVertices[0].position = Vec3{0.0f, 0.0f, 0.0f};
+    tri.cpuVertices[1].position = Vec3{1.0f, 0.0f, 0.0f};
+    tri.cpuVertices[2].position = Vec3{0.0f, 1.0f, 0.0f};
+    tri.cpuIndices = {0u, 1u, 2u};
+    auto mesh = LPPEBuilder::BuildFromSubMesh(tri, "tri", LPPEBuildSettings{});
+    Check(mesh != nullptr && !mesh->levels.empty(),
+          "a single triangle must build one LOD level");
 
     bool threw = false;
     try {
-        empty.SelectLevel(0.0f, 1.0f, 1080.0f, 4.0f);
+        mesh->SelectLevel(0.0f, 1.0f, 1080.0f, 4.0f);
     } catch (const std::invalid_argument&) {
         threw = true;
     }
@@ -463,12 +479,22 @@ void TestLppeContracts() {
 
     threw = false;
     try {
-        empty.SelectLevel(10.0f, 3.2f, 1080.0f, 4.0f);
+        mesh->SelectLevel(10.0f, 3.2f, 1080.0f, 4.0f);
     } catch (const std::invalid_argument&) {
         threw = true;
     }
     Check(threw, "SelectLevel must reject a degenerate vertical FOV");
 
+    threw = false;
+    try {
+        mesh->SelectLevel(std::nanf(""), 1.0f, 1080.0f, 4.0f);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    Check(threw, "SelectLevel must reject non-finite arguments");
+
+    Check(mesh->SelectLevel(10.0f, 1.0f, 1080.0f, 4.0f) == 0,
+          "a one-level mesh must always select level 0");
     SubMesh bad;
     bad.cpuVertices.resize(4);
     bad.cpuIndices = {0u, 1u, 2u, 3u};  // not divisible by 3

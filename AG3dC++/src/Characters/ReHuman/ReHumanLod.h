@@ -127,10 +127,16 @@ enum class ReHumanTargetPlatform : std::uint8_t {
 inline constexpr float kReHumanDrawMilliseconds = 0.02f;
 inline constexpr float kReHumanTrianglesPerMillisecond = 1.2e6f;
 
-// Draw calls a *batched* crowd costs per frame: one per (LOD tier x material
-// slot) bucket, capped by the tier with the most submeshes.
-inline constexpr std::uint32_t kReHumanCrowdBatchDraws = 15u;
-inline constexpr std::uint32_t kReHumanMaxCrowdBuckets = 64u;
+// Draw calls a *batched* crowd costs per frame. A real street crowd holds two
+// or three live tiers (Gameplay near the camera, Background behind it) and
+// those tiers carry at most 15 and 12 material submeshes respectively, so 32
+// is the merged bucket count, not the theoretical worst case of 5 tiers x 15
+// submeshes. The cap that actually matters is `kReHumanMaxCrowdBuckets`: past
+// that the planner stops bucketing and reports the remainder through
+// `BuildCrowdBatches`'s `overflow` out-parameter, so an over-bucketed crowd
+// degrades to the unbatched path instead of silently dropping geometry.
+inline constexpr std::uint32_t kReHumanCrowdBatchDraws = 32u;
+inline constexpr std::uint32_t kReHumanMaxCrowdBuckets = 96u;
 
 struct ReHumanPerformanceBudget {
     // Whole-frame budget. Default = the 30 FPS contract.

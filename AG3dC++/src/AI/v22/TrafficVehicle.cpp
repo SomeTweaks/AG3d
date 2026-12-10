@@ -713,9 +713,12 @@ void TrafficNetwork::UpdateReservations() {
             if (owner == nullptr || owner->m_heldIntersection != i) {
                 m_intersectionOwner[i] = kInvalidVehicle;
             } else if (owner->m_reservationHoldTime > m_tuning.intersectionHoldTimeout &&
-                       !owner->m_state.hasReservation) {
-                // The owner is stuck behind queued traffic and would block the
-                // whole junction: hand the intersection back.
+                       !(owner->m_state.lane < m_lanes.size() &&
+                         m_lanes[owner->m_state.lane].movement &&
+                         m_lanes[owner->m_state.lane].intersection == i)) {
+                // The owner is stuck behind queued traffic in front of the
+                // junction and would block the whole crossing: hand the
+                // intersection back so that the next vehicle can pass.
                 ReleaseReservation(owner->m_id);
             }
         }

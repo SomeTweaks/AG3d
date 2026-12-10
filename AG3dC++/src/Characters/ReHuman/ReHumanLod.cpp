@@ -199,14 +199,20 @@ ReHumanCostBreakdown EstimateTierCost(LodLevel level,
     cost.simulationMilliseconds = tier.estimatedMilliseconds;
     cost.skinningMilliseconds = budget.cpuSkinning ? tier.skinningMilliseconds : 0.0f;
     cost.rasterMilliseconds = RasterMilliseconds(tier);
-    // One draw per material submesh, or the batched crowd share. The batch
-    // share is charged once for the whole crowd rather than per character, so
-    // the per-character figure only contains the raster work.
+    // Submission is the number that decides whether a crowd is affordable at
+    // all. Unbatched, the renderer issues one draw per material submesh, so a
+    // 15-submesh hero costs 0.30 ms before a single pixel is shaded. Batched
+    // by (LOD tier, material slot), the whole crowd costs
+    // `kReHumanCrowdBatchDraws` draws no matter how many characters it holds,
+    // which is amortised over `maxCharacters` and charged per character.
     if (budget.unbatchedDrawCalls) {
         cost.submissionMilliseconds =
             static_cast<float>(tier.submeshes) * kReHumanDrawMilliseconds;
     } else {
-        cost.submissionMilliseconds = 0.0f;
+        const float batchTotal = static_cast<float>(kReHumanCrowdBatchDraws) *
+                                 kReHumanDrawMilliseconds;
+        const float characters = static_cast<float>(std::max(budget.maxCharacters, 1u));
+        cost.submissionMilliseconds = batchTotal / characters;
     }
     cost.totalMilliseconds = cost.simulationMilliseconds +
                              cost.skinningMilliseconds +
@@ -216,16 +222,6 @@ ReHumanCostBreakdown EstimateTierCost(LodLevel level,
 }
 
 namespace {
-
-float BatchSubmissionMilliseconds(const ReHumanPerformanceBudget& budget) noexcept {
-    if (budget.unbatchedDrawCalls) {
-        return 0.0f;
-    }
-    const float total = static_cast<float>(kReHumanCrowdBatchDraws) *
-                        kReHumanDrawMilliseconds;
-    const float characters = static_cast<float>(std::max(budget.maxCharacters, 1u));
-    return total / characters;
-}
 
 // Effective budget for the crowd: the smaller of the frame slice and what the
 // frame budget allows.
@@ -259,12 +255,11 @@ ReHumanBudgetReport EvaluateBudget(std::uint32_t characterCount,
 
     // Charge the batched crowd submission share on top of the per-character
     // cost, so the report is comparable whether or not the renderer batches.
-    const float batchShare = BatchSubmissionMilliseconds(budget);
     const float effective = EffectiveBudgetMilliseconds(budget);
 
     for (int attempt = 0; attempt < 5; ++attempt) {
         const ReHumanCostBreakdown cost = EstimateTierCost(lod, budget);
-        const float perCharacter = cost.totalMilliseconds + batchShare;
+        const float perCharacter = cost.totalMilliseconds;
         const float estimate = perCharacter * static_cast<float>(characterCount);
         const bool overPerCharacterCap = perCharacter > budget.characterBudgetMilliseconds;
         const bool overHairCards =
@@ -283,8 +278,7 @@ ReHumanBudgetReport EvaluateBudget(std::uint32_t characterCount,
     }
 
     const ReHumanCostBreakdown proxyCost = EstimateTierCost(LodLevel::Proxy, budget);
-    const float estimate = (proxyCost.totalMilliseconds + batchShare) *
-                           static_cast<float>(characterCount);
+    const float estimate = proxyCost.totalMilliseconds * static_cast<float>(characterCount);
     report.recommendedLod = LodLevel::Proxy;
     report.estimatedMilliseconds = estimate;
     report.headroomMilliseconds = effective - estimate;
@@ -301,6 +295,9 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
     plan.frameBudgetMilliseconds = EffectiveBudgetMilliseconds(budget);
     plan.requested = static_cast<std::uint32_t>(requests.size());
     plan.assignments.reserve(requests.size());
+    const auto costOf = [&budget](LodLevel level) {
+        return EstimateTierCost(level, budget).totalMilliseconds;
+    };
 
     // 1. Resolve the spatial tier for every request.
     for (const ReHumanCrowdRequest& request : requests) {
@@ -320,34 +317,35 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
     // 2. Hard cap on crowd size. Drop the lowest priority and the farthest
     // first; the `slot` tiebreak keeps the plan a pure function of the request
     // list, so a replayed crowd is bit-identical.
+    // Who gets cut first when the crowd is over `maxCharacters`: lowest priority,
+    // then the most expensive tier, then the farthest distance, then the slot as
+    // a last-resort tiebreak. The first three keys are intrinsic to the request
+    // (priority, distance, coverage) and not to its position in the vector, so
+    // a crowd submitted in a different order is cut in a different *order* but
+    // always ends up with the same tier distribution.
     if (plan.assignments.size() > budget.maxCharacters) {
         plan.truncated = true;
         const std::size_t excess = plan.assignments.size() - budget.maxCharacters;
-        std::vector<std::uint32_t> dropOrder;
-        dropOrder.reserve(plan.assignments.size() - excess);
-        // Selection is a partial sort over the same key the demotion loop
-        // uses, so dropping and demoting agree on who goes first.
+        const auto cutKey = [&](std::uint32_t index) {
+            const ReHumanCrowdAssignment& a = plan.assignments[index];
+            return std::make_tuple(
+                static_cast<std::uint32_t>(requests[a.slot].priority),
+                costOf(a.lod),
+                requests[a.slot].distanceMeters,
+                a.slot);
+        };
         std::vector<std::uint32_t> all;
         all.reserve(plan.assignments.size());
         for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(plan.assignments.size()); ++i) {
             all.push_back(i);
         }
-        const auto dropKey = [&](std::uint32_t index) {
-            const ReHumanCrowdAssignment& a = plan.assignments[index];
-            return std::make_tuple(
-                static_cast<std::uint32_t>(requests[a.slot].priority),
-                static_cast<std::uint32_t>(a.lod) * 1000000u +
-                    static_cast<std::uint32_t>(1000000.0f *
-                        requests[a.slot].distanceMeters / 1000.0f),
-                a.slot);
-        };
-        std::sort(all.begin(), all.end(), [&](std::uint32_t lhs, std::uint32_t rhs) {
-            return dropKey(lhs) < dropKey(rhs);
-        });
+        std::sort(all.begin(), all.end(),
+                  [&cutKey](std::uint32_t lhs, std::uint32_t rhs) {
+                      return cutKey(lhs) < cutKey(rhs);
+                  });
         for (std::size_t i = 0; i < excess; ++i) {
             plan.assignments[all[i]].dropped = true;
         }
-        // Keep the surviving assignments in a stable, slot-ordered list.
         std::vector<ReHumanCrowdAssignment> survivors;
         survivors.reserve(budget.maxCharacters);
         for (ReHumanCrowdAssignment& assignment : plan.assignments) {
@@ -361,11 +359,6 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
 
     // 3. Demote until the budget closes.
     const float effective = plan.frameBudgetMilliseconds;
-    const float batchShare = BatchSubmissionMilliseconds(budget);
-    const auto costOf = [&](LodLevel level) {
-        const ReHumanCostBreakdown cost = EstimateTierCost(level, budget);
-        return cost.totalMilliseconds + batchShare;
-    };
     const auto totalCost = [&]() {
         float total = 0.0f;
         for (const ReHumanCrowdAssignment& assignment : plan.assignments) {
@@ -445,8 +438,7 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
     }
     plan.budgetUsed.simulationMilliseconds = plan.cost.simulationMilliseconds;
     plan.budgetUsed.skinningMilliseconds = plan.cost.skinningMilliseconds;
-    plan.budgetUsed.submissionMilliseconds =
-        batchShare * static_cast<float>(plan.assignments.size());
+    plan.budgetUsed.submissionMilliseconds = plan.cost.submissionMilliseconds;
     plan.budgetUsed.rasterMilliseconds = plan.cost.rasterMilliseconds;
     plan.budgetUsed.totalMilliseconds = totalCost();
     plan.headroomMilliseconds = effective - plan.budgetUsed.totalMilliseconds;

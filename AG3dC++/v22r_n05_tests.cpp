@@ -71,15 +71,15 @@ static void Test_NextIntBias() {
 // D3: SpatialSpline first-segment clamp still drops p[1] (e04 S1 partial)
 // ---------------------------------------------------------------------------
 static void Test_SplineFirstSegment() {
-    const ag3d::Vector3 pts[] = {
+    const Vector3 pts[] = {
         {0.0f, 0.0f, 0.0f}, {10.0f, 0.0f, 0.0f},
         {20.0f, 0.0f, 0.0f}, {30.0f, 0.0f, 0.0f}};
     ag3d::spline::SpatialSpline s({pts, 4});
-    const ag3d::Vector3 atThird = s.Evaluate(1.0f / 3.0f);
+    const Vector3 atThird = s.Evaluate(1.0f / 3.0f);
     // Correct clamped CR passes through p[1] at end of segment 0.
     Check(Near(atThird.x, 10.0f, 1.0e-3f),
           "D3: Evaluate(1/3) hits p[1] (expected deviation: p2=p[2] at SpatialSpline.cpp:172)");
-    const ag3d::Vector3 end = s.Evaluate(1.0f);
+    const Vector3 end = s.Evaluate(1.0f);
     Check(Near(end.x, 30.0f, 1.0e-3f),
           "D3: Evaluate(1) ends on last point (fixed post-dump)");
 }
@@ -91,7 +91,7 @@ static void Test_CascadeSplitParse() {
     const char* path = "v22r_n05_cascade.ini";
     { std::FILE* f = std::fopen(path, "w");
       std::fputs("shadows.cascade_split:[0.1,0.2,0.3]\n", f); std::fclose(f); }
-    ag3d::EngineSettings s;
+    EngineSettings s;
     bool threw = false;
     try { LoadEngineSettings(s, path); }
     catch (...) { threw = true; }
@@ -118,8 +118,8 @@ static void Test_GridNavDeterminism() {
     const auto pa = ag3d::world::nav::AStarSearch(grid, {0, 0}, {7, 7}, ra);
     const auto pb = ag3d::world::nav::AStarSearch(grid, {0, 0}, {7, 7}, rb);
     Check(pa == pb && !pa.empty(), "D5: A* reproducible for identical grid");
-    Check(ra.NextUInt32() == rb.NextUInt32() &&
-          ra.NextUInt32() == ag3d::DeterministicRng(1u).NextUInt32(),
+    ag3d::DeterministicRng fresh(1u);
+    Check(ra.NextUInt32() == fresh.NextUInt32(),
           "D5: A* consumes no rng (insertion-order tie-break, GridNav.cpp:159)");
 }
 

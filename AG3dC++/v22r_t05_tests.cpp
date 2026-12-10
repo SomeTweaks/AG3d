@@ -82,7 +82,8 @@ void TestSpatialOctree() {
     SpatialEntry far{{1}, EntityKind::Prop, MakeAabb({50000.0f, 0, 0}, 1.0f)};
     Check(!octree.Insert(far), "entry outside world bounds must be rejected");
 
-    SpatialEntry a{{1}, EntityKind::Building, MakeAabb({0.0f, 0.0f, 0.0f}, 2.0f)};
+    SpatialEntry a{{1}, EntityKind::Building, MakeAabb({0.0f, 0.0f, 0.0f}, 2.0f)}
+    a.layerMask = 1u << static_cast<std::uint32_t>(EntityKind::Building);
     SpatialEntry b{{2}, EntityKind::Prop, MakeAabb({30.0f, 0.0f, 0.0f}, 2.0f)};
     b.layerMask = 1u << static_cast<std::uint32_t>(EntityKind::Prop);
     Check(octree.Insert(a) && octree.Insert(b), "valid entries should insert");
@@ -299,25 +300,27 @@ void TestProceduralFoliage() {
     Check(!foliage.IsRoadExcluded(25.0f, 50.0f), "point off the road must not be excluded");
     Check(!foliage.IsRoadExcluded(std::nanf(""), 0.0f), "NaN must never be excluded");
 
-    // Deterministic grass patch.
+    // Deterministic grass patch (fresh system: the paint-capped system above
+    // holds 12000 instances and would make these builds unnecessarily heavy).
     const auto flat = [](float, float) { return 0.0f; };
     const FoliageBounds bounds{0.0f, 0.0f, 32.0f, 32.0f};
-    const auto patchA = foliage.BuildGrassPatch(bounds, flat, 11u, 64u);
-    const auto patchB = foliage.BuildGrassPatch(bounds, flat, 11u, 64u);
+    ProceduralFoliageSystem patchSystem;
+    const auto patchA = patchSystem.BuildGrassPatch(bounds, flat, 11u, 64u);
+    const auto patchB = patchSystem.BuildGrassPatch(bounds, flat, 11u, 64u);
     Check(patchA.vertices.size() == patchB.vertices.size() &&
               MeshHash(patchA) == MeshHash(patchB),
           "grass patch must be deterministic for a fixed seed");
-    const auto patchC = foliage.BuildGrassPatch(bounds, flat, 12u, 64u);
+    const auto patchC = patchSystem.BuildGrassPatch(bounds, flat, 12u, 64u);
     Check(patchC.vertices.size() != patchA.vertices.size() ||
               MeshHash(patchC) != MeshHash(patchA),
           "different seed should produce a different patch");
 
     // Invalid sampler / bounds produce empty meshes instead of crashing.
     const auto nullSampler = HeightSampler{};
-    Check(foliage.BuildGrassPatch(bounds, nullSampler, 1u).vertices.empty(),
+    Check(patchSystem.BuildGrassPatch(bounds, nullSampler, 1u).vertices.empty(),
           "missing height sampler must yield an empty mesh");
     const FoliageBounds inverted{32.0f, 32.0f, 0.0f, 0.0f};
-    Check(foliage.BuildGrassPatch(inverted, flat, 1u).vertices.empty(),
+    Check(patchSystem.BuildGrassPatch(inverted, flat, 1u).vertices.empty(),
           "inverted bounds must yield an empty mesh");
 }
 

@@ -192,3 +192,88 @@ the pre-v22 stubs; ENGINE_DOCS "Coming in Phase 2" only covers AudioAcoustics.
 | 38 | src/Shaders/** (34 HLSL/hlsli) | `AG3DCommon.hlsli` helper-only; `AG3DV22Common.hlsli` documents depth-sentinel register contract (:14-25). All 26 `cbuffer Frame` declarations verified **identical** (12 float4) and matching the C++ mirror. SM 5.0 entry points dxc-verified per v22 changelog. |
 | 39 | src/World/** (16 files) | Covered file-by-file in Round 9 (l04): 1 defect (InteractiveWorldMap id serialization, D-1 there), latent TerrainSystem COM release, GridNav rng/kOctiteAxis noise. Not re-audited here; no new diffs observed on sweep. |
 
+## Tests (new file only: `v22r_l05_tests.cpp`)
+
+36 checks / 2 failures. Compile (from `AG3dC++`):
+`cl /std:c++20 /EHsc /O2 /I . /I src v22r_l05_tests.cpp src\Core\Spline\SpatialSpline.cpp
+src\Core\SceneSerializer.cpp src\Core\ProjectSerializer\ProjectSerializer.cpp
+src\Core\EngineSettings\v22\QualityPresets.cpp src\AI\Population\RoadNetwork.cpp
+src\AI\Core\Perception.cpp src\AI\Core\TaskFSM.cpp`
+(binary also built: `F:\WinTemp\opencode\v22l05\v22r_l05_tests.exe`, exit 1 = the 2 documented failures).
+
+| Check | Result | Notes |
+|-------|--------|-------|
+| C1 BuildingVertex == 48 bytes | PASS | layout contract holds |
+| C2 SpatialSpline passes through intermediate points + continuity | **FAIL (D-2)** | first segment skips p[1]; max segment jump 10 m |
+| C3 SpatialSpline events stored deterministically | PASS | (time-loss part of D-3 not assertable until the field exists) |
+| C4 RoadNetwork CR passes through points + continuity | PASS | reference behaviour for the D-2 fix |
+| C5 AGSC v4 round-trip (buildings/impacts/style 13) | PASS | |
+| C6 truncated AGSC rejected, no partial state | PASS | |
+| C7 .agproj v2 round-trip incl. EngineSettings payload | PASS | (POD memcpy risk remains, D-7) |
+| C8 QualityPresets bit-exact round-trip + clamps | PASS | |
+| C9 EngineSettings malformed INI must not throw | **FAIL (D-5)** | std::invalid_argument escapes |
+| C10 TrafficNetwork determinism + reservation exclusivity | SKIPPED | gated `/DA3D_L05_TRAFFIC_AVAILABLE`; blocked by D-1 compile break |
+| C11 Perception+TaskFSM bit-identical runs | PASS | |
+
+## Fix plan (priority order)
+
+1. **D-1** (now): declare `m_releaseIntersection` in `TrafficVehicle` (header :240-257),
+   clear it in `Reset()` and on lane transition; re-run `tools\v22_verify.cmd`; then
+   rebuild tests with `/DA3D_L05_TRAFFIC_AVAILABLE` (C10 goes live).
+2. **D-5**: rewrite `LoadEngineSettings` parsing with the `QualityPresets.cpp`
+   pattern (strict manual parsers, clamps, try/catch, fix `val.front()` UB);
+   write floats round-trip-exact in `SaveEngineSettings`.
+3. **D-2/D-3**: fix the SpatialSpline first-segment clamp (p0=p[0], p1=p[0],
+   p2=p[1], p3=p[2]); add `time` to `SplineEvent` + real sort; redesign
+   `QueryRadius` (query point + max_t) or remove it; fix `GetSegment` mapping.
+4. **D-4**: ModelImporter OBJ positions + index clamping; AGMAT v2
+   count-prefixed format with validated reads.
+5. **D-7**: field-wise EngineSettings serialization (LE, versioned) or explicit
+   layout contract + per-field validation.
+6. **D-6**: implement or delete RockstarCamera; kill the `M_PI` macro.
+7. **D-8/D-9**: remove console I/O from sim modules; delete or gate the
+   pre-v22 vehicle/water stubs.
+8. **D-10**: doc drift (AGSC v3->v4, SM 6.0+ website claim, fogParams.x HLSL
+   comment), drop dead `<random>` include, delete `ag_world_editor.cpp` stub.
+
+## Round 2 — Security (summary)
+
+Security re-sweep of the dump contents, ranked; supersedes nothing in l01
+(R-01..R-18 remain the canonical list; statuses verified this round):
+
+- **S-1 HIGH (still open)** GLB/glTF loader: uncaught `json::parse` +
+  unvalidated `accessors[]`/`bufferViews[]` indexing + unbounded `reserve`
+  (`vendor/tinygltf/tiny_gltf.cpp:73,245-319,258`) — malformed asset = crash
+  or huge allocation. l01 R-04 unchanged.
+- **S-2 HIGH (still open)** OBJ/AGMAT: unchecked face indices (wrap on
+  negative indices into an **empty** positions buffer) and `resize` from an
+  unvalidated count (`ModelImporter.cpp:52,148`) — worse than l01 recorded
+  because positions are never filled at all (D-4).
+- **S-3 MEDIUM (still open)** `.agproj` EngineSettings blob is raw memcpy —
+  corrupt/foreign files load as silent garbage (no checksum, no version field
+  validation beyond the section table); combined with no float finiteness
+  checks in section deserializers. l01 R-15/A-02 unchanged (D-7).
+- **S-4 MEDIUM (new, low reach)** `LoadEngineSettings` throws on malformed
+  values and has an empty-string `front()` UB — a malformed local `.ini`
+  terminates the process at startup (D-5).
+- **S-5 LOW (new)** AGMAT/AGSC write paths (`SaveAGMAT`, `SaveEngineSettings`)
+  never check stream state after writing — silent truncation on disk-full.
+- **Positive**: no `rand()`/`time()`/network/format-string surface exists in
+  `src\` (sweeps clean); serializers cap every count; SceneSerializer/Quality
+  Presets validate finiteness. The engine-side (non-RAGE) attack surface stays
+  asset- and file-parse-shaped; P0 remediation order from l01 (R-01..R-04,
+  R-07) is unchanged and remains outside `src\` scope.
+
+## Round 3+ — Status
+
+- Steps 1-3 (dumps) complete by verified-identity: all AG3D files in
+  dump1/dump2/dump3 read from disk (MD5-verified snapshots); only third-party
+  ImGui/stb boilerplate unread (not AG3D code).
+- Round 5 (CONTRACTS) complete: 39 file-steps across all `src\` modules +
+  editor; 10 defects (1 build-breaking, 2 regression-tested, 7 documented
+  with paths:lines).
+- Round 2 (security) complete: 5 ranked findings + positive sweep results.
+- Round 3 exhausted: no remaining AG3D content in scope; further rounds would
+  only repeat verified results. New dumps or the D-1 fix landing are the
+  triggers for a follow-up loop (l06 should re-verify TrafficVehicle
+  reservation behaviour via C10 and SpatialSpline via C2/C3 after fixes).
