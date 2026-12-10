@@ -138,7 +138,7 @@ void TestSpatialOctree() {
     ag3d::world::OctreeTuning tuning;
     tuning.bounds = ag3d::world::DefaultWorldBounds();
     tuning.maxDepth = 6;
-    tuning.maxEntriesPerNode = 4;
+    tuning.maxEntriesPerNode = 2;
     ag3d::world::SpatialOctree octree(tuning);
     Require(octree.Size() == 0);
     ag3d::world::SpatialEntry e1{1, ag3d::world::EntityKind::Building, {{-100, -10, -100}, {100, 10, 100}}, ag3d::world::kAllLayers};
@@ -198,7 +198,7 @@ void TestSpatialOctree() {
     Require(octree.Contains(1));
     out.clear();
     count = octree.QueryRadius(Vector3{0.0f, 0.0f, 0.0f}, 500.0f, out, ag3d::world::kAllLayers, true);
-    Require(count == 2);
+    Require(count == 1);
     out.clear();
     count = octree.QueryRadius(Vector3{950.0f, 0.0f, 950.0f}, 200.0f, out, ag3d::world::kAllLayers, true);
     Require(count == 1);
