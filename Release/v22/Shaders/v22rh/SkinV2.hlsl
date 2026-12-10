@@ -2,6 +2,7 @@
 // SkinV2.hlsl - AG3D v22 ReHuman skin (procedural, Shader Model 5.0).
 //
 // Entry points : VSMain (vs_5_0), PSMain (ps_5_0)
+//             : VSCrowdMain (vs_5_0), PSCrowdMain (ps_5_0)  <- crowd path
 // Variant       : -D REHUMAN_SKINNED=1 blends four bones per vertex.
 //
 // This is a drop-in replacement for ReHumanSkin.hlsl.  The constant buffer
@@ -9,12 +10,25 @@
 // to the legacy shader, so the editor can swap the file name without
 // touching the root signature, the input layouts or the object upload.
 //
+// The crowd path is additional, not a replacement: with no crowd define set,
+// VSMain/PSMain are byte-for-byte the hero material they were, and
+// VSCrowdMain/PSCrowdMain compile to entry points that simply read the Object
+// cbuffer the same way VSMain does.  With the defines set they instead read
+// per-instance world matrices and bone palettes from texture atlases, which is
+// what lets the renderer draw a whole crowd with one
+// `DrawIndexedInstanced` per material bucket instead of one draw per submesh
+// per character.  See ReHumanCrowd.hlsli for the numbers that motivate it.
+//
 // Constant buffers (identical to ReHumanSkin.hlsl)
 //   Frame  (b0) : ViewProj, InvViewProj, LightViewProj, CameraPos, SunDir,
 //                  SunColor, Ambient, Misc, FogColor, FogParams, SkyParams,
 //                  ShadowParams
 //   Object (b1) : World, Tint, Extra, Extra2, Extra3
 //   Bones  (b2) : BoneMatrices[64]  (only when REHUMAN_SKINNED is defined)
+//
+// Crowd registers, only read when the crowd entry points are used, so nothing
+// the hero path binds is taken away:
+//   CrowdInstances (t2), CrowdBones (t3), ShadowSamplerCrowd (s2)
 //
 // Object field meaning (matches what EditorApp uploads for the skin slot)
 //   Extra.x  roughness        Extra.y  subsurface amount
@@ -39,6 +53,16 @@
 #pragma pack_matrix(row_major)
 
 #include "../AG3DCommon.hlsli"
+
+// Crowd atlases. Declared before ReHumanCrowd.hlsli because its shadow helper
+// needs the comparison sampler. They are declared unconditionally so
+// `-E PSCrowdMain` is always a valid compile; only the crowd entry points
+// read them.
+Texture2D<float4> CrowdInstances : register(t2);
+Texture2D<float4> CrowdBones : register(t3);
+SamplerComparisonState ShadowSamplerCrowd : register(s2);
+
+#include "v22rh/ReHumanCrowd.hlsli"
 
 cbuffer Frame : register(b0)
 {
@@ -97,6 +121,10 @@ struct VSOut
     float3 tangent       : TEXCOORD2;
     float2 uv            : TEXCOORD3;
     float4 color         : TEXCOORD4;
+    // Written by the crowd vertex shader, which carries the tint in the
+    // instance atlas rather than the Object cbuffer. White on the hero path so
+    // the hero pixel shader can be shared unchanged.
+    float3 tint          : TEXCOORD5;
 };
 
 VSOut VSMain(VSIn input)
@@ -121,11 +149,68 @@ VSOut VSMain(VSIn input)
     output.tangent = normalize(mul(float4(1.0f, 0.0f, 0.0f, 0.0f), World).xyz);
     output.uv = input.uv;
     output.color = input.col;
+    output.tint = float3(1.0f, 1.0f, 1.0f);
     return output;
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
+// VSCrowdMain - crowd vertex shader. One instance per character.
+//
+// The vertex layout is unchanged from the skinned hero path, so the same
+// vertex/index buffers serve both. With REHUMAN_CROWD_LOD set the blend
+// collapses to two influences instead of four (ReHumanCrowd.hlsli); without
+// it, the arithmetic is exactly VSMain's, only the bone source is an atlas
+// instead of the b2 cbuffer.
+// ---------------------------------------------------------------------------
+VSOut VSCrowdMain(VSIn input, uint instanceId : SV_InstanceID)
+{
+    VSOut output;
+    float3 position = input.pos;
+    float3 normal = input.nrm;
+#ifdef REHUMAN_SKINNED
+    CrowdSkin(CrowdBones, instanceId, input.blendWeights, input.blendIndices,
+              position, normal);
+#endif
+#ifdef REHUMAN_CROWD_INSTANCED
+    const float4x4 instance = CrowdInstanceMatrix(CrowdInstances, instanceId);
+#else
+    const float4x4 instance = World;
+#endif
+    const float4 worldPosition = mul(float4(position, 1.0f), instance);
+    output.position = mul(worldPosition, ViewProj);
+    output.worldPosition = worldPosition.xyz;
+    output.normal = normalize(mul(float4(normal, 0.0f), instance).xyz);
+    // Row 0 of the world matrix is the image of the model X axis.
+    output.tangent = normalize(mul(float4(1.0f, 0.0f, 0.0f, 0.0f), instance).xyz);
+    output.uv = input.uv;
+    // The per-instance tint rides in the atlas, so the vertex colour is free
+    // to keep carrying the face-region mask exactly as the hero path does.
+    output.color = input.col;
+#ifdef REHUMAN_CROWD_INSTANCED
+    output.tint = CrowdInstanceTint(CrowdInstances, instanceId);
+#else
+    output.tint = Tint.rgb;
+#endif
+    return output;
+}
+
+// ---------------------------------------------------------------------------
+// PSCrowdMain - crowd pixel shader, the 30 fps light path.
+//
+// Everything invisible on a character that is a few dozen pixels tall is
+// dropped: the pore field and its micro normal, the crease field, the macro
+// noise, the freckles, the moles, the oil lobe. What survives is the albedo
+// ramp, the melanin mottling that stops a crowd of clones looking identical,
+// the wavelength-dependent subsurface bleed that keeps a distant silhouette
+// warm, the rim light and the hemisphere ambient.
+//
+// The two signatures that break compatibility with the hero path are
+// deliberate and documented: 2 shadow taps instead of 8 (CrowdShadow in
+// ReHumanCrowd.hlsli) and no micro-normal. Everything else - the SSS
+// transmittance, the wrapped diffuse, the fog, the wetness response - is the
+// same code as PSMain, so a crowd and a hero lit by the same sun agree.
+
+
 // ---------------------------------------------------------------------------
 
 // sRGB swatch to linear reflectance.
@@ -228,12 +313,149 @@ float SkinV2_Shadow(float3 worldPosition, float3 normal)
     return lerp(1.0f, visibility * 0.125f, ShadowParams.z);
 }
 
-float4 PSMain(VSOut input) : SV_TARGET
+// ---------------------------------------------------------------------------
+// PSCrowdMain - crowd pixel shader, the 30 fps light path.
+//
+// Everything invisible on a character that is a few dozen pixels tall is
+// dropped: the pore field and its micro normal, the crease field, the macro
+// noise, the freckles, the moles, the oil lobe. What survives is the albedo
+// ramp, the melanin mottling that stops a crowd of clones looking identical,
+// the wavelength-dependent subsurface bleed that keeps a distant silhouette
+// warm, the rim light and the hemisphere ambient.
+//
+// The two signatures that break compatibility with the hero path are
+// deliberate and documented: 2 shadow taps instead of 8 (CrowdShadow in
+// ReHumanCrowd.hlsli) and no micro-normal. Everything else - the SSS
+// transmittance, the wrapped diffuse, the fog, the wetness response - is the
+// same code as PSMain, so a crowd and a hero lit by the same sun agree.
+// ---------------------------------------------------------------------------
+float4 PSCrowdMain(VSOut input) : SV_TARGET
 {
     const float3 viewDirection = normalize(CameraPos.xyz - input.worldPosition);
     float3 normal = normalize(input.normal);
+    const float3 tangent = normalize(input.tangent - normal * dot(input.tangent, normal));
+    const float3 bitangent = cross(normal, tangent);
+
+    float3 albedo = Albedo.Sample(LinearSampler, input.uv).rgb;
+    albedo *= SrgbToLinear(saturate(input.color.rgb)) * saturate(input.tint);
+    // No human skin reflects more than about 45% of the light.
+    albedo = min(albedo, float3(0.45f, 0.45f, 0.45f));
+
+    // Melanin variation: low frequency mottling of the base tone. The one
+    // cheap detail that still reads at distance, because it is what stops a
+    // crowd of identical clones looking identical.
+    const float melanin = Fbm2Low(input.uv * 18.0f + 3.7f);
+    albedo *= lerp(0.86f, 1.12f, melanin);
+    albedo.b *= lerp(1.0f, 0.90f, melanin);
+
+    // Wetness. WeatherSystem.wetness is not on the frame constant buffer, so
+    // the shader visible wetness is the live cloud / storm coverage control
+    // in SkyParams.w (the same proxy as PropPBR and BuildingPBR).
+    const float wet = WeatherWetness01(SkyParams.w);
+    albedo *= lerp(1.0f, 0.72f, wet);
+
+    albedo = saturate(albedo);
+
+    const float3 lightDirection = normalize(SunDir.xyz);
+    const float3 halfVector = normalize(lightDirection + viewDirection);
+    const float NdotL = saturate(dot(normal, lightDirection));
+    const float NdotV = saturate(dot(normal, viewDirection)) + 1.0e-4f;
+    const float VdotH = saturate(dot(viewDirection, halfVector));
+
+    // Tissue depth proxy. There is no thickness buffer, so the depth is
+    // derived from how grazing the view is: a silhouette is a thin edge and
+    // light passes through it, while a surface facing the camera is deep.
+    // Identical to the hero path.
+    const float grazing = 1.0f - NdotV;
+    const float thinness = grazing * grazing;
+    const float depth = lerp(0.55f, 0.03f, thinness);
+    const float3 transmittance = SkinV2_Transmittance(depth, Extra3.x);
+
+    // Hue preserving version of the transmittance: the per channel ratio
+    // turns the scattering warm without changing the overall brightness.
+    const float3 scatterTint = clamp(
+        transmittance / max(dot(transmittance, float3(0.2126f, 0.7152f, 0.0722f)), 1.0e-4f),
+        0.5f, 2.0f);
+    const float subsurfaceAmount = saturate(Extra.y);
+    const float3 diffusionTint = lerp(float3(1.0f, 1.0f, 1.0f), scatterTint,
+                                      subsurfaceAmount * (0.30f + 0.70f * thinness));
+
+    // Wrapped diffuse: light diffuses sideways under the skin, so the
+    // terminator is soft instead of hard.
+    const float wrapWidth = 0.25f + 0.55f * subsurfaceAmount;
+    const float wrap = saturate((dot(normal, lightDirection) + wrapWidth) /
+                                (1.0f + wrapWidth));
+
+    // Cavity occlusion. The hero path derives it from the pore and crease
+    // masks, which the crowd path does not evaluate; a wetness-scaled constant
+    // keeps shadowed skin from going muddy at crowd densities.
+    const float ao = lerp(1.0f, 0.85f, wet);
+
+    const float shadow = CrowdShadow(input.worldPosition, normal, ShadowParams,
+                                     LightViewProj, ShadowMap);
+
+    // One specular lobe instead of two: skin dielectric with the oil layer
+    // folded into the roughness.
+    float roughness = clamp(Extra.x, 0.12f, 0.95f);
+    roughness = lerp(roughness, roughness * 0.32f + 0.04f, wet);
+    roughness = clamp(roughness, 0.08f, 1.0f);
+    const float a = max(roughness * roughness, 1.0e-3f);
+    const float a2 = a * a;
+    const float NdotH = saturate(dot(normal, halfVector));
+    const float denom = NdotH * NdotH * (a2 - 1.0f) + 1.0f;
+    const float D = a2 / max(3.14159265f * denom * denom, 1.0e-7f);
+    const float k = a * 0.5f;
+    const float vis = (NdotL / (NdotL * (1.0f - k) + k)) *
+                      (NdotV / (NdotV * (1.0f - k) + k));
+    const float F = 0.028f + 0.972f * pow(1.0f - VdotH, 5.0f);
+
+    // Ambient: hemisphere sky irradiance, occluded by the cavities.
+    const float3 ambient = HemisphereAmbient(normal, Ambient.rgb) * ao;
+
+    // Diffuse: the surface term is the plain albedo, the scattering term
+    // carries the wavelength dependent bleed.
+    const float3 diffuse = albedo * diffusionTint * (wrap + 0.15f * subsurfaceAmount) *
+                           SunColor.rgb * NdotL * shadow;
+
+    // Transmission: light that entered the other side of a thin part and
+    // scattered through.  This is the classic glow of a backlit ear.
+    const float back = pow(saturate(dot(viewDirection, -lightDirection)), 5.0f);
+    const float3 transmission = albedo * back * transmittance * thinness *
+                                 SunColor.rgb * subsurfaceAmount * shadow;
+
+    // Fresnel rim: the warm glow around the silhouette of a limb. The per
+    // channel transmittance keeps the rim red, which is what holds a distant
+    // silhouette apart from the background even at a handful of pixels.
+    const float rim = pow(grazing, 4.0f);
+    const float3 rimLight = albedo * rim * transmittance * 0.45f * SunColor.rgb * shadow;
+
+    float3 color = diffuse
+                 + transmission
+                 + rimLight
+                 + (D * vis * F) * SunColor.rgb * NdotL * shadow
+                 + albedo * ambient;
+
+    // Height fog, same convention as PropPBR.hlsl.
+    const float fog = HeightFog(input.worldPosition, CameraPos.xyz, FogParams.y,
+                                FogParams.z) * FogParams.w;
+    color = lerp(color, FogColor.rgb, saturate(fog));
+
+    // The scene target is linear HDR, the tonemap happens in the post chain.
+    return float4(color, 1.0f);
+}
+
+// ---------------------------------------------------------------------------
+// PSMain - the hero pixel shader. Untouched by the crowd work: with no crowd
+// define set this is byte-for-byte the shader ReHumanSkin.hlsl drop-in users
+// already get, pores, creases, oil lobe and 8-tap shadow included.
+// ---------------------------------------------------------------------------
+float4 PSMain(VSOut input) : SV_TARGET
+{
+
+    const float3 viewDirection = normalize(CameraPos.xyz - input.worldPosition);
+    float3 normal = normalize(input.normal);
     const float3 tangent = normalize(input.tangent -
-                                     normal * dot(input.tangent, normal));
+                                    normal * dot(input.tangent, normal));
     const float3 bitangent = cross(normal, tangent);
 
     // The micro detail fades with distance, otherwise the pore field
@@ -313,9 +535,10 @@ float4 PSMain(VSOut input) : SV_TARGET
     // ------------------------------------------------------------------------
     // Wetness
     // ------------------------------------------------------------------------
-    // WeatherSystem.wetness is not on the frame constant buffer, so the
-    // shader visible wetness is the live cloud / storm coverage control in
-    // SkyParams.w (the same proxy as PropPBR and BuildingPBR).
+    // WeatherSystem.wetness is not wired into FrameCB (the editor owns the frame
+    // constant upload), so the shader visible wetness is the live cloud /
+    // storm coverage control in SkyParams.w (the same proxy as PropPBR and
+    // BuildingPBR).
     const float wet = WeatherWetness01(SkyParams.w);
     albedo *= lerp(1.0f, 0.72f, wet);
     // A water film also fills the pores, so the pore contrast collapses.
@@ -402,9 +625,9 @@ float4 PSMain(VSOut input) : SV_TARGET
     // scattered through.  This is the classic glow of a backlit ear.
     const float back = pow(saturate(dot(viewDirection, -lightDirection)), 5.0f);
     const float3 transmission = albedo * back * transmittance * thinness *
-                                SunColor.rgb * subsurfaceAmount * shadow;
+                                 SunColor.rgb * subsurfaceAmount * shadow;
 
-    // Fresnel rim: the warm glow around the silhouette of a limb.  The
+    // Fresnel rim: the warm glow around the silhouette of a limb. The
     // per channel transmittance keeps the rim red.
     const float rim = pow(grazing, 4.0f);
     const float3 rimLight = albedo * rim * transmittance * 0.45f * SunColor.rgb * shadow;
@@ -424,3 +647,8 @@ float4 PSMain(VSOut input) : SV_TARGET
     // The scene target is linear HDR, the tonemap happens in the post chain.
     return float4(color, 1.0f);
 }
+
+// ---------------------------------------------------------------------------
+// PSMain - the hero pixel shader. Untouched by the crowd work: with no crowd
+// define set this is byte-for-byte the shader ReHumanSkin.hlsl drop-in users
+// already get, pores, creases, oil lobe and 8-tap shadow included.

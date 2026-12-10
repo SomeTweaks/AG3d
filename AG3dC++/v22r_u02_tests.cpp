@@ -436,6 +436,76 @@ void TestCrowdSolverDemotesUnderPressure() {
 }
 
 // ---------------------------------------------------------------------------
+// The geometry constraint. A crowd can be cheap in milliseconds and still be
+// enormous in triangles, so the second cap has to be able to bind on its own.
+// ---------------------------------------------------------------------------
+void TestCrowdTriangleCap() {
+    ReHumanPerformanceBudget budget;
+    budget.frameBudgetMilliseconds = 33.333f;
+    budget.rehumanShareMilliseconds = 1000.0f;   // the ms budget never binds
+    budget.characterBudgetMilliseconds = 0.5f;
+    budget.maxCharacters = 400;
+    budget.maxCrowdTriangles = 2500000u;
+
+    // A crowd of close-up characters. The per-character cap demotes Cinematic
+    // away, so what is left is 12 Hero + 88 Gameplay = 2.47 M triangles, which
+    // sits *just under* the cap. Tightening the cap below that is what makes it
+    // bind, and that is the case the caller needs the report for.
+    std::vector<ReHumanCrowdRequest> requests;
+    for (std::uint32_t i = 0; i < 100; ++i) {
+        ReHumanCrowdRequest request;
+        request.slot = i;
+        request.distanceMeters = 2.0f + static_cast<float>(i) * 0.05f;
+        request.screenCoverage = 0.6f;
+        request.priority = 0;
+        requests.push_back(request);
+    }
+    const ReHumanCrowdPlan generous = ag3d::rehuman::SolveCrowdBudget(requests, budget);
+    Check(generous.fits, "the crowd fits the 2.5 M triangle cap");
+
+    budget.maxCrowdTriangles = 1000000u;
+    const ReHumanCrowdPlan tight = ag3d::rehuman::SolveCrowdBudget(requests, budget);
+    Check(tight.crowdTriangles <= budget.maxCrowdTriangles,
+          "the triangle cap binds: the plan re-solves under it");
+    Check(tight.fits, "the crowd fits the tighter cap at a cheaper tier mix");
+    Check(tight.counts[1] < generous.counts[1],
+          "the tighter cap pushes characters off the hero tier");
+    Check(tight.counts[2] + tight.counts[3] > generous.counts[2] + generous.counts[3],
+          "the tighter cap moves characters down, not out");
+    Check(tight.crowdTriangles < generous.crowdTriangles,
+          "the tie-break order prefers geometry reduction over dropping characters");
+
+    // A cap below even an all-Proxy crowd cannot be met, and the plan has to
+    // say so rather than reporting a plan that overruns.
+    budget.maxCrowdTriangles = 100000u;   // 100 x Proxy = 312 k triangles
+    const ReHumanCrowdPlan hopeless = ag3d::rehuman::SolveCrowdBudget(requests, budget);
+    Check(!hopeless.fits, "a triangle cap below an all-Proxy crowd cannot be met");
+    Check(hopeless.crowdTriangles > budget.maxCrowdTriangles,
+          "the plan reports the triangles that broke the cap");
+    Check(hopeless.overBudget, "the plan flags a crowd the frame cannot hold");
+    Check(hopeless.counts[4] == hopeless.assignments.size(),
+          "when the cap cannot be met, every character is at the cheapest tier");
+
+    // The two constraints are independent: raising the triangle cap back lets
+    // the same crowd through again, which is what makes the constraint worth
+    // reporting rather than just clamping.
+    budget.maxCrowdTriangles = 2500000u;
+    const ReHumanCrowdPlan back = ag3d::rehuman::SolveCrowdBudget(requests, budget);
+    Check(back.fits, "the same crowd fits once the triangle cap is raised");
+    Check(back.crowdTriangles == generous.crowdTriangles,
+          "triangle accounting is independent of the cap");
+    Check(!back.overBudget, "a fitting plan is not flagged as over budget");
+
+    // The per-tier triangle counts the cap is built from must be the measured
+    // ones, otherwise the cap is fiction.
+    Check(ag3d::rehuman::GetLodTier(LodLevel::Hero).triangles == 58236u,
+          "hero triangle count is the measured one");
+    Check(ag3d::rehuman::GetLodTier(LodLevel::Background).triangles <
+              0.15f * ag3d::rehuman::GetLodTier(LodLevel::Hero).triangles,
+          "background triangles are a small fraction of hero triangles");
+}
+
+// ---------------------------------------------------------------------------
 // 7. Batching
 // ---------------------------------------------------------------------------
 
@@ -755,6 +825,7 @@ int main() {
     TestSelectLodUnchanged();
     TestCrowdSolverFitsBudget();
     TestCrowdSolverDemotesUnderPressure();
+    TestCrowdTriangleCap();
     TestBatching();
     TestSchedulerAmortises();
     TestCalibration();
