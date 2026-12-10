@@ -31,6 +31,10 @@
 //   D7  InteractiveWorldMap::LoadMap trusts `count` and `labelLen` straight
 //       from the file -> uncontrolled allocation (CWE-789) and unvalidated
 //       reads; a truncated file still returns true.
+//   D8  ImportMaterialContext::LoadAGMAT reads an unvalidated `int count`
+//       (never checking the extraction result, so it stays indeterminate on a
+//       truncated file) and casts it to size_t, so a negative count becomes
+//       SIZE_MAX before resize().
 //
 //  These tests are deliberately written against the CURRENT (buggy) headers so
 //  that they FAIL today and PASS once the defects listed in the review are
