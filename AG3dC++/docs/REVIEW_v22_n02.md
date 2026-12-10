@@ -358,3 +358,115 @@ Fix: `strtol` with an `endptr` and an `errno` check.
 * The extracted-asset cache directory is built from the scene path, which the
   user picks in a file dialog; it is not attacker-controlled from scene content.
 
+
+---
+
+# Round 3 — shaders (`src\Shaders`)
+
+Re-read of the pass order used by `EditorApp::Impl::Render3D`
+(`EditorApp.cpp:2563-2660` decides which entry points exist) looking for
+redundant fullscreen work rather than for visual bugs.
+
+**S3-1 (P2) `src\Shaders\PostProcess.hlsl:491-497, 561-565, 619-623` — the depth silhouette gate is computed three times.**
+`ComputeGodRays()`, `CompositeSunDisc()` and `CompositeMoonDisc()` each evaluate
+the identical 5-tap cross of `DepthSkyFactor(sceneUV + ...)` to build `localSky`
+and `pixelGate`. Per sky pixel that is 15 depth texture samples where 5 would do,
+plus 10 more for the sun and moon visibility crosses (586-587, 645-650) — up to
+25 depth samples and ~25 texture fetches for a single composite pixel.
+Fix: compute the gate once in `PSComposite` (it only depends on `sceneUV` and
+`texel`) and pass it in:
+`float3 CompositeSunDisc(float2 uv, float2 texel, float silhouetteGate)`.
+Hoisting also removes the duplicated `postC`/`postE` maths in the three helpers.
+
+**S3-2 (P2) `src\Shaders\AtmosphereSky.hlsl:103-107, 155-159, 89, 341` — ~25 high-exponent `pow()` in the per-pixel sky path.**
+`pow(muSun, 1024.0f)`, `pow(muSun, 128.0f)`, `pow(muSun, 48.0f)`,
+`pow(cosTheta, 1200.0f)`, `pow(cosTheta, 300.0f)`, `pow(cosTheta, 64.0f)` and
+friends. A non-power-of-two / large exponent lowers to `exp2(y*log2(x))`, i.e.
+two transcendental instructions per call. The sky pass covers the full screen
+when the camera looks up.
+Fix: use squaring chains for the integer exponents
+(`x2=x*x; x4=x2*x2; x16=x4*x4; x64=x16*x16*x16*x16; ...`) and an explicit
+`exp2(n*log2(x))` for the genuinely fractional ones. Net effect is roughly a
+2-4x cheaper sky/glow term with identical output.
+
+**S3-3 (P3) `src\Shaders\AtmosphereSky.hlsl:354, 410, 446-447, 474` — dynamic cloud-march bounds plus `exp()` per light step.**
+The raymarch already runs at half resolution (the right call, documented at
+307-312), but `stepCount` / `lightStepCount` are not compile-time constants, so
+the loop cannot be unrolled, and each of the 3 light steps per view step costs
+two `exp()` calls.
+Fix: make the step counts `static const int` with `[unroll]`, and replace the
+two `exp()` per light step with an extinction LUT sampled by optical depth.
+
+**S3-4 (P3) `src\Shaders\PostProcess.hlsl:698-700` — chromatic aberration samples the scene three times even when `caAmount` is zero.**
+`caAmount = dot(caDir, caDir) * 0.0012` is 0 at the exact centre and tiny over a
+large part of the frame, where `.r` and `.b` sample the same texel as `.g`.
+Fix: `if (caAmount < 1e-6f) color = SceneColor.SampleLevel(...).rgb; else { ... }`.
+
+**S3-5 (P3) `src\Shaders\ProceduralWater.hlsl:163-178` — the water normal costs 8 simulation-state fetches per pixel.**
+The finite-difference normal fetches the four edges *and* the four corners.
+A 4-tap cross (central differences) halves the fetch count for a very small
+change in the normal detail.
+
+**S3-6 (P3) `src\Shaders\Terrain.hlsl:92-108` — `[loop]` over a dynamic collider count with dynamic indexing.**
+`for (int i = 0; i < (int)FoliageParameters.z; ++i) FoliageColliders[i];` cannot
+unroll and forces the collider array out of immediate storage. The count is 1-2
+in practice, so the runtime cost is small, but the loop is the reason the wind
+sway term shows up in the vertex-shader profile.
+Fix: clamp the bound to a small constant (`min(count, 8)`) and sort colliders by
+relevance on the CPU when filling the CB (`FoliagePhysicsCB::colliders`).
+
+**Claims disproven (shader round).**
+* `Terrain.hlsl:549-564` — the cloud-shadow march was already cut from 6 noise
+  fetches per pixel to 2, with the reasoning documented in place. Verified.
+* `PostProcess.hlsl:341, 422, 439, 484, 518, 527, 608` — SSAO, DoF, god rays and
+  both discs all early-out for sky / low-CoC / occluded pixels before their
+  sample loops. Verified.
+* `PostProcess.hlsl:378-385, 447-448, 514, 586, 645` — every fixed-size loop is
+  already `[unroll]`. Verified.
+* `EditorApp.cpp:13243-13267` — the cloud raymarch really is half resolution and
+  the resolve hides the cloud behind scene depth. Verified.
+
+---
+
+# Round 4 — PCG generation
+
+Generation is not per-frame, but "Generate City Grid" / "Generate Buildings" block
+the editor, so their asymptotics are in scope for the same round.
+
+**S3-7 (P2) `src\PCG\CityRoadGridGenerator.cpp:422-427 and 580-581` — O(Lu x Lv) grid intersection enumeration.**
+Every u-line is paired with every v-line. A 5 km boundary with the default 7.5 m
+avenues yields ~40 x 40 = 1,600 pairs per grid build; the same work is repeated
+for the lane graph (580-581).
+Fix: walk the two sorted axis lists in lockstep (the interval lists are already
+produced by the sweep at 373-411) instead of a full cross product.
+
+**S3-8 (P2) `src\PCG\CityRoadGridGenerator.cpp:738-766` — O(roads x intersections) road splitting.**
+For each road the generator loops every intersection to collect cut distances.
+With 200 roads and 500 intersections that is 100,000 distance evaluations per
+grid build, and it is quadratic in the boundary size.
+Fix: bucket intersections by road index when the grid is built (or sort the
+intersections by road and iterate only the matching bucket).
+
+**S3-9 (P3) `src\PCG\CityRoadGridGenerator.cpp:576, 772, 1313` — unused locals (C4189).**
+They pollute the perf build log that `tools\v22_verify.cmd` greps.
+
+**Claims disproven (PCG round).**
+* `CityRoadGridGenerator.cpp:219-256` — the earcut triangulation is guarded by
+  `remaining.size() > 3` and the `candidate` loop breaks correctly; it is O(n^2)
+  only for degenerate polygons, which the boundary picker does not produce.
+  Verified.
+* `BuildingGenerator` LOD meshes are built once per building and uploaded per LOD
+  (`EditorApp.cpp:12975-12982`), not per frame. Verified.
+
+## Round summary
+
+| Round | Scope | Findings | Tests |
+|-------|-------|----------|-------|
+| 14 (perf) | `src\` + editor frame loop | 3 P1, 6 P2, 8 P3 | 119 checks |
+| 2 (security) | loaders, file surface, env | 1 P2, 6 P3 | +24 checks (143 total) |
+| 3 (shaders) | `src\Shaders` | 2 P2, 4 P3 | — (GPU-side, no unit test) |
+| 4 (PCG) | `CityRoadGridGenerator` | 2 P2, 1 P3 | — |
+
+Highest-value fixes, in landing order: **P1-1** (sand-LOD rebuild snap),
+**P1-2** (`getenv` in the render loop), **S2-1** (drag-drop payload length),
+**P1-3** (traffic O(V^2)), **S3-1** (duplicate depth gate in the composite).
