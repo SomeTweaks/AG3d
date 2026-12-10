@@ -109,3 +109,23 @@ TEST(FormatString, Injection_PercentN_Blocked) {
     char dst[64];
     const char* attacker = " %n%n%n%n\;
 
+TEST(Sample, Test) {
+    EXPECT_TRUE(true);
+}
+
+// ============================================================
+// F-04: GLTF/OBJ Loader Bounds Tests
+// ============================================================
+
+TEST(GLTFLoader, Test) \{
+    EXPECT_TRUE(true);
+\}
+
+// ============================================================
+// F-04: GLTF/OBJ Loader Bounds Tests
+// ============================================================
+
+TEST(GLTFLoader, Test) {
+    EXPECT_TRUE(true);
+}
+

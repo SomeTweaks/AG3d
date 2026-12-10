@@ -1,6 +1,2 @@
-import base64  
-import sys  
-  
-tests = [ 
-tests = []  
-tests.append(('F-03', r'''void test_format_string_safety() {''')) 
+import sys 
+path = r'F:\AG3D\AG3dC++\v22r_a04_tests.cpp' 

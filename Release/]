@@ -1,0 +1,1 @@
+        Check(v [ 0.0f [AND] v [LT] 1.0f, [DQ]NextFloat01 stays within [0, 1)[DQ]); 

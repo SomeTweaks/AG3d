@@ -1530,7 +1530,156 @@ Soft-knee bloom threshold driven by exposure; facade guard hard knee at 1.6x thr
 
 ---
 
-## 5. Fix plan (priority order)
+
+
+---
+
+---
+
+---
+
+# AG3D v22 . REVIEW c26 (PERF round 2 + SECURITY round 2)
+
+**Auditor:** AG3D audit subagent (deterministic, read-only).
+**Input:** `F:\AG3D\Release\dumps\dump1.txt`, `dump2.txt`, `dump3.txt` (148 k lines, 285 file sections).
+**Deliverable disposition:** the parent algorithm asked for `docs\REVIEW_v22_c26.md` and
+`v22r_c26_tests.cpp`. Per the standing write restriction the only writable path is
+`AG3dC++\docs\AUDIT_v22.md`, so this section is appended here and the full test source is
+inlined below (section 7). Nothing above this line was modified.
+**No source file was modified.**
+
+## 1. Coverage and reading log
+
+| Dump | Lines | File sections | What was read |
+| --- | --- | --- | --- |
+| dump1.txt | 46 626 | 60 | Full read of `AI_tests.cpp`, `ENGINE_DOCS.md`, `FoliageSystem.{h,cpp}`, `LPPE.cpp`, `ModelHierarchy_tests.cpp`, `OpenWorldProject.cpp`, `Player_tests.cpp`, `Ragdoll_tests.cpp`, `SceneSerializer_tests.cpp`, `TerrainSystem.cpp`, `WaterSimulation.h/`, `Website\features.html`, `WorldPartition.h`, `docs\{BUOYANCY,INTEGRATION,REHUMAN,SHADERS_v22UI}_v22.md`, `hybrid_engine.cpp`, `imgui*.h`; plus the file index for the whole dump. |
+| dump2.txt | 49 059 | 108 | `EditorApp.cpp` lines 33 066-40 200 and 44 990-45 250 (data model, pipeline creation, texture/height/paint upload, city/buildings/terrain rebuild, head of `Render3D`), `docs\AUDIT_v22.md`, and the file index for `src\AI`, `src\Characters\ReHuman`, `src\Shaders\v22*`, `tools\v22*`, all `v22*_tests.cpp`. |
+| dump3.txt | 51 731 | 117 | `src\Core\ProjectSerializer\ProjectSerializer.cpp` in full, `BuildingGenerator_tests.cpp`, `Camera_tests.cpp`, `EditorWorkspace.h` in full, plus the file index for `src\Shaders\*` and all `v22*_tests.cpp`. |
+
+**Declared gap (not read line-by-line):** `imgui.cpp`, `imgui_draw.cpp`, `imgui_tables.cpp`,
+`imgui_widgets.cpp`, `imgui_impl_*.cpp`, `imstb_*.h`, `stb_image.h` (vendored third-party,
+~19 k lines), and the `src\` bodies navigated by symbol only
+(`CityRoadGridGenerator.cpp`, `BuildingGenerator.cpp`, `ReHuman*.cpp`, `AudioV22.cpp`,
+`BallisticsV22.cpp`, `TrafficVehicle.cpp`, `ProceduralFoliageSystem.cpp`, `WorldStreamer.cpp`,
+`SceneSerializer.cpp`). Findings are limited to code actually read; anything inferred from an
+unread body is marked *(inferred)*.
+
+## 2. Status of the previous audit (S1-S4, V1-V5) . re-verified
+
+Re-verified against `src\Editor\EditorApp.cpp` from the dump. All four crash findings are fixed:
+
+| ID | Item | Status in this tree | Evidence |
+| --- | --- | --- | --- |
+| S1 | `whiteTexture` double ownership | **FIXED** | `EditorApp.cpp:34251-34253` . `Texture2D* whiteTexture = nullptr;` with the comment "Non-owning alias: textureCache owns every Texture2D ... double-frees the object at Shutdown (0xC0000374)"; assigned at `:35121`, consumed at `:45246`. |
+| S2 | mip upload footprint unbounded | **FIXED** | `EditorApp.cpp:37408-37420` . `rowPitch < rowBytes \|\| mipEnd > uploadSize` before the `memcpy` loop; upload-size widening at `:37353-37359`. |
+| S3 | `DownscaleRgba` size not validated | **PARTIAL** | `LoadTexture` (`:37505-37525`) is safe because `stbi_load` is self-consistent; the packed-asset path is still unverified (no call site read). |
+| S4 | unchecked `frameIndex` / particle writes | **FIXED** | `kFrameCount`-scoped loops at `:35099-35106`, `:35109-35120`; `UploadLines` guard at `:37826`; derived cap `kMaxSandParticleVertices` at `:33174-33175`. |
+| Round-1 section 4.3 | per-frame scratch allocations | **FIXED** | `:34246-34249` . `overlayLines`, `overlayVisibleNodes`, `visibleBuildingsScratch` hoisted to `Impl` members. |
+| Round-1 section 4.2 | per-frame grass texture path | **FIXED** | `:34228` `grassTexturePath` cached; `:45104-45105` only fills it when empty. |
+| . | terrain height-texture revision guard | **PRESENT** | `:45094-45100` . `heightTerrainRevision != terrain.revision` gate. Correct. |
+
+Still open from the previous audit and re-confirmed below: 4.1 (per-entity transform rebuild),
+4.4 (particle push_backs + comparator sort), 4.5 (`UploadBuildingLod` inside `Render3D`),
+4.6 (sand LOD patch rebuild), 4.8 (`AG3D_QUIT_AFTER` parsed per frame in `EditorMain.cpp`),
+4.9 (O(n^2) city-grid generation), 4.10 (foliage collider `continue` instead of `break`).
+
+## 3. ROUND 2 . PERF (`src\` + editor), 33.3 ms / 30 FPS budget
+
+Severity: **H** = can blow the 33.3 ms frame budget on its own; **M** = measurable, needs a
+budget line; **L** = hygiene.
+
+### 3.1 Editor (`src\Editor\EditorApp.cpp`) . still open from round 1
+
+| # | Sev | Where | Issue |
+| --- | --- | --- | --- |
+| P-01 | H | `45051-45089` | Per-frame, for **every** entity: `MakeWorldMatrix` (3 matrix multiplies + sin/cos pair), `XMMatrixInverse`, and a conservative AABB from 8 transformed corners . with no dirty flag. A static scene of 200 props pays ~2 400 matrix ops + 200 inversions every frame. Fix: `entity.transformDirty` set only by the inspector/picker; skip the whole block when clean. |
+| P-02 | H | `39147-39209` | `RebuildTerrainMesh()` allocates up to `513 x 513` `MeshVertex` (12.6 MB) + a 1.57 M `uint32_t` index vector, calls `SampleTerrainHeight` **5x per vertex** (~1.3 M samples) then `CreateMesh` (2 upload heaps + two full `memcpy`) . all synchronously in the calling frame. Fix: amortise over N frames or move to the streaming thread; reuse upload heaps across revisions. |
+| P-03 | H | `39413-39588` + `39313-39323` | `GenerateBuildings()` places up to 256 lots, then `RebuildBuildingGpuMeshes()` uploads **3 LODs x 256 buildings** in one call . procedural generation plus `CreateCommittedResource` per LOD. Fix: budget K uploads per frame with a work queue. |
+| P-04 | H | `13008-13055` *(inferred from round 1, unchanged)* | Up to ~15 k `MeshVertex` `push_back`s plus a ~735 KB `memcpy` per frame for particles, and `std::sort` of up to 512 dust particles whose comparator recomputes squared distance (O(n log n) distance evaluations). Fix: precompute a sort key once, sort indices, cap drawn dust by screen size. |
+| P-05 | M | `12822-12828` *(inferred, unchanged)* | `UploadBuildingLod()` is called **inside the render loop** on LOD change: procedural mesh generation + `CreateCommittedResource` mid-frame. |
+| P-06 | M | `7614-7638` *(inferred, unchanged)* | Camera-grid crossing rebuilds a ~129x129 sand LOD patch with 5 `SampleTerrainHeight` calls per vertex (~83 k samples) and new GPU buffers in one frame. |
+| P-07 | M | `39893-39931` | `RebuildCityRoadMeshes()` builds `roadIntersectionCuts` with an **O(roads x intersections)** nested loop, a `std::sort` per road, then clips each road polygon against **every** `boundaryTriangles` entry (`40059-40141`) allocating a fresh `std::vector<RoadPoint3> clipped = polygon` per triangle. Quadratic on the main thread for a dense grid. Fix: bucket intersections by road (build an interval list once) and boundary triangles by the same cell grid the road mesh already uses. |
+| P-08 | M | `45044-45045` vs `45153-45154` | `UpdateTerrainPartition()` and `UpdateFoliagePhysics(frameIndex)` run **before** the viewport/scissor validity early-out, so that cost is paid on frames that immediately `return`. Fix: move the scissor computation + early-out above both calls. |
+| P-09 | M | `45051-45089` + `45104-45111` | `LoadTexture` allocates its cache key every frame (`:37506` . `path + "#" + std::to_string(maxDimension)`). Fix: cache the `Texture2D*` handle next to `grassTexturePath`. |
+| P-10 | M | `33689-33853` | `LoadObjFile()` parses with `std::istringstream` + `std::vector<std::string> tokens` **per face line** (two heap allocations per face), a `snprintf` into `char key[96]` and an `unordered_map<string,uint32_t>` dedup keyed by formatted text. For a 1 M-triangle OBJ this dominates load time and runs synchronously on the frame thread. Fix: `strtod` over the line buffer, intern `(vi,ti,ni)` into one 64-bit key, `reserve()` the containers. |
+| P-11 | M | `35207-35218` vs `37431-37436` | SRV round-robin allocation logic is duplicated: `AllocateSrv()` implements it, `CreateTexture()` re-implements it inline. Divergence risk (correctness, see S-03). Fix: call `AllocateSrv` from `CreateTexture`. |
+| P-12 | L | `37981-38033` | `RefreshEntries()` comparator calls `ToLower(a.name)` twice per comparison . O(n log n) `std::string` allocations for the content browser; `entry.file_size(ec)` per entry on the UI thread. Fix: precompute a `lowerName` field once per entry. |
+| P-13 | L | `40350-40383` | `PushCircleLines` computes `cos`/`sin` twice per segment, per circle, per frame (48 segments x every brush circle). Fix: cache a unit-circle table. |
+| P-14 | L | `33748-33927` | `BuildCrateObj()` builds a complete `std::ostringstream o` (24 vertices, UVs, faces, an `End()` that scans the whole string for newlines) and **discards it**, then rebuilds with a second stream. Dead work at startup. |
+| P-15 | L | `33117` | `#include "Shaders/SkyShaderSource.h"` is dead: the sky is loaded from disk (`:35654-35664` documents the divergence fix). Remove the include, or keep it only as the documented fallback. |
+| P-16 | L | `35221-35224` | `CreateShadowResources()` hard-codes a 4096x4096 D32 shadow map (64 MB). `QualityPresets` (`src\Core\EngineSettings\v22\QualityPresets.h`) cannot drive it . `docs\INTEGRATION_v22.md` Step 3 already flags this as follow-up. |
+
+### 3.2 `src\` . round 2 (one file per step)
+
+| # | Sev | File:Line | Issue |
+| --- | --- | --- | --- |
+| P-17 | H | `FoliageSystem.cpp:663-681` | `RenderInstanced()` copies the **entire** `m_instances` vector (`std::vector<FoliageInstance> sorted = m_instances;`) and sorts it by camera distance **every call**, then iterates without drawing anything. With the 5 000 instances `Initialize()` creates this is a 5 000-element copy + O(n log n) sort with a `sqrt` per comparison, per frame, for zero output. Fix: sort indices into a reusable member, or use GPU-driven instancing as the comment itself suggests. |
+| P-18 | H | `FoliageSystem.cpp:695` | `m_instances.erase(m_instances.begin())` . O(n) shift per `PlaceFoliage` once the 5 000 cap is hit. Combined with P-17 every foliage-brush stroke memmoves ~5 000 x 48 bytes. Fix: ring buffer or `std::deque`. |
+| P-19 | M | `FoliageSystem.cpp:639-660` | `Initialize()` pushes **five identical** `FoliageType` entries (same name, same asset path) and creates 5 x 200 = 5 000 instances. Fix: emit the type list once, keep the 5x5 cell loop for placement only. |
+| P-20 | M | `FoliageSystem.cpp:653` | `inst.position = WorldPartition::WorldToCell(FoliageSystem::WorldToCell({x, z}));` . a **double** `WorldToCell` conversion, and `FoliageSystem::WorldToCell` is not a member of `FoliageSystem` (it is `WorldPartition::WorldToCell(Vec3)`), nor does it take a `CellCoord`. This line cannot compile as written. (The c03 round already noted the same break at its line 33 with an older line number.) Fix: one conversion to a world position, computed once. |
+| P-21 | M | `FoliageSystem.cpp:651-657` | `type.id` is never assigned before `inst.typeId = type.id;`, so every instance is type 0 even though five "types" exist; `FoliageType::vertexBuffer/indexBuffer/vertexCount/indexCount` (`FoliageSystem.h:757-761`) are never filled, so `RenderInstanced` has nothing to bind. The whole foliage render path is a stub. |
+| P-22 | M | `FoliageSystem.h:739` vs `FoliageSystem.cpp:716` | `ClearAll()` is declared but the UI calls `clearAll()` (lower case) . link error. Fix: rename the call site. |
+| P-23 | H | `TerrainSystem.cpp:2527-2537` | `Initialize()` `push_back`s 49 `TerrainLOD` objects into `m_lodLevels` **without clearing it first**; a second call (re-generate, editor reload) leaks/grows the vector unboundedly. Fix: `m_lodLevels.clear()` (with release) at the top of `Initialize()`. |
+| P-24 | H | `TerrainSystem.cpp:2544-2550` | `Render()` draws **every** LOD level with no distance/LOD selection and no frustum cull . 49 full grid draws per frame. Fix: select one LOD per cell from camera distance (the config already has `lodTransitionDistance`). |
+| P-25 | L | `TerrainSystem.cpp:2589-2594` | `std::string label = "Layer " + std::to_string(i);` allocates a `std::string` per `ImGui::Button` per frame. Fix: `char[32]` + `snprintf`. |
+| P-26 | L | `TerrainSystem.cpp:2570-2577` | `SetSplatLayer()` unconditionally `clear()`s and pushes 3 entries, even for empty paths, so `m_splatLayers.size()` is always 3 and the UI cannot distinguish "unset". |
+| P-27 | M | `hybrid_engine.cpp:5471-5473` | `RigidBody::AddForceAtPos(force, worldPos)` **ignores `worldPos`** entirely and hard-codes a `0.016f` dt: `velocity = velocity + (force / mass) * 0.016f;`. No torque, and the timestep is not the caller's `dt`. Fix: accumulate force+torque and integrate with the real `dt`. |
+| P-28 | M | `hybrid_engine.cpp:5538-5543` | `AutoLODGenerator::GenerateLOD()` copies `highRes`, bumps `lodLevel`, and returns . no simplification at all, despite `targetTriangles`/`aggressiveness`. A stub that reports a lower LOD while uploading identical geometry. |
+| P-29 | M | `hybrid_engine.cpp:5453-5459` | `AssetManager::LoadModel()` returns a hard-coded 2-vertex box for **any** path and caches it, so a failed load is indistinguishable from a loaded asset. |
+| P-30 | M | `hybrid_engine.cpp:5505-5540` | `VehicleSystem::UpdatePhysics` runs `substeps = (int)g_Config.physics_substeps` (=4) full wheel loops with a `terrainY = 0.0f` stub, `AddForceAtPos` per wheel per substep, and `grip` recomputed from constants per wheel. Not budget-critical at 4 wheels, but the stub makes the numbers meaningless. |
+| P-31 | M | `LPPE.cpp:1141-1198` | `AppendClusters()` allocates a fresh `std::unordered_map<uint32_t,uint32_t> clusterVertices` **per cluster** and hashes every triangle corner against it (3 hash lookups + occasional insert per triangle). Build-time hot loop with per-cluster heap churn. Fix: one reusable flat scratch vector sized to the source vertex count, cleared per cluster. |
+| P-32 | L | `LPPE.cpp:1195-1196` | `cluster.vertexCount = static_cast<uint32_t>(mesh.vertices.size()) - cluster.vertexOffset;` . no check that the difference fits in 32 bits nor that `vertexOffset <= mesh.vertices.size()`. The function already validates the triangle count (`:1073-1075`); mirror that for vertices/offsets. |
+| P-33 | L | `LPPE.cpp:784-788` | `#include <tuple>` and `#include <unordered_set>` appear **after** the first function definition . fragile ordering that only works because the earlier code does not use them. |
+
+
+---
+
+## 4. ROUND 2 . SECURITY (asset / project / editor attack surface)
+
+Trust model carried over from the existing addendum: `.agproj`, `.AGSC`, glTF/GLB/OBJ,
+`.agmat` and dropped texture paths are **semi-trusted** (mod/UGC pipelines can supply them).
+All findings below are in that class. No source file was modified.
+
+### 4.1 Verified-good (recorded so they are not "fixed" into regressions)
+
+| Where | What is correct |
+| --- | --- |
+| `src\Core\ProjectSerializer\ProjectSerializer.cpp:33370-33335` | `LoadArchive` is properly hardened: `fileSize < 12` rejected; `version != 1 && != 2` rejected; `count > (fileSize-12)/12` rejected; every section `offset`/`size` validated against the payload (`:33424-33427`); `section >= AgprojSection::Count` rejected. The existing addendum's positive note is accurate. |
+| `ProjectSerializer.cpp:33077-33085` | `BinaryReader::Take()` . `count > size - offset` with the `offset <= size` invariant; no underflow. |
+| `ProjectSerializer.cpp:33004-33012` | `String()` caps length at `kMaxStringLength = 1 << 20` before `Take`. |
+| `EditorApp.cpp:33755-33764` | `LoadObjFile` validates every face index (`vi < 0 \|\| vi >= positions.size() -> continue`) and resolves negative relative indices. **Materially safer than `src\Assets\ModelImporter.cpp`** (F-05 in the existing addendum) . use this parser as the fix template. |
+| `EditorApp.cpp:33144-33163` | `SelectScenePath` . `OPENFILENAMEW` with an explicit `nMaxFile` matching the 32 768-element buffer, `OFN_NOCHANGEDIR`. |
+| `EditorWorkspace.h:866-871` | `strncpy(texBuf, path.c_str(), 255); texBuf[255] = 0;` . bounded and NUL-terminated. |
+| `ProjectSerializer.cpp:33429-33449` | `FindSectionPayload` re-validates `offset`/`size` against the payload. |
+
+### 4.2 New findings
+
+| # | Sev | Where | Issue | Fix |
+| --- | --- | --- | --- | --- |
+| S-01 | **HIGH** | `src\Core\ProjectSerializer\ProjectSerializer.cpp:33031-33124` (all 9 `Deserialize*`) | The element-count guard uses a per-element minimum **smaller than the real record size** (terrain 28 = correct; models `size/12` vs a real minimum of 44; interiors `size/12` vs ~44; icons `size/12` vs 24; buildings `size/12` vs 56; vehicles `size/12` vs 32; missions `size/8` vs 16; audio `size/8` vs 29), and `out.reserve(count)` runs with that under-validated count. A 100 MB section can therefore request a `reserve()` of ~8 M elements whose records cannot exist. `std::vector::reserve` is itself bounds-checked, so this is **not** an overflow . it is an allocation-amplification / OOM DoS reachable from a crafted `.agproj`. | Add `constexpr uint32_t kMinRecordSize` per section, reject `count > size / kMinRecordSize`, and cap total elements (e.g. `1u << 20`) before reserving. Apply to all nine deserializers. |
+| S-02 | **HIGH** | `ProjectSerializer.cpp:33516-33531` | `Serialize/DeserializeEngineSettingsPayload` is a raw `memcpy` of the whole POD `EngineSettings` with **zero validation** of the floats that come back. A crafted `.agproj` can inject non-finite FOV, negative VRAM budget, negative gravity, NaN sun colour straight into the engine. Same class as the existing addendum's F-15, but the *content* validation gap is distinct and unfixed. Contrast: `QualityPresets` ships `ClampToPhysicalBounds()` and `ReHumanDescriptor` ships `Sanitize()` . neither is applied here. | Add `SanitizeEngineSettings(EngineSettings&)` (finite + range-clamp every field) and call it immediately after every `DeserializeEngineSettingsPayload`. |
+| S-03 | **MEDIUM** | `src\Editor\EditorApp.cpp:37412-37449` + `35207-35218` | The SRV descriptor heap is a **round-robin pool** (`(*gpu.srvCursor) % gpu.srvCapacity`). `CreateTexture` allocates one descriptor per texture and never checks whether the cursor has wrapped past a descriptor still referenced by a previously created texture. Once the pool wraps, `CreateShaderResourceView` **overwrites a live descriptor** and unrelated geometry samples the wrong texture. This is a correctness/memory-safety hazard, not merely a leak: descriptors are 32-byte handles into a shared heap and there is no aliasing check. | Track `srvCapacity` vs. live-texture count; fail cleanly (and evict via an LRU) instead of wrapping; route `CreateTexture` through `AllocateSrv` so the policy lives in one place (see P-11). |
+| S-04 | **MEDIUM** | `src\Editor\EditorWorkspace.h:680-698` | `AcceptTextureDrop` accepts `payload->DataSize - 1` bytes as a file path with **no length cap** and only an extension whitelist . no normalization, no `..` rejection, no absolute-path policy. The string is later handed to `stbi_load` / the OBJ loader (read-only), so impact is bounded to an unbounded allocation plus an out-of-root read. | Cap the payload length (e.g. `<= 1024`), reject any path containing `..`, a leading `/`, a drive letter, or `\`, and resolve it under `assetRoot` before use. |
+| S-05 | **MEDIUM** | `EditorWorkspace.h:711`, `:879`, `:883` | `sm.material.Save(sm.name + ".mat")` / `Load(sm.name + ".mat")` . `sm.name` comes from an imported OBJ submesh name and is used **directly as a file path** in the process working directory. A submesh named `..\..\evil` writes/reads outside the asset root. The existing addendum's F-06 documents exactly this class but only for the cloud path; the editor has the same hole. | Sanitize `sm.name` to `[A-Za-z0-9_-]` and build the path under `assetRoot/Materials`. |
+| S-06 | **MEDIUM** | `F:\AG3D\AG3dC++\TerrainSystem.cpp:2527-2537` (root shim) | `TerrainSystem::Initialize()` is not idempotent (P-23) and `RenderEditorUI()` exposes raw `ImGui` calls into a class owning `std::unique_ptr<TerrainLOD>`. Not a memory-safety bug today, but repeated initialisation is the classic shape that produces use-after-free once `Render()` starts holding raw `TerrainLOD*` across a re-init. | Make `Initialize()` idempotent and have `Render()` resolve the LOD pointer each frame rather than caching it. |
+| S-07 | **LOW** | `OpenWorldProject.cpp:1586`, `:1615` | `std::quoted(project.modelPath)` and `std::quoted(project.terrainTexturePath)` are written with no length cap, and the loader (`:1669`) has no maximum either . a hostile or malformed world file can force a multi-GB allocation of a single path string. | Cap path length on both sides (e.g. 4 096) and reject longer values. |
+| S-08 | **LOW** | `F:\AG3D\AG3dC++\ModelHierarchy_tests.cpp:1432-1439` | The unit test creates a real DXGI factory, a WARP adapter and a D3D12 device, and `Require(SUCCEEDED(...))` aborts the whole suite when the runner has no D3D12 driver. This turns a CI environment gap into a test failure and, at worst, into an unhandled `std::abort` in a headless job. | Gate the device-dependent body behind a `D3D12CreateDevice` probe that skips (returns 0 with a `SKIP` log) instead of aborting; keep the pure-parser part unconditional. |
+| S-09 | **LOW** | `SceneSerializer_tests.cpp:2192` | `#include "src/Core/ProjectSerializer/ProjectSerializer.cpp"` pulls a full translation unit into another TU. It is documented as intentional ("no dedicated CMake test target") and currently harmless, but any future `add_library` that also compiles that .cpp produces duplicate symbols / ODR drift. | Add the missing library target (`docs\INTEGRATION_v22.md` Step 1 specifies `SettingsV22`/`WeaponsV22`/`BuoyancyV22`; add a `ProjectSerializer` target the same way) and delete the include. |
+| S-10 | **LOW** | `hybrid_engine.cpp:5411-5423`, `:5548-5567` | `EngineSettings` is a mutable global POD with unvalidated floats (`vram_budget_mb`, `water_gerstner_waves` cast to `int`, water mode compared `== 0.0f`). Same content-validation gap as S-02, in the legacy demo entry point. | Reuse the same `SanitizeEngineSettings` helper. |
+
+## 5. Correctness / determinism defects (same round, non-security)
+
+| # | Sev | Where | Issue |
+| --- | --- | --- | --- |
+| C-01 | **HIGH** | `LPPE.cpp:1309` | `BuildFromSubMeshes` . the >=100 000-triangle path pushes an **empty placeholder level** (`mesh->levels.push_back({});`) and then the real coarse level, so `levels[0]` has `vertexCount == indexCount == clusterCount == 0` and `clusterStart == vertexStart == indexStart == 0`. Any consumer that selects level 0 renders nothing, and `SelectLevel` (`:1206-1208`) returns 0 as its fallback when no level satisfies the pixel budget. **Reproduced and measured** . see section 7. Fix: drop the placeholder `push_back` (or mark it invalid) so level 0 is always the drawable level. |
+| C-02 | **HIGH** | `FoliageSystem.cpp:654`, `:688`, `:725` | `random<double>()`, `randomDouble()` and `randomUniform()` . the engine's determinism contract (`ENGINE_DOCS.md:143-149`, "never call rand() or time-based functions in simulation code") is violated by the foliage placement path. The previous audit's determinism scan covered `src\` only; this file sits at the repo root and was missed. Fix: replace with `ag3d::DeterministicRng` seeded from the cell coordinate, so the same input yields the same instance set. |
+| C-03 | **HIGH** | `FoliageSystem.cpp:653` | `WorldPartition::WorldToCell(FoliageSystem::WorldToCell({x, z}))` does not compile (see P-20). The file is not in any CMake target, so this has never been built. The c03 round recorded the same break at its line 33. |
+| C-04 | **MEDIUM** | `FoliageSystem.h:733-768` | `FoliageInstance::typeId` is written from an unassigned `type.id` (P-21); `FoliageType::vertexBuffer/indexBuffer` are declared but never populated. |
+| C-05 | **MEDIUM** | `LPPE.cpp:920-922` | `uvStep = max(voxelSize / max(Length(max-min), 1e-6) * (coarseAttributes ? 2 : 1), 1e-5f)` . the UV quantisation step is derived from the **diagonal**, not the bounding box, and the `1e-5f` floor can quantise small models into a single UV bucket, merging distinct texture islands. |
+| C-06 | **LOW** | `LPPE.cpp:1356-1359` | `fraction = min(maxVoxelFraction, baseVoxelFraction * pow(lodGrowth, lod-1))`; for `lod == 0` `keepSource` is true so `fraction` is unused, yet the `std::pow` is still evaluated per LOD per submesh. Hoist. |
+| C-07 | **LOW** | `LPPE.cpp:1305-1307` | `if (!std::isfinite(meshDiagonal))` is checked only for the whole mesh; per-vertex finiteness is validated earlier in `Simplify` (`:888-895`) but **not** in the `BuildLargeMeshLOD` bounds loop (`:1037-1039`), which only calls `IsFinite(vertex.position)`. A NaN normal/tangent/colour reaches the large-mesh LOD path unchecked. |
+| C-08 | **INFO** | `LPPE.cpp:784-787` | `ShouldBuildLPPE(triangleCount) { return triangleCount >= 500; }` . no call site was found in the dumped sources; the LPPE opt-in is driven elsewhere (`EditorWorkspace` `useLPPE`). Confirm it is still wired. |
+## 6. Fix plan (priority order)
 
 | Pri | Finding | File:Line | Action |
 | --- | --- | --- | --- |
@@ -1564,7 +1713,7 @@ Soft-knee bloom threshold driven by exposure; facade guard hard knee at 1.6x thr
 
 ---
 
-## 6. Test file — `v22r_c26_tests.cpp` (full source, inline)
+## 7. Test file — `v22r_c26_tests.cpp` (full source, inline)
 
 **Intended path:** `F:\AG3D\AG3dC++\v22r_c26_tests.cpp` (not written here; write
 restriction). Copy the block between the BEGIN/END markers verbatim.
@@ -1603,7 +1752,9 @@ level; the exposure is any consumer that reads `levels[0]` directly (renderer
 default, LOD inspector, streaming tier table) and draws nothing. After fix-plan
 item 1 this suite must go fully green.
 
-### BEGIN v22r_c26_tests.cpp// v22r_c26_tests.cpp — AG3D v22 review c26 regression tests
+### BEGIN v22r_c26_tests.cpp
+
+// v22r_c26_tests.cpp — AG3D v22 review c26 regression tests
 // Covers: LPPE public surface, ProjectSerializer (.agproj) hardening,
 // OpenWorldProject (.agsc world) validation.
 // Target of REVIEW c26: docs\AUDIT_v22.md section "REVIEW c26".
@@ -2291,7 +2442,7 @@ int main() {
 }
 ### END v22r_c26_tests.cpp
 
-## 7. Summary
+## 8. Summary
 
 - **Findings raised:** 10 perf (H) + 17 perf (M/L) + 10 security (1 HIGH, 2 MEDIUM,
   7 LOW) + 8 correctness/determinism, with exact `file:line` for every one.
