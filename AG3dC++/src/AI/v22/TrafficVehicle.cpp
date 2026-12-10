@@ -1103,10 +1103,12 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
 
     // --- intersection reservation ------------------------------------------------
     bool mustYield = false;
+    // Distance from the vehicle to the stop line of the junction ahead.
     float stopDistance = 0.0f;
     if (info.endIntersection != kInvalidLane) {
         const std::uint32_t wanted = info.endIntersection;
         state.intersection = wanted;
+        stopDistance = std::max(0.0f, distanceToEnd - m_tuning.intersectionStopOffset);
         if (distanceToEnd <= m_tuning.intersectionApproachDistance &&
             vehicle.m_requestedIntersection == kInvalidLane &&
             vehicle.m_heldIntersection == kInvalidLane) {
@@ -1117,7 +1119,6 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
             vehicle.m_reservationHoldTime += deltaSeconds;
         } else {
             mustYield = true;
-            stopDistance = std::max(0.0f, distanceToEnd - m_tuning.intersectionStopOffset);
         }
     } else if (info.movement) {
         state.intersection = info.intersection;
