@@ -107,3 +107,135 @@ bool AllFinite(const float* values, std::size_t count) {
         if (!std::isfinite(values[i])) return false;
     return true;
 }
+
+// CW front-face check: build a tangent frame whose view direction is -normal
+// (viewer on the stored-normal side) and require the projected signed area of
+// (a,b,c) to be negative == clockwise on screen (FrontCounterClockwise=FALSE).
+bool TriangleIsClockwiseFromViewer(const float a[3], const float b[3],
+                                   const float c[3], const float n[3]) {
+    float f[3] = {-n[0], -n[1], -n[2]};
+    float upRef[3] = {0.0f, 1.0f, 0.0f};
+    if (std::fabs(n[1]) > 0.9f) { upRef[0] = 1.0f; upRef[1] = 0.0f; }
+    float right[3] = {upRef[1] * f[2] - upRef[2] * f[1],
+                      upRef[2] * f[0] - upRef[0] * f[2],
+                      upRef[0] * f[1] - upRef[1] * f[0]};
+    float up[3] = {f[1] * right[2] - f[2] * right[1],
+                   f[2] * right[0] - f[0] * right[2],
+                   f[0] * right[1] - f[1] * right[0]};
+    auto project = [&](const float p[3], float out[2]) {
+        out[0] = p[0] * right[0] + p[1] * right[1] + p[2] * right[2];
+        out[1] = p[0] * up[0] + p[1] * up[1] + p[2] * up[2];
+    };
+    float p0[2], p1[2], p2[2];
+    project(a, p0);
+    project(b, p1);
+    project(c, p2);
+    const float area = (p1[0] - p0[0]) * (p2[1] - p0[1]) -
+                       (p2[0] - p0[0]) * (p1[1] - p0[1]);
+    return area < -1.0e-7f;
+}
+
+template <class Vertex>
+void CheckMeshWinding(const std::vector<Vertex>& vertices,
+                      const std::vector<std::uint32_t>& indices,
+                      const char* label) {
+    Require(indices.size() % 3 == 0, "index count divisible by 3");
+    for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
+        Require(indices[i] < vertices.size() &&
+                    indices[i + 1] < vertices.size() &&
+                    indices[i + 2] < vertices.size(),
+                "vertex index in range");
+        const Vertex& a = vertices[indices[i]];
+        const Vertex& b = vertices[indices[i + 1]];
+        const Vertex& c = vertices[indices[i + 2]];
+        float sum[3] = {a.normal[0] + b.normal[0] + c.normal[0],
+                        a.normal[1] + b.normal[1] + c.normal[1],
+                        a.normal[2] + b.normal[2] + c.normal[2]};
+        const float len = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] +
+                                    sum[2] * sum[2]);
+        if (len < 0.5f) continue;  // degenerate normals: skip
+        sum[0] /= len; sum[1] /= len; sum[2] /= len;
+        float pa[3] = {a.pos[0], a.pos[1], a.pos[2]};
+        float pb[3] = {b.pos[0], b.pos[1], b.pos[2]};
+        float pc[3] = {c.pos[0], c.pos[1], c.pos[2]};
+        if (!TriangleIsClockwiseFromViewer(pa, pb, pc, sum)) {
+            Require(false, label);
+            return;
+        }
+    }
+}
+
+std::vector<ag3d::pcg::CityPoint> SquareBoundary(float half) {
+    return {{-half, -half}, {half, -half}, {half, half}, {-half, half}};
+}
+
+double Distance(double ax, double az, double bx, double bz) {
+    const double dx = ax - bx;
+    const double dz = az - bz;
+    return std::sqrt(dx * dx + dz * dz);
+}
+
+}  // namespace
+
+int main() {
+    using namespace ag3d;
+    using namespace ag3d::pcg;
+    using namespace ag3d::pcg::v22;
+    using namespace ag3d::pcg::v22b;
+    using namespace ag3d::pcg::v22c;
+
+    // --------------------------------------------------------------------
+    // 1. BuildingGenerator: 48-byte vertex, CW winding, determinism
+    // --------------------------------------------------------------------
+    {
+        static_assert(sizeof(BuildingVertex) == 48,
+                      "BuildingVertex must stay 48 bytes");
+        static_assert(sizeof(v22::InteriorVertex) == 48,
+                      "InteriorVertex must stay 48 bytes");
+        static_assert(sizeof(v22::BridgeVertex) == 48,
+                      "BridgeVertex must stay 48 bytes");
+
+        BuildingParams bp;
+        bp.style = DistrictStyle::ModernBalconyHighRise;
+        bp.seed = 4242u;
+        bp.floors = 12;
+        Building a = Building::Generate(bp);
+        Building b = Building::Generate(bp);
+        Require(a.GetMesh(LODLevel::LOD0).TriangleCount() > 0,
+                "building mesh produced");
+        Require(MeshHash(a.GetMesh(LODLevel::LOD0).vertices,
+                         a.GetMesh(LODLevel::LOD0).indices) ==
+                    MeshHash(b.GetMesh(LODLevel::LOD0).vertices,
+                             b.GetMesh(LODLevel::LOD0).indices),
+                "building deterministic per seed");
+        for (int lod = 0; lod < 3; ++lod) {
+            const MeshData& m = a.GetMesh(static_cast<LODLevel>(lod));
+            CheckMeshWinding(m.vertices, m.indices,
+                             "building triangles CW-front");
+            for (const BuildingVertex& v : m.vertices)
+                Require(AllFinite(v.pos, 3) && AllFinite(v.normal, 3),
+                        "building vertices finite");
+        }
+
+        // Monotonic tier taper: every tier footprint must be a subset of the
+        // tier below it (upper <= lower), in every style.
+        for (int style = 0; style < 14; ++style) {
+            BuildingParams sp;
+            sp.style = static_cast<DistrictStyle>(style);
+            sp.seed = 77u;
+            sp.floors = 9;
+            const Building s = Building::Generate(sp);
+            const std::vector<Tier>& tiers = s.Tiers();
+            for (std::size_t i = 1; i < tiers.size(); ++i) {
+                const Tier& lo = tiers[i - 1];
+                const Tier& hi = tiers[i];
+                Require(hi.x0 >= lo.x0 - 1.0e-3f &&
+                            hi.x1 <= lo.x1 + 1.0e-3f &&
+                            hi.z0 >= lo.z0 - 1.0e-3f &&
+                            hi.z1 <= lo.z1 + 1.0e-3f,
+                        "monotonic tier taper (upper footprint <= lower)");
+                Require(hi.x1 > hi.x0 && hi.z1 > hi.z0,
+                        "tier footprint stays non-degenerate");
+            }
+        }
+    }

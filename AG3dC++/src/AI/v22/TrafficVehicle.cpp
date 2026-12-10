@@ -1198,7 +1198,11 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     // --- lane transition ---------------------------------------------------------------
     if (state.distanceAlong >= info.length) {
         if (nextLane == kInvalidLane) {
-            state.distanceAlong = info.length;
+            // Dead end (a road that leaves the map): stop short of the end so
+            // that the vehicle keeps its own lane corridor and does not block
+            // the neighbouring lanes.
+            state.distanceAlong =
+                std::max(0.0f, info.length - m_tuning.laneMergeDistance);
             state.speed = 0.0f;
         } else {
             const bool wasMovement = info.movement;
