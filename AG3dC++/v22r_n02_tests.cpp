@@ -1,10 +1,11 @@
 ﻿// =============================================================================
-// v22r_n02_tests.cpp  --  PERF round 14 regression guards (src\ + editor)
+// v22r_n02_tests.cpp  --  regression guards for REVIEW v22 n02
+//                         (round 14 = performance, round 2 = security)
 //
 // Companion to docs/REVIEW_v22_n02.md. These are behaviour / invariant tests
-// for the pure-logic modules that the editor frame loop leans on. They are
-// deliberately cheap (no renderer, no editor) so they can run in ctest and
-// guard the invariants the perf work depends on:
+// for the pure-logic modules that the editor frame loop and the scene
+// loaders lean on. They are deliberately cheap (no renderer, no editor) so
+// they can run in ctest and guard the invariants the perf work depends on:
 //
 //   * PopulationSpawner  -- deterministic spawn-point rotation, separation
 //                           rejection, per-update spawn budget.
@@ -17,16 +18,26 @@
 //   * LPPE               -- large-mesh LOD stays inside its vertex budget and
 //                           actually reduces the triangle count.
 //
+// Security (round 2), against the AGSC / AGPAK / mesh-asset loaders:
+//   * SceneSerializer     -- empty, truncated, over-cap, inconsistent and
+//                           garbage AGSC input is rejected; a default scene
+//                           still round-trips.
+//   * DecodeMeshAsset     -- unsupported version, out-of-range byte counts and
+//                           invalid strides are rejected; valid payloads decode.
+//   * LoadAssetPackage    -- overlapping payload ranges and a directory that
+//                           does not cover its entries are rejected.
+//
 // Build + run (MSVC):
 //   call vcvars64.bat
-//   cl /nologo /std:c++20 /EHsc /W4 /I F:\AG3D\AG3dC++ ^
+//   cl /nologo /std:c++20 /EHsc /W4 /I F:\AG3D\AG3dC++ /I F:\AG3D\AG3dC++\src ^
 //      F:\AG3D\AG3dC++\v22r_n02_tests.cpp ^
 //      F:\AG3D\AG3dC++\src\AI\Population\PopulationSpawner.cpp ^
 //      F:\AG3D\AG3dC++\src\World\Streaming\WorldStreamer.cpp ^
 //      F:\AG3D\AG3dC++\src\World\Streaming\SpatialOctree.cpp ^
 //      F:\AG3D\AG3dC++\src\AI\v22\TrafficVehicle.cpp ^
 //      F:\AG3D\AG3dC++\src\PCG\CityRoadGridGenerator.cpp ^
-//      F:\AG3D\AG3dC++\LPPE.cpp /Fe:v22r_n02_tests.exe
+//      F:\AG3D\AG3dC++\LPPE.cpp ^
+//      F:\AG3D\AG3dC++\src\Core\SceneSerializer.cpp /Fe:v22r_n02_tests.exe
 //   v22r_n02_tests.exe
 // =============================================================================
 
@@ -35,6 +46,10 @@
 #include "World/Streaming/SpatialOctree.h"
 #include "AI/v22/TrafficVehicle.h"
 #include "LPPE.h"
+#include "Core/SceneSerializer.h"
+
+#include <array>
+#include <fstream>
 
 #include <algorithm>
 #include <cmath>
@@ -662,6 +677,274 @@ void TestLppeLargeMeshBudget() {
     }
 }
 
+
+// -----------------------------------------------------------------------------
+// Security (round 2): the AGSC / AGPAK loaders are the untrusted-input surface
+// of the editor. These tests pin the reject-path behaviour so a future
+// "feature" cannot silently open a hole in it.
+// -----------------------------------------------------------------------------
+
+void WriteRaw(const std::filesystem::path& path,
+              const std::vector<std::uint8_t>& bytes) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()),
+              static_cast<std::streamsize>(bytes.size()));
+}
+
+[[nodiscard]] std::vector<std::uint8_t> SceneHeaderBytes(std::uint32_t version,
+                                                         std::uint32_t magicVersion) {
+    // kSceneMagic is 8 bytes; copy it from the serialized stream below.
+    static const std::array<std::uint8_t, 8> magic{'A', 'G', 'S', 'C',
+                                                   'E', 'N', 'E', '1'};
+    std::vector<std::uint8_t> bytes(magic.begin(), magic.end());
+    for (unsigned shift = 0; shift < 32; shift += 8)
+        bytes.push_back(static_cast<std::uint8_t>(version >> shift));
+    for (unsigned shift = 0; shift < 32; shift += 8)
+        bytes.push_back(static_cast<std::uint8_t>(magicVersion >> shift));
+    return bytes;
+}
+
+void AppendU32(std::vector<std::uint8_t>& bytes, std::uint32_t value) {
+    for (unsigned shift = 0; shift < 32; shift += 8)
+        bytes.push_back(static_cast<std::uint8_t>(value >> shift));
+}
+
+void AppendU64(std::vector<std::uint8_t>& bytes, std::uint64_t value) {
+    for (unsigned shift = 0; shift < 64; shift += 8)
+        bytes.push_back(static_cast<std::uint8_t>(value >> shift));
+}
+
+void TestSceneLoaderRejectsHostileInput() {
+    using namespace ag3d::core;
+
+    const std::filesystem::path scratch =
+        std::filesystem::temp_directory_path() / "AG3D_n02_security";
+    std::error_code ec;
+    std::filesystem::create_directories(scratch, ec);
+
+    // 1. Empty file.
+    {
+        const std::filesystem::path file = scratch / "empty.agsc";
+        WriteRaw(file, {});
+        SceneDocument scene;
+        std::string error;
+        CHECK_NOTE(!LoadScene(scene, file, error),
+                   "an empty AGSC must be rejected");
+    }
+    // 2. Correct magic, nothing after it.
+    {
+        const std::filesystem::path file = scratch / "truncated.agsc";
+        WriteRaw(file, SceneHeaderBytes(1, 4));
+        SceneDocument scene;
+        std::string error;
+        CHECK_NOTE(!LoadScene(scene, file, error),
+                   "a header-only AGSC must be rejected");
+    }
+    // 3. Correct magic, then a terrain height count far above the cap.
+    {
+        const std::filesystem::path file = scratch / "huge_count.agsc";
+        std::vector<std::uint8_t> bytes = SceneHeaderBytes(1, 4);
+        // terrain: width, depth, heightScale, resolution
+        AppendU32(bytes, 0x447A0000u);  // width = 1000.0f
+        AppendU32(bytes, 0x447A0000u);  // depth = 1000.0f
+        AppendU32(bytes, 0x3F800000u);  // heightScale = 1.0f
+        AppendU32(bytes, 4);            // resolution
+        AppendU64(bytes, 0xFFFFFFFFull);  // height sample count (cap is 2^24)
+        WriteRaw(file, bytes);
+        SceneDocument scene;
+        std::string error;
+        CHECK_NOTE(!LoadScene(scene, file, error),
+                   "an over-cap terrain sample count must be rejected");
+    }
+    // 4. A sample count that does not match the declared resolution.
+    {
+        const std::filesystem::path file = scratch / "mismatched.agsc";
+        std::vector<std::uint8_t> bytes = SceneHeaderBytes(1, 4);
+        AppendU32(bytes, 0x447A0000u);
+        AppendU32(bytes, 0x447A0000u);
+        AppendU32(bytes, 0x3F800000u);
+        AppendU32(bytes, 8);             // resolution 8 -> 64 samples expected
+        AppendU64(bytes, 5);             // ... but 5 declared
+        WriteRaw(file, bytes);
+        SceneDocument scene;
+        std::string error;
+        CHECK_NOTE(!LoadScene(scene, file, error),
+                   "a height count that contradicts the resolution must be rejected");
+    }
+    // 5. Random garbage of a realistic size.
+    {
+        const std::filesystem::path file = scratch / "garbage.agsc";
+        std::vector<std::uint8_t> bytes(4096);
+        for (std::size_t i = 0; i < bytes.size(); ++i)
+            bytes[i] = static_cast<std::uint8_t>((i * 37u + 11u) & 0xFFu);
+        bytes[0] = 'A'; bytes[1] = 'G'; bytes[2] = 'S'; bytes[3] = 'C';
+        WriteRaw(file, bytes);
+        SceneDocument scene;
+        std::string error;
+        CHECK_NOTE(!LoadScene(scene, file, error),
+                   "garbage AGSC content must be rejected, not parsed");
+    }
+    // 6. Positive control: a default scene round-trips.
+    {
+        SceneDocument scene;
+        const std::filesystem::path file = scratch / "roundtrip.agsc";
+        std::string error;
+        const bool saved = SaveScene(scene, file, error);
+        CHECK_NOTE(saved, "a default scene must save");
+        if (saved) {
+            SceneDocument loaded;
+            CHECK(LoadScene(loaded, file, error));
+            CHECK(loaded.entities.size() == scene.entities.size());
+            CHECK(loaded.terrain.resolution == scene.terrain.resolution);
+        }
+    }
+    std::filesystem::remove_all(scratch, ec);
+}
+
+void TestMeshAssetDecoderBounds() {
+    using namespace ag3d::core;
+
+    // A version that is not supported.
+    {
+        const std::array<std::uint8_t, 8> magic{'A', 'G', 'M', 'E', 'S', 'H', 'B', '1'};
+        std::vector<std::uint8_t> payload(magic.begin(), magic.end());
+        AppendU32(payload, 99u);          // version
+        AppendU32(payload, 48u);          // vertex stride
+        AppendU32(payload, 4u);           // index stride
+        AppendU64(payload, 48u);          // vertex bytes
+        AppendU64(payload, 6u);           // index bytes
+        MeshAssetBuffers mesh;
+        std::string error;
+        CHECK_NOTE(!DecodeMeshAsset(payload, mesh, error),
+                   "an unsupported mesh payload version must be rejected");
+    }
+    // Vertex bytes that run past the end of the payload.
+    {
+        const std::array<std::uint8_t, 8> magic{'A', 'G', 'M', 'E', 'S', 'H', 'B', '1'};
+        std::vector<std::uint8_t> payload(magic.begin(), magic.end());
+        AppendU32(payload, 1u);           // version
+        AppendU32(payload, 48u);          // vertex stride
+        AppendU32(payload, 4u);           // index stride
+        AppendU64(payload, 48u);          // vertex bytes
+        AppendU64(payload, 6u);           // index bytes
+        // ... and no payload bytes at all.
+        MeshAssetBuffers mesh;
+        std::string error;
+        CHECK_NOTE(!DecodeMeshAsset(payload, mesh, error),
+                   "a mesh payload longer than its buffer must be rejected");
+    }
+    // An index stride that is neither 2 nor 4.
+    {
+        const std::array<std::uint8_t, 8> magic{'A', 'G', 'M', 'E', 'S', 'H', 'B', '1'};
+        std::vector<std::uint8_t> payload(magic.begin(), magic.end());
+        AppendU32(payload, 1u);
+        AppendU32(payload, 48u);
+        AppendU32(payload, 3u);           // invalid index stride
+        AppendU64(payload, 48u);
+        AppendU64(payload, 6u);
+        MeshAssetBuffers mesh;
+        std::string error;
+        CHECK_NOTE(!DecodeMeshAsset(payload, mesh, error),
+                   "an invalid index stride must be rejected");
+    }
+    // A well-formed payload still decodes.
+    {
+        MeshAssetBuffers source;
+        source.vertexStride = 8;
+        source.indexStride = 4;
+        source.vertices.assign(8 * 4, 0x5Au);
+        source.indices.assign(4 * 6, 0x3Cu);
+        std::vector<std::uint8_t> payload;
+        std::string error;
+        CHECK_NOTE(EncodeMeshAsset(source, payload, error),
+                   "a well-formed mesh payload must encode");
+        MeshAssetBuffers decoded;
+        CHECK_NOTE(DecodeMeshAsset(payload, decoded, error),
+                   "a well-formed mesh payload must decode");
+        CHECK(decoded.vertices.size() == source.vertices.size());
+        CHECK(decoded.indices.size() == source.indices.size());
+        CHECK(decoded.vertices == source.vertices);
+    }
+}
+
+void TestAssetPackageOverlapAndTruncation() {
+    using namespace ag3d::core;
+
+    const std::filesystem::path scratch =
+        std::filesystem::temp_directory_path() / "AG3D_n02_agpak";
+    std::error_code ec;
+    std::filesystem::create_directories(scratch, ec);
+
+    const auto makePackage = [&](const std::vector<std::uint8_t>& body,
+                                 std::uint32_t count, std::uint64_t directorySize,
+                                 const std::vector<std::uint8_t>& directory) {
+        const std::array<std::uint8_t, 8> magic{'A', 'G', 'P', 'A', 'C', 'K', '0', '1'};
+        std::vector<std::uint8_t> bytes(magic.begin(), magic.end());
+        AppendU32(bytes, 1u);                        // version
+        AppendU32(bytes, count);
+        AppendU64(bytes, directorySize);
+        bytes.insert(bytes.end(), directory.begin(), directory.end());
+        bytes.insert(bytes.end(), body.begin(), body.end());
+        return bytes;
+    };
+
+    // Two records whose payload ranges overlap.
+    {
+        auto directoryEntry = [](const std::string& name, std::uint64_t offset,
+                                 std::uint64_t size) {
+            std::vector<std::uint8_t> entry;
+            AppendU32(entry, 0u);                    // RawFile
+            AppendU32(entry, static_cast<std::uint32_t>(name.size()));
+            entry.insert(entry.end(), name.begin(), name.end());
+            AppendU64(entry, offset);
+            AppendU64(entry, size);
+            return entry;
+        };
+        std::vector<std::uint8_t> directory = directoryEntry("a.bin", 32, 8);
+        const std::vector<std::uint8_t> second = directoryEntry("b.bin", 36, 8);
+        directory.insert(directory.end(), second.begin(), second.end());
+        const std::vector<std::uint8_t> body(32, 0u);
+        const std::filesystem::path file = scratch / "overlap.agpak";
+        WriteRaw(file, makePackage(body, 2u, directory.size(), directory));
+        std::vector<AssetPackageEntry> entries;
+        std::string error;
+        CHECK_NOTE(!LoadAssetPackage(entries, file, error),
+                   "overlapping AGPAK payload ranges must be rejected");
+    }
+    // A directory size that does not cover its entries.
+    {
+        const std::vector<std::uint8_t> directory(64, 0u);
+        const std::filesystem::path file = scratch / "shortdir.agpak";
+        WriteRaw(file, makePackage(std::vector<std::uint8_t>(64, 0u), 4u,
+                                   directory.size(), directory));
+        std::vector<AssetPackageEntry> entries;
+        std::string error;
+        CHECK_NOTE(!LoadAssetPackage(entries, file, error),
+                   "a truncated AGPAK directory must be rejected");
+    }
+    // Round-trip: a real package still loads.
+    {
+        AssetPackageEntry entry;
+        entry.name = "models/crate.obj";
+        entry.type = AssetEntryType::RawFile;
+        entry.data.assign(64, 0x7Fu);
+        const std::filesystem::path file = scratch / "good.agpak";
+        std::string error;
+        const bool saved = SaveAssetPackage({entry}, file, error);
+        CHECK_NOTE(saved, "a well-formed AGPAK must save");
+        if (saved) {
+            std::vector<AssetPackageEntry> loaded;
+            CHECK(LoadAssetPackage(loaded, file, error));
+            CHECK_NOTE(loaded.size() == 1u, "the AGPAK round-trip must keep one entry");
+            if (loaded.size() == 1u) {
+                CHECK(loaded[0].name == entry.name);
+                CHECK(loaded[0].data == entry.data);
+            }
+        }
+    }
+    std::filesystem::remove_all(scratch, ec);
+}
+
 } // namespace
 
 int main() {
@@ -674,14 +957,21 @@ int main() {
     TestTrafficDeterminism();
     TestLppeLargeMeshBudget();
 
+    // ---- security (round 2) ----
+    TestSceneLoaderRejectsHostileInput();
+    TestMeshAssetDecoderBounds();
+    TestAssetPackageOverlapAndTruncation();
+
     if (g_failures == 0) {
-        std::printf("All %d PERF round 14 checks passed.\n", g_checks);
+        std::printf("All %d checks passed (perf round 14 + security).\n", g_checks);
         return 0;
     }
     std::printf("%d of %d PERF round 14 check(s) failed.\n", g_failures,
                 g_checks);
     return 1;
 }
+
+
 
 
 

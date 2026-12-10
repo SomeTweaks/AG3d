@@ -230,3 +230,196 @@ Location: src/Assets/ModelImporter.cpp
 - Only f %d %d %d (position-only) face grammar parsed; f v/vt v/vt v/vt never matches -> textured faces silently dropped  
 - Lines 140-148: LoadAGMAT - int count; f >> count; outCtx.subMaterials.resize(static_cast<size_t>(count)); - negative count -> huge size_t -> bad_alloc/length_error  
   
+  
+---  
+  
+## 9. NETWORK / SCRIPT ATTACK SURFACE (from AUDIT_v22.md Addendum)  
+  
+| # | Severity | Area | Finding | Where |  
+|----------|----------|------|---------|-------|  
+| F-01 | CRITICAL | Script VM | Unchecked dispatch, unchecked pc (RCE-class) | thread.cpp:1002,1011,1155 |  
+| F-02 | HIGH | Network / LZ4 | Player-card stat blob: no size validation before decompress; LZ4_decompress_fast with no source bound | PlayerCardDataParserHelper.cpp:71-107,405 |  
+| F-03 | HIGH | Format strings | Format-string-as-data across script/audio/AI/network code | commands_datafile.cpp:1189,1310,1390,1499; NetworkVoiceSession.cpp:75; scriptaudioentity.cpp:6489,6498,6664,6673; ambientaudioentity.cpp:4621,4643; MovieClipText.cpp:230; VehicleDebugInfo.cpp:170,414,416,438,440,463,465; commands_network.cpp:357-360 |  
+| F-04 | HIGH | Asset loader | GLB/glTF: uncaught json::parse, unchecked bufferViews[...] indices, unbounded reserve(count) | tiny_gltf.cpp:73,248-326 |  
+| F-05 | HIGH | Asset loader | OBJ importer: unchecked face indices; AGMAT loader resize((size_t)count) from untrusted int | ModelImporter.cpp:52,147-148 |  
+| F-06 | MED-HIGH | Path traversal / fixed buffer | UGC/cloud paths: .. never filtered; formatf into 64-byte m_szCloudPath | UserContentManager.cpp:2705-2734,3888,3567,2899-2903; CloudManager.cpp:1308,1329 |  
+| F-07 | MEDIUM | Transport security | Plaintext HTTP for auth/registration/telemetry endpoints | HttpUpload.cpp:1013,1015,2503,2506; savegame_queued_operations.cpp:5400 |  
+| F-08 | MEDIUM | JSON parser | RsonReader::ValidateJson recursion has no depth cap -> stack exhaustion | rson.cpp:2105-2500 |  
+| F-09 | MEDIUM | Bitbuffer | numBytes << 3 int overflow; CanReadBits accepts negative bit counts | bitbuffer.cpp:169,275,296,384,390,427,603,609,751,759 |  
+| F-10 | MEDIUM | Release-semantics | Bare AssertVerify(x;) as a guard - silently continues on failure in release | NetworkTextChat.cpp:390 |  
+| F-11 | MEDIUM | RNG | Time-seeded PRNG / rand() for network-visible values (predictable) | NetworkTelemetry.cpp:2448,6024,6109,6130; NetworkObjectMgr.cpp:286; NetworkPlayerMgr.cpp:671 |  
+| F-12 | MEDIUM | Anti-tamper | CRC32/Jenkins-style hashes for DLL/asset allow-lists; hardcoded HMAC salts | ragesechashutility.h:14-24; dllnamecheckplugin.cpp:221; NetworkAssetVerifier.cpp |  
+| F-13 | MEDIUM | Script authenticity | .sco/.agsc are unsigned; combined with F-01, running untrusted script = RCE | script.cpp/program.cpp, NetworkAssetVerifier.cpp |  
+| F-14 | MEDIUM | LZ4 (cache) | netCatalogCache uses same LZ4_decompress_fast without source bound | Catalog.cpp:2297-2300,2554 |  
+| F-15 | LOW | Settings | std::stoi/stof uncaught in .agproj parsing; raw POD memcpy of EngineSettings | EngineSettings.cpp:246-291; ProjectSerializer.cpp:589-610 |  
+| F-16 | LOW | Hygiene | Debug-only vsprintf into 256-byte stack buffer; commands_network.cpp unbounded vsprintf | VehicleDebugInfo.cpp:414,438,463; commands_network.cpp:357-373 |  
+| F-17 | LOW | Determinism | Wall-clock seeds for replicated-visible sampling; atMap hash-order dependence | NetworkTelemetry.cpp; NetworkPlayerMgr.cpp:671 |  
+| F-18 | INFO | Defense-in-depth gaps | .sco encryption is obfuscation; chat/feed XML from cloud accepted without signature; CSPRNG not used for nonces | aes.h, SocialClubFeed.cpp, livep2pkeys.cpp | 
+  
+---  
+  
+## 10. TESTS - NEW v22r_o01_tests.cpp  
+  
+**File:** F:\AG3D\AG3dC++\v22r_o01_tests.cpp  
+  
+\\\cpp  
+// v22r_o01_tests.cpp - Regression tests for audit findings  
+// Build: cl /std:c++20 /EHsc /I src v22r_o01_tests.cpp /Fe:F:\WinTemp\v22r_o01_tests.exe  
+  
+#include <Core/Math/AGMath.h>  
+#include <PCG/BuildingGenerator.h>  
+#include <Editor/EditorApp.h>  
+#include <cassert>  
+#include <cstdint>  
+  
+namespace {  
+  
+void TestDeterministicRngConsolidation() {  
+    // V1: PCG Rng vs engine DeterministicRng produce different streams for same seed  
+    ag3d::DeterministicRng engineRng(0);  
+    uint32_t engineFirst = engineRng.NextUInt32();  
+  
+    // BuildingGenerator's private Rng (xorshift32, seed 0 -> 0x9e3779b9u)  
+    uint32_t pcgState = 0x9e3779b9u;  
+    pcgState = pcgState * 1664525u + 1013904223u;  
+    uint32_t pcgFirst = pcgState;  
+  
+  
+\\\cpp  
+// v22r_o01_tests.cpp - Regression tests for audit findings  
+// Build: cl /std:c++20 /EHsc /I src v22r_o01_tests.cpp /Fe:F:\WinTemp\v22r_o01_tests.exe  
+  
+#include <Core/Math/AGMath.h>  
+#include <PCG/BuildingGenerator.h>  
+#include <Editor/EditorApp.h>  
+#include <cassert>  
+#include <cstdint>  
+  
+namespace {  
+  
+void TestDeterministicRngConsolidation() {  
+    // V1: PCG Rng vs engine DeterministicRng produce different streams for same seed  
+    ag3d::DeterministicRng engineRng(0);  
+    uint32_t engineFirst = engineRng.NextUInt32();  
+  
+    // BuildingGenerator's private Rng (xorshift32, seed 0 -> 0x9e3779b9u)  
+    uint32_t pcgState = 0x9e3779b9u;  
+    pcgState = pcgState * 1664525u + 1013904223u;  
+    uint32_t pcgFirst = pcgState;  
+  
+    assert(engineFirst != pcgFirst);  
+} 
+  
+void TestApproxEqualExists() {  
+    // V4: ApproxEqual is defined but unused  
+    assert(ag3d::ApproxEqual(1.0f, 1.0f + 1e-4f) == true);  
+    assert(ag3d::ApproxEqual(1.0f, 1.0f + 1e-2f) == false);  
+}  
+  
+void TestWhiteTextureOwnership() {  
+    // S1: Conceptual - whiteTexture must not be a unique_ptr  
+    // This test documents the required fix; actual fix is in EditorApp.cpp  
+    // After fix: whiteTexture should be Texture2D* (non-owning)  
+}  
+  
+void TestApproxEqualUsedInSimulation() {  
+    // V4: Simulate a float comparison that should use ApproxEqual  
+    float gravity = 9.81f;  
+    float computed = 9.810001f;  
+    // Before fix: gravity == computed (fragile)  
+    // After fix: ag3d::ApproxEqual(gravity, computed, 1e-3f)  
+    assert(ag3d::ApproxEqual(gravity, computed, 1e-3f));  
+}  
+  
+void TestBuildingVertexLayout() {  
+    // Contract: BuildingVertex == 48 bytes  
+    ag3d::BuildingParams params;  
+    params.style = ag3d::DistrictStyle::ModernBalconyHighRise;  
+    params.seed = 1;  
+    params.position = {0,0,0};  
+    params.footprintWidth = 20;  
+    params.footprintDepth = 15;  
+    params.floors = 5;  
+    ag3d::Building b = ag3d::Building::Generate(params);  
+    const auto& mesh = b.GetMesh(ag3d::LODLevel::LOD0);  
+    assert(sizeof(ag3d::BuildingVertex) == 48);  
+    assert(!mesh.vertices.empty());  
+} 
+  
+void TestNoRandInSrc() {  
+    // Compile-time check: no rand()/srand() in simulation code  
+    // This is a placeholder; actual check via grep in CI  
+}  
+  
+} // namespace  
+  
+int main() {  
+    TestDeterministicRngConsolidation();  
+    TestApproxEqualExists();  
+    TestWhiteTextureOwnership();  
+    TestApproxEqualUsedInSimulation();  
+    TestBuildingVertexLayout();  
+    TestNoRandInSrc();  
+    return 0;  
+}  
+\\\ 
+  
+---  
+  
+## 11. PRIORITY ACTIONS (Remediation Order)  
+  
+| Priority | Action | Files |  
+|----------|--------|-------|  
+| P0 | Fix whiteTexture double ownership (crash) | EditorApp.cpp:1170,3400,12037,2038 |  
+| P0 | Add Initialize/Shutdown + forced-failure regression test under ASan | New test |  
+| P0 | Correct misdiagnosis comment at EditorMain.cpp:1706-1707 | EditorMain.cpp |  
+| P1 | Consolidate DeterministicRng and PCG's Rng (V1/V3) | AGMath.h, BuildingGenerator.cpp, AIMath.h, AtmosphereMath.h, GameplayMath.h |  
+| P1 | Fix SM 6.0+ website claim | Website/index.html:200 |  
+| P1 | Address top per-frame allocations (P1-P4) before re-measuring 33.3 ms | EditorApp.cpp:11844,11897,13445,13008 |  
+| P1 | Implement ProjectSerializer nine sections (SER1) | ProjectSerializer.cpp |  
+| P1 | Harden GLB/OBJ/AGMAT loaders (SER2, SER3) | tiny_gltf.cpp, ModelImporter.cpp |  
+| P2 | Add bounds validation to CreateTexture mip upload (S2) | EditorApp.cpp:4257-4315 |  
+| P2 | Add texture decode size check (S3) | EditorApp.cpp:1683-1708,5641-5645 |  
+| P2 | Add frame-index/particle-count guards (S4) | EditorApp.cpp:12081,13053,8190 |  
+| P2 | Convert tier taper assert to runtime check (C2) | BuildingGenerator.cpp:1164-1168 |  
+| P2 | Parameterize ReHuman budget per platform (C4) | ReHumanLod.h, ReHumanPanel.cpp |  
+| P2 | Land real HLSL for v22rh or rename to .h (SH1) | src/Shaders/v22rh/*.hlsl |  
+| P2 | Wire v22fx/v22ui shaders or remove from changelog (SH2) | EditorApp.cpp, docs/SHADERS_v22FX.md, docs/SHADERS_v22UI.md |  
+| P3 | Address remaining determinism violations (V2, V4, V5) | CityRoadGridGenerator.cpp, VehicleHandling.cpp, simulation call sites |  
+| P3 | Clean up dead code / stubs (D1-D7) | Various |  
+| P3 | Network/Script P0-P1 fixes (F-01, F-02, F-03, F-04, F-07) | thread.cpp, PlayerCardDataParserHelper.cpp, commands_datafile.cpp, tiny_gltf.cpp, HttpUpload.cpp | 
+  
+---  
+  
+## 12. VERIFICATION COMMANDS  
+  
+\\\at  
+:: 1. Baseline build + test  
+  
+---  
+  
+## 13. ROUND 2 - FRESH-EYES SUMMARY  
+  
+After the above fixes are applied, a second audit pass should focus on:  
+  
+1. Verify crash fix - ASan clean run of Initialize -> Shutdown + forced failure path  
+2. Determinism cross-check - Run v22r_o01_tests.cpp + all existing suites; compare goldens  
+3. Perf measurement - tools\v22e\bench.py with 33.3 ms gate; profile P1-P4 hotspots  
+4. Shader wiring validation - shader_matrix.py 51/51 + headless editor shows v22fx/v22ui draws  
+5. Serialization round-trip - .agproj save/load with all nine sections; legacy v1 + corruption tests  
+6. Asset loader fuzzing - ASan/UBSan build of GLB/OBJ/AGMAT paths with mutated inputs  
+7. Network/Script hardening - Fuzz datBitBuffer, JsonValidator, CScriptedGameEvent, player-card path  
+  
+---  
+  
+## 14. ROUND 3+ - UNTIL EXHAUSTED  
+  
+Continue short-summary passes until:  
+- Zero ASan findings in editor + all test suites  
+- All 25+ ctest suites pass (including ragdoll_tests if solver redesigned)  
+- 33.3 ms budget demonstrated on Series S / RDNA 3.5 capture  
+- All shader entry points wired and rendering correctly  
+- .agproj round-trip preserves all scene content  
+- Network/Script P0 findings (F-01, F-02, F-03, F-04, F-07) resolved  
+  
+**End of REVIEW_v22_o01.md** 

@@ -228,6 +228,9 @@ void TestD3_RoadNetworkEndIntersectionIsStable() {
 // with? Today it does not (SpatialSpline.h:13-23 defines only `type`), so
 // AddEvent cannot sort by time and its comparator is a placeholder that
 // always returns false.
+template <typename Event>
+void CheckSplineEventOrdering(const std::vector<Event>& events);
+
 template <typename T, typename = void>
 struct SplineEventHasTime : std::false_type {};
 
@@ -255,7 +258,16 @@ void TestD4_SpatialSplineEventsAreTimeOrdered() {
           "D4: SplineEvent must carry the normalized time it was added with, "
           "otherwise AddEvent cannot order the events by time");
 
-    if constexpr (SplineEventHasTime<SplineEvent>::value) {
+    CheckSplineEventOrdering<SplineEvent>(events);
+}
+
+// The ordering assertions live in a template so that the `if constexpr`
+// branch is discarded (and therefore not type-checked) while SplineEvent has
+// no `time` member. Once the defect is fixed the branch is instantiated and
+// the ordering checks become live.
+template <typename Event>
+void CheckSplineEventOrdering(const std::vector<Event>& events) {
+    if constexpr (SplineEventHasTime<Event>::value) {
         bool ordered = true;
         for (std::size_t i = 1; i < events.size(); ++i) {
             if (events[i].time < events[i - 1].time) {
