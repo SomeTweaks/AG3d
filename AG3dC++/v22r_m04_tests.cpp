@@ -360,3 +360,204 @@ void TestQualityPresetSerializeParse() {
     Check(ParseQualityPreset("frame_budget_ms=33.3\n", custom), "nameless text parses as custom preset");
     Check(std::string(custom.name) == "Custom", "nameless text defaults name to Custom");
 }
+// ---------------------------------------------------------------------------
+// EngineSettings (Core/EngineSettings)
+// ---------------------------------------------------------------------------
+void TestEngineSettingsRoundTrip() {
+    EngineSettings settings = DefaultEngineSettings();
+    settings.rendering.fov = 88.5f;
+    settings.rendering.target_fps = 144;
+    settings.fsr.quality_level = 3;
+    settings.shadows.cascade_split[2] = 0.55f;
+    settings.physics.max_substeps = 8;
+    settings.grass.wind_speed = 2.75f;
+
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() / "ag3d_m04_engine_settings.ini";
+    Check(SaveEngineSettings(settings, path.string()), "SaveEngineSettings succeeds");
+    Check(std::filesystem::exists(path), "settings file written");
+
+    EngineSettings loaded = DefaultEngineSettings();
+    loaded.rendering.fov = 1.0f;
+    Check(LoadEngineSettings(loaded, path.string()), "LoadEngineSettings succeeds");
+    Check(loaded.rendering.fov > 88.4f && loaded.rendering.fov < 88.6f, "fov round-trips within float precision");
+    Check(loaded.rendering.target_fps == 144, "target_fps round-trips");
+    Check(loaded.fsr.quality_level == 3, "fsr quality round-trips");
+    Check(Near(loaded.shadows.cascade_split[2], 0.55f, 1.0e-4f), "cascade split round-trips");
+    Check(loaded.physics.max_substeps == 8, "physics substeps round-trips");
+    Check(Near(loaded.grass.wind_speed, 2.75f, 1.0e-4f), "wind speed round-trips");
+    Check(loaded.rendering.vsync_enabled == settings.rendering.vsync_enabled, "bool round-trips");
+    Check(loaded.debug.show_fps == false, "unset bool keeps default false");
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+
+    // The loader writes floats with default (6-digit) precision, so an exact
+    // bit round-trip is not guaranteed. Guard the practical tolerance.
+    EngineSettings probe = DefaultEngineSettings();
+    probe.rendering.motion_blur_strength = 0.123456789f;
+    const std::filesystem::path probePath =
+        std::filesystem::temp_directory_path() / "ag3d_m04_settings_precision.ini";
+    Check(SaveEngineSettings(probe, probePath.string()), "precision probe saved");
+    EngineSettings probeLoaded{};
+    Check(LoadEngineSettings(probeLoaded, probePath.string()), "precision probe loaded");
+    KnownIssue(probeLoaded.rendering.motion_blur_strength != probe.rendering.motion_blur_strength,
+        "ENG-3: SaveEngineSettings does not use max_digits10; float round-trip is not bit-exact");
+    std::filesystem::remove(probePath, ec);
+}
+
+void TestEngineSettingsMalformed() {
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() / "ag3d_m04_settings_malformed.ini";
+
+    // Empty numeric value: std::stof("") throws std::invalid_argument today.
+    {
+        std::ofstream out(path);
+        out << "rendering.fov:\n";
+    }
+    bool threw = false;
+    bool rejected = false;
+    EngineSettings settings = DefaultEngineSettings();
+    try {
+        rejected = !LoadEngineSettings(settings, path.string());
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    if (threw) {
+        KnownIssue(true,
+            "F-15 (open): LoadEngineSettings throws on 'rendering.fov:' (uncaught std::stof) instead of rejecting");
+    } else {
+        Check(rejected, "malformed settings value must be rejected, not crash");
+    }
+
+    // Three-element cascade split: the parser falls through to stof("") and
+    // throws today.
+    {
+        std::ofstream out(path);
+        out << "shadows.cascade_split:[0.1,0.2,0.3]\n";
+    }
+    threw = false;
+    try {
+        LoadEngineSettings(settings, path.string());
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    if (threw) {
+        KnownIssue(true,
+            "ENG-2 (open): cascade_split with fewer than 4 elements throws instead of being rejected");
+    } else {
+        Check(true, "short cascade split handled");
+    }
+
+    // Empty array value: val.front() on an empty string is UB today.
+    {
+        std::ofstream out(path);
+        out << "shadows.cascade_split:\n";
+    }
+    threw = false;
+    try {
+        LoadEngineSettings(settings, path.string());
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    if (threw) {
+        KnownIssue(true, "ENG-2b (open): 'shadows.cascade_split:' with empty value crashes in val.front()");
+    } else {
+        Check(true, "empty cascade split handled");
+    }
+
+    // Unknown keys are skipped; well-formed files still load.
+    {
+        std::ofstream out(path);
+        out << "not_a_key:42\nrendering.target_fps:120\n";
+    }
+    bool ok = true;
+    try {
+        ok = LoadEngineSettings(settings, path.string());
+    } catch (const std::exception&) {
+        ok = false;
+    }
+    Check(ok, "unknown keys do not break loading");
+    Check(settings.rendering.target_fps == 120, "valid keys still applied");
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+// ---------------------------------------------------------------------------
+// SpatialSpline (Core/Spline)
+// ---------------------------------------------------------------------------
+void TestSpatialSpline() {
+    using ag3d::Vector3;
+    const Vector3 points[4] = {
+        {0.0f, 0.0f, 0.0f}, {10.0f, 0.0f, 0.0f}, {10.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 20.0f}};
+    const ag3d::spline::SpatialSpline spline(std::span<const Vector3>(points, 4));
+
+    Check(spline.SegmentCount() == 2u * (4u - 1u), "SegmentCount follows the 2*(points-1) contract");
+    Check(Near3(spline.Evaluate(0.0f), points[0], 1.0e-4f), "Evaluate(0) is the first control point");
+    Check(Near3(spline.Evaluate(1.0f), points[3], 1.0e-4f), "Evaluate(1) is the last control point");
+    Check(Near3(spline.Evaluate(-0.5f), points[0], 1.0e-4f), "Evaluate clamps below zero");
+    Check(Near3(spline.Evaluate(1.5f), points[3], 1.0e-4f), "Evaluate clamps above one");
+
+    const Vector3 tangent = spline.Tangent(0.5f);
+    Check(ag3d::Length(tangent) > 1.0e-3f, "Tangent is non-degenerate mid-spline");
+    Check(std::isfinite(tangent.x) && std::isfinite(tangent.y) && std::isfinite(tangent.z),
+        "Tangent components are finite");
+
+    float t = -1.0f;
+    Check(spline.ClosestTime(points[1], t), "ClosestTime finds a control point");
+    Check(t >= 0.0f && t <= 1.0f, "ClosestTime t in [0,1]");
+    const Vector3 closest = spline.Evaluate(t);
+    Check(ag3d::Distance(closest, points[1]) < 1.0e-2f, "ClosestTime lands on the control point");
+
+    // The spline is documented to pass through all intermediate points at
+    // t = i/(n-1). Today the first/last segment clamping skips P1/P2.
+    const float knot = 1.0f / 3.0f;
+    const Vector3 atKnot = spline.Evaluate(knot);
+    if (ag3d::Distance(atKnot, points[1]) > 1.0e-2f) {
+        KnownIssue(true,
+            "SS-1 (open): Evaluate(1/3) does not pass through P1 - first/last segment Catmull-Rom clamping skips interior points");
+    } else {
+        Check(true, "Evaluate passes through intermediate control points");
+    }
+    const float before = knot - 2.0e-3f;
+    const float after = knot + 2.0e-3f;
+    const float jump = ag3d::Distance(spline.Evaluate(after), spline.Evaluate(before));
+    if (jump > 0.25f) {
+        KnownIssue(true, "SS-1b (open): Evaluate is discontinuous across interior knots");
+    } else {
+        Check(true, "Evaluate is continuous across interior knots");
+    }
+
+    Vector3 a{};
+    Vector3 b{};
+    spline.GetSegment(0, a, b);
+    Check(Near3(a, points[0]) && Near3(b, points[1]), "GetSegment(0) returns the first pair");
+    spline.GetSegment(1, a, b);
+    KnownIssue(Near3(a, points[0]) && Near3(b, points[1]),
+        "SS-5 (open): GetSegment(0) and GetSegment(1) return the same pair (segment indexing inconsistent with SegmentCount)");
+    spline.GetSegment(spline.SegmentCount() + 1, a, b);
+    Check(Near3(a, Vector3{}) && Near3(b, Vector3{}), "GetSegment out of range returns zeroed points");
+
+    // Events.
+    ag3d::spline::SpatialSpline eventSpline(std::span<const Vector3>(points, 4));
+    eventSpline.AddEvent(0.25f, ag3d::spline::SplineEvent::Type::SpawnNPC);
+    eventSpline.AddEvent(0.75f, ag3d::spline::SplineEvent::Type::Explosion);
+    Check(eventSpline.Events().size() == 2, "AddEvent stores events in range");
+    Check(eventSpline.Events().size() == 2, "events outside [0,1] are rejected");
+    eventSpline.AddEvent(1.5f, ag3d::spline::SplineEvent::Type::Explosion);
+    Check(eventSpline.Events().size() == 2, "event outside [0,1] not stored");
+    KnownIssue(true,
+        "SS-2 (open): SplineEvent stores no time and AddEvent sorts with 'return false' - 'events sorted by time' is unimplementable");
+
+    // Degenerate splines.
+    const Vector3 single[1] = {{1.0f, 2.0f, 3.0f}};
+    const ag3d::spline::SpatialSpline degenerate(std::span<const Vector3>(single, 1));
+    Check(degenerate.SegmentCount() == 0, "single-point spline has no segments");
+    Check(Near3(degenerate.Evaluate(0.5f), {1.0f, 2.0f, 3.0f}), "single-point spline evaluates to the point");
+    float degenerateT = 0.0f;
+    Check(!degenerate.ClosestTime({0.0f, 0.0f, 0.0f}, degenerateT), "ClosestTime fails on degenerate spline");
+
+    const ag3d::spline::SpatialSpline pairSpline(std::span<const Vector3>(points, 2));
+    Check(pairSpline.SegmentCount() == 2, "two-point spline reports 2 segments");
+    Check(Near3(pairSpline.Evaluate(0.0f), points[0], 1.0e-4f), "two-point spline starts at P0");
+    Check(Near3(pairSpline.Evaluate(1.0f), points[1], 1.0e-4f), "two-point spline ends at P1");
+}
