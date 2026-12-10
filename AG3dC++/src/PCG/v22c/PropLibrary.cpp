@@ -118,9 +118,12 @@ std::vector<PlacedProp> PlacePropsAlongSpline(
         if (baseSpacing <= 0.0f) baseSpacing = 1.0f;
 
         // Max props on this spline for this type, weighted by density.
+        // NOTE: float->uint truncation here deleted every weight<1.0 type
+        // (PalmTree 0.8, BusShelter 0.9, CafeUmbrella 0.9) from all cities.
         std::uint32_t maxProps = params.maxPropsPerSpline;
         if (cat.weight > 0.0f) {
-            maxProps = std::max(1u, maxProps * static_cast<std::uint32_t>(cat.weight));
+            maxProps = std::max(1u, static_cast<std::uint32_t>(
+                std::ceil(static_cast<float>(maxProps) * cat.weight)));
         }
 
         // Deterministic start offset along the spline.

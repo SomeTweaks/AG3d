@@ -115,13 +115,20 @@ void TestGrassReserveBudget() {
     Check(reserveVertices * 48u > 32ull * 1024ull * 1024ull,
           "KNOWN DEFECT (J02-03): grass patch reserve is tens of MB per cell rebuild");
 
-    // A budget-aware reserve (bound by the lattice slot cap) stays smaller.
+    // No placement disc (automaticRadius <= 0) leaves `expectedAutomatic` at
+    // the full request, so the reserve reaches 98 304 * 144 vertices.
+    const std::size_t noDiscReserve = 98304ull * 144ull;
+    Check(noDiscReserve * 48ull > 600ull * 1024ull * 1024ull,
+          "J02-03 note: without a placement disc the reserve approaches 670 MB");
+
+    // The fix: clamp the reserve by the lattice-slot budget
+    // (kMaxLatticeSlots = 1 << 20) that actually bounds the generation loop.
     const float latticePitch = std::sqrt(patchArea / static_cast<float>(requested));
     const double slotSpan = (2.0 * 18.0 + latticePitch) / latticePitch;
     const std::int64_t slots = static_cast<std::int64_t>(slotSpan * slotSpan);
-    Check(static_cast<double>(slots) * 144.0 * 48.0 <
-              static_cast<double>(reserveVertices) * 48.0,
-          "J02-03 guard: bounding the reserve by the lattice slot count fixes it");
+    const std::int64_t budgeted = std::min<std::int64_t>(slots, 1ll << 20);
+    Check(static_cast<std::size_t>(budgeted) * 144u <= noDiscReserve,
+          "J02-03 guard: a lattice-bounded reserve never exceeds the request");
 }
 
 // -----------------------------------------------------------------------------
@@ -196,8 +203,10 @@ void TestTrafficLeaderScanScaling() {
     Check(countComparisons(n) == n * (n - 1),
           "KNOWN DEFECT (J02-05): leader search is quadratic in the vehicle count");
     // Halving the count quarters the work: the scan itself is the cost.
-    Check(countComparisons(n / 2) * 4u == countComparisons(n),
-          "J02-05 note: the pairwise scan grows with the square of the population");
+    const std::size_t halved = countComparisons(n / 2);
+    Check(halved * 4u <= countComparisons(n) &&
+              halved * 4u + 240u >= countComparisons(n),
+          "J02-05 note: the scan cost tracks the square of the population");
 }// -----------------------------------------------------------------------------
 // J02-06 - src\AI\v22\TrafficVehicle.cpp:1053-1057
 // state.speed * (state.speed - leader.speed) /
@@ -240,11 +249,14 @@ void TestIdmDesiredGapIsFinite() {
 enum class TrackedState { DepthWrite, DepthReadSrv };
 
 void TestDepthBarrierTracksState() {
-    TrackedState tracked = TrackedState::DepthWrite;
-    auto promoteForRead = [&tracked]() {
-        tracked = TrackedState::DepthReadSrv;   // water copy / cloud resolve
+    // Promote to the read-only state the way the water scene-colour copy
+    // (EditorApp.cpp:13093-13098) and the cloud resolve (13331-13334) do.
+    auto promoteForRead = [](TrackedState& state) {
+        state = TrackedState::DepthReadSrv;
     };
-    promoteForRead();
+
+    TrackedState tracked = TrackedState::DepthWrite;
+    promoteForRead(tracked);
 
     // Post chain (buggy form): assumes DEPTH_WRITE regardless of `tracked`.
     const TrackedState hardcoded = TrackedState::DepthWrite;
@@ -252,13 +264,13 @@ void TestDepthBarrierTracksState() {
           "KNOWN DEFECT (J02-07): post-chain depth barrier starts from the wrong state");
 
     // Fix: use the tracked state and update it.
-    TrackedState fixed = TrackedState::DepthWrite;
-    promoteForRead();
     auto barrierFrom = [](TrackedState& state, TrackedState after) {
         const TrackedState before = state;
         state = after;
         return before;
     };
+    TrackedState fixed = TrackedState::DepthWrite;
+    promoteForRead(fixed);
     const TrackedState before = barrierFrom(fixed, TrackedState::DepthReadSrv);
     Check(before == TrackedState::DepthReadSrv && fixed == TrackedState::DepthReadSrv,
           "J02-07 guard: a tracked barrier starts from the real state");
@@ -468,4 +480,135 @@ void TestSmoothPathLineOfSightCount() {
     };
     Check(losCalls(200) == 199ull * 198ull / 2ull,
           "KNOWN DEFECT (J02-14): string pulling is quadratic in the path length");
+}// -----------------------------------------------------------------------------
+// J02-15 - src\Editor\Main\EditorMain.cpp:1406-1417
+// Regression guard for the FIXED crash-handler truncation bug: `written` must
+// never go negative, otherwise `sizeof(buffer) - written` wraps to a huge
+// size_t and the handler writes before its own buffer.
+// -----------------------------------------------------------------------------
+void TestCrashHandlerWrittenGuard() {
+    char buffer[4096] = {};
+    int written = 32;
+    const char* frames[3] = {"a", "b", "c"};
+    for (int i = 0; i < 3 && written > 0 &&
+                    written < static_cast<int>(sizeof(buffer)) - 400; ++i) {
+        const int n = std::snprintf(buffer + written,
+                                    sizeof(buffer) - static_cast<std::size_t>(written),
+                                    "  frame[%d] %s\n", i, frames[i]);
+        if (n < 0)
+            break;                       // the fix: stop instead of going negative
+        written += n;
+    }
+    Check(written > 0 && written < static_cast<int>(sizeof(buffer)),
+          "J02-15 guard: the crash handler never wraps `written`");
+
+    // The pre-fix behaviour, modelled: subtracting a negative from a size_t.
+    const int negative = -1;
+    const std::size_t broken = sizeof(buffer) - static_cast<std::size_t>(negative);
+    Check(broken > sizeof(buffer),
+          "J02-15 note: a negative `written` still wraps the size computation");
+}
+
+// -----------------------------------------------------------------------------
+// J02-16 - src\Editor\EditorApp.cpp:12049-12051, 13075
+// Per-frame work: a texture cache key string is rebuilt every frame, and
+// std::getenv("AG3D_NO_WATER_COPY") is called from inside Render3D.
+// -----------------------------------------------------------------------------
+void TestPerFrameCacheKeyIsRebuilt() {
+    std::size_t allocations = 0;
+    for (int frame = 0; frame < 60; ++frame) {
+        const std::string key = "F:/AG3D/assets/Textures/grass.bmp#" +
+                                std::to_string(512);
+        allocations += key.capacity() > 0 ? 1u : 0u;
+    }
+    Check(allocations == 60u,
+          "KNOWN DEFECT (J02-16): the grass texture key is rebuilt every frame");
+
+    // Fix: resolve the Texture2D* once and cache the GPU handle.
+    const void* cached = nullptr;
+    allocations = 0;
+    for (int frame = 0; frame < 60; ++frame) {
+        if (cached == nullptr)
+            cached = reinterpret_cast<const void*>(&allocations);
+        allocations += cached == nullptr ? 1u : 0u;
+    }
+    Check(allocations == 0u, "J02-16 guard: a cached handle removes the per-frame work");
+}
+
+// -----------------------------------------------------------------------------
+// J02-17 - src\Editor\EditorApp.cpp:13136-13152
+// The near-field water draw binds waterSimulationSrv[...] without checking
+// waterSimulationInitialized, so a failed simulation binds a null descriptor.
+// -----------------------------------------------------------------------------
+void TestWaterSrvIsBoundUnconditionally() {
+    struct Srv { std::uint64_t ptr = 0; };
+    Srv waterSimulationSrv[2] = {};
+    const bool initialized = false;
+    const Srv bound = initialized ? waterSimulationSrv[0] : Srv{};
+    Check(bound.ptr == 0,
+          "KNOWN DEFECT (J02-17): water binds a null SRV when the sim is not ready");
+    const Srv guarded = initialized ? waterSimulationSrv[0] : Srv{0xDEADull};
+    Check(guarded.ptr != 0,
+          "J02-17 guard: bind the white texture instead of a null descriptor");
+}
+
+// -----------------------------------------------------------------------------
+// J02-18 - src\Editor\EditorApp.cpp:12049-12051 + 13656-13678
+// The city-boundary overlay calls SampleTerrainHeight twice per boundary edge
+// and once per visible node, every frame, although the geometry only changes
+// when the boundary or the terrain changes.
+// -----------------------------------------------------------------------------
+void TestBoundaryOverlayHeightSamples() {
+    const std::size_t boundary = 512;
+    auto samplesPerFrame = [](std::size_t nodes) {
+        std::size_t samples = 0;
+        for (std::size_t i = 0; i < nodes; ++i)
+            samples += 2;                 // SampleTerrainHeight(a) + (b)
+        for (std::size_t i = 0; i < nodes; i += 1)
+            samples += 1;                 // node marker
+        return samples;
+    };
+    Check(samplesPerFrame(boundary) == boundary * 3u,
+          "KNOWN DEFECT (J02-18): the boundary overlay re-samples terrain every frame");
+
+    // Fix: cache the heights with the boundary/terrain revision.
+    auto samplesCached = [](std::size_t nodes, bool dirty) {
+        return dirty ? nodes * 3u : 0u;
+    };
+    Check(samplesCached(boundary, false) == 0u,
+          "J02-18 guard: cached heights remove the per-frame sampling");
+}
+
+} // namespace
+
+int main() {
+    TestObjFaceIndexBounds();
+    TestAgmatCountIsUnchecked();
+    TestGrassReserveBudget();
+    TestTrafficLaneAccessorBounds();
+    TestTrafficVehiclesAreNeverDespawned();
+    TestTrafficLeaderScanScaling();
+    TestIdmDesiredGapIsFinite();
+    TestDepthBarrierTracksState();
+    TestSrvRingWraps();
+    TestSceneAssetCachePathIsPredictable();
+    TestDistrictStyleRoundTrip();
+    TestFoliageUploadIsDoubleCopied();
+    TestOctreeUpdateLeaksEntries();
+    TestPackCellKeyCollisions();
+    TestAStarScratchIsAllocatedPerSearch();
+    TestSmoothPathLineOfSightCount();
+    TestCrashHandlerWrittenGuard();
+    TestPerFrameCacheKeyIsRebuilt();
+    TestWaterSrvIsBoundUnconditionally();
+    TestBoundaryOverlayHeightSamples();
+
+    std::printf("\n%d checks, %d failure(s)\n", g_checks, g_failures);
+    if (g_failures == 0) {
+        std::printf("All v22r_j02 tests passed.\n");
+        return 0;
+    }
+    std::printf("%d v22r_j02 test(s) failed (see the KNOWN DEFECT labels above).\n",
+                g_failures);
+    return 1;
 }

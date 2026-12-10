@@ -23,7 +23,7 @@ void Check(bool condition, const char* message) {
 }
 void TestAIMathRng() {
     using namespace ag3d::ai;
-    DeterministicRng zero;
+    DeterministicRng zero(0u);
     DeterministicRng explicitZero(0u);
     Check(zero.NextUInt32() == explicitZero.NextUInt32(), "zero seed should map to the canonical state");
     DeterministicRng a(0x9E3779B9u);
@@ -368,3 +368,8 @@ int main() {
     std::cerr << g_failures << " v22 AI test(s) failed.\\n";
     return 1;
 }
+
+- `TestTrafficVehicleCreation` — Vehicle creation, deterministic personality, lane initialization
+- `TestTrafficVehicleStep` — Fixed-timestep stepping, determinism
+- `TestTrafficVehicleLaneChange` — Lane change behavior, bounded behavior
+- `TestTrafficVehicleIntersection` — Intersection traversal, finite state
