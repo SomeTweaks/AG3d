@@ -222,3 +222,113 @@ dir consumer. Pick one convention (src-relative, like BuildingGenerator.h).
 **File:** src\PCG\v22c\PropLibrary.cpp:132, 285 (compiler warning C4267).
 `static_cast<uint32_t>` the spline/loop indices explicitly before they feed
 HashCombine.
+
+---
+
+## Round 2 - Security re-pass (src\PCG attack surface)
+
+Threat model: PCG inputs come from editor-authored boundaries/settings and
+(m eventually) loaded AGSC city data; every generator is called on the main
+thread.
+
+| # | Finding | Where | Assessment |
+|---|---------|-------|------------|
+| S-1 | roadMarkings survive network rebuilds with dangling indices | CityRoadGridGenerator.cpp:1625 (see PCG-01) | HIGH - stale-data integrity, not memory-unsafe; consumes trust in derived data |
+| S-2 | Stack arrays sized with zero margin against an RNG semantics change | InteriorGenerator.cpp:379-399 (see PCG-02) | MEDIUM - no OOB today (verified: NextInt exclusive, n <= 4), but one-line change to inclusive semantics = deterministic stack corruption. Guarded by test J04-03j. |
+| S-3 | NaN/Inf parameter acceptance in 4 generators | Bridge/Interior/StreetFurniture/PropLibrary (see PCG-04) | MEDIUM - no crash (no divisions by the NaN values), but silent garbage geometry; violates the "all floats finite" invariant in DistrictTheming.h. CityRoadGridGenerator's rejection path is the in-tree model. |
+| S-4 | Unchecked `buildings_[id]` in public accessors | BuildingGenerator.h:355-359 (see PCG-11) | MEDIUM - OOB read on stale ids after Clear(); SelectLOD proves the fix pattern |
+| S-5 | Far-from-origin boundary DoS | CityRoadGridGenerator.cpp:1826 (see PCG-09) | LOW - editor-only input today; becomes LIVE the moment AGSC city loads feed Generate |
+| S-6 | `cores[43]` fixed array indexed by `f + parkingLevels` (max 41) | InteriorGenerator.cpp:299 | INFO - safe today (floors <= 40, parking <= 2 -> fi <= 41), zero margin like S-2; assert or vector |
+| S-7 | `PropCatalogSizeCheck` static_assert | PropLibrary.h:48-52 | GOOD - catalog/enum sync is compile-time guarded; keep this pattern |
+| S-8 | Emitter index base `static_cast<uint32_t>(vertices.size())` | all three emitters | INFO - unreachable overflow (4 G vertices), no action |
+| S-9 | `SplitStorefrontGlass` trusts internal indices | BuildingGenerator.cpp:3781-3824 | GOOD - indices are generator-produced, never parsed from disk |
+| S-10 | Determinism audit of all PCG RNG use | all modules | CLEAN - no <random> use, no time calls, no wall-clock; every draw via DeterministicRng/Hash01/HashCombine (the only <random> is the unused include, PCG-03) |
+
+Cross-reference to j01: REVIEW_v22_j01.md HIGH-02 (LPPE catch clause) and
+LOW-04 (VertexKeyHash) remain open but live outside src\PCG; no duplicate
+findings were re-filed here.
+
+---
+
+## Round 3 - Exhaustion pass (short summary)
+
+Re-walked every finding against the current tree and re-derived the math:
+
+1. **PCG-02 demoted from HIGH to MEDIUM during verification.** Reading
+   AGMath.h:894 shows `NextInt(0, 3)` is exclusive, so `n` peaks at 4 and
+   all four arrays fit exactly. The zero-margin defect stands; the OOB does
+   not exist today. This is exactly the kind of finding that dies without a
+   test - J04-03j now pins the semantics.
+2. **PCG-06 demoted from MEDIUM to LOW.** The test proved the miss is
+   detectable via the empty default name; only the documented sentinel
+   contract is wrong.
+3. **Winding/48-byte audit clean:** BuildingVertex, InteriorVertex,
+   BridgeVertex all `static_assert(sizeof == 48)`; CW emission re-checked in
+   MeshEmitter::Quad (0,2,1 / 0,3,2), EmitQuad (base, +1, +2, base, +2, +3)
+   and QuadN - consistent with FrontCounterClockwise = FALSE.
+4. **Terrain grading math clean:** GradeTerrain validates resolution >= 2,
+   buffer size, road finiteness; shoulder blend is smoothstep-bounded and
+   deterministic; no index can escape the clamp range.
+5. **Traffic graph integrity clean:** turn connections only reference
+   from/to nodes of the same intersection; U-turn arms skipped via
+   `incomingArm ^ 1`; splines >= 2 points (test J04-02d).
+6. No new findings after two consecutive fresh-eye passes over src\PCG ->
+   exhaustion criterion met for this round per the j01 protocol.
+
+---
+
+## Test plan and results (v22r_j04_tests.cpp)
+
+| ID | Target | Result |
+|----|--------|--------|
+| J04-08a-f | DeterministicRng/HashCombine contract (seed-0 mapping, streams, bounds) | PASS |
+| J04-01a-u | BuildingGenerator: determinism, 14 styles, LODs, impact immunity/cap, GenerateCity cap, SelectLOD bounds | PASS |
+| J04-02a-n | CityRoadGridGenerator: generate, graph validity, caps, rejections, GradeTerrain | PASS (02m precondition + 02n) |
+| J04-PCG-01 | roadMarkings cleared by RebuildNetworkMetadata | OPEN DEFECT guard |
+| J04-03a-j | InteriorGenerator: determinism, hub connectivity, stairs, mesh invariants, NextInt exclusivity pin | PASS |
+| J04-PCG-04a | NaN footprint -> finite geometry | OPEN DEFECT guard |
+| J04-04a-j | BridgeGenerator: dual LOD, exact DeckY endpoints, degenerate span, determinism | PASS |
+| J04-PCG-04b | NaN endpoints -> finite geometry | OPEN DEFECT guard |
+| J04-05a-g | StreetFurniture: cap, determinism, clearance, finite | PASS |
+| J04-PCG-04c | NaN spline -> finite props | OPEN DEFECT guard |
+| J04-06a-k | v22b: table/profile validation, weights sum, deterministic apply, aliases, blend | PASS |
+| J04-PCG-06 | profile-miss detectability | CLOSED via empty-name check (header still wrong, PCG-06 LOW) |
+| J04-PCG-07 | DistrictByName("DowntownHighRise") | OPEN DEFECT guard |
+| J04-07a-g | PropLibrary: determinism, dedup spacing, 4096 cap, perf tripwire | PASS |
+| J04-09a-c | cross-module material-slot invariants | PASS |
+
+Build: cl /std:c++20 /EHsc /O2 /I src /I . (full line in the test header).
+Result: **173 checks, 0 failures, 5 open-defect guards, exit 0.**
+The 5 guards are intentional: they assert post-fix behaviour for PCG-01,
+PCG-04 (a/b/c) and PCG-07 and are expected to flip green as those fixes land
+(update this file's table then).
+
+---
+
+## Fix plan (priority order)
+
+1. **PCG-01** (1 line): `grid.roadMarkings.clear();` in
+   CityRoadGridGenerator.cpp:1631 - closes the only HIGH.
+2. **PCG-04** (4 small guards): finiteness validation at the top of
+   BridgeGenerator::Generate, InteriorGenerator::Generate,
+   StreetFurnitureGenerator::Generate, PlacePropsAlongSpline /
+   PlacePropsAtIntersection - copy CityRoadGridGenerator's rejection style.
+3. **PCG-02** (5 lines): kMaxStrips = 5 sizing + assert in
+   InteriorGenerator.cpp:379-399.
+4. **PCG-03** (mechanical): swap BuildingGenerator's local Rng for
+   ag3d::DeterministicRng + inclusive wrapper; fix the stream-parity comment;
+   drop <random>.
+5. **PCG-11**: bounds-check BuildingGenerator.h:355-359 accessors.
+6. **PCG-07** (1 string) and **PCG-06** (sentinel or TryGet) in v22b.
+7. **PCG-05**: policy-driven prop placement + bucket-grid dedup (schedule
+   with the INTEGRATION_v22.md step-5 wiring, do not hot-fix).
+8. PCG-08..PCG-17: batch into the next PCG round as housekeeping.
+
+Verification for every fix: rebuild v22r_j04_tests.cpp (guards flip from
+"open defect" to green), then v22pcg/v22pcgd/v22m_props suites, then the
+headless `AG3D_DEMO_CITY=1` run must keep `RAYTEST maxErr=0.000px` and two
+identical RENDER lines (determinism).
+
+---
+
+*End of REVIEW_v22_j04.md*
