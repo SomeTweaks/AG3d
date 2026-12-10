@@ -31,6 +31,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <stdexcept>
 #include <cstdio>
 #include <limits>
 #include <vector>
@@ -91,7 +93,7 @@ void TestQuantizeLattice() {
 // SpatialSpline — GREEN contracts (must hold).
 // -----------------------------------------------------------------------------
 void TestSplineGreen() {
-    const std::vector<ag3d::Vector3> pts = {
+    const std::vector<Vector3> pts = {
         {0.0f, 0.0f, 0.0f},
         {1.0f, 0.0f, 0.0f},
         {2.0f, 0.0f, 0.0f},
@@ -101,8 +103,8 @@ void TestSplineGreen() {
 
     // Endpoint contract: the curve starts on the first and ends on the last
     // control point (documented in SpatialSpline.h).
-    const ag3d::Vector3 atStart = spline.Evaluate(0.0f);
-    const ag3d::Vector3 atEnd = spline.Evaluate(1.0f);
+    const Vector3 atStart = spline.Evaluate(0.0f);
+    const Vector3 atEnd = spline.Evaluate(1.0f);
     Expect(Near(atStart.x, 0.0f) && Near(atStart.z, 0.0f),
            "S-G1", "Evaluate(0) == first control point", false);
     Expect(Near(atEnd.x, 3.0f) && Near(atEnd.z, 0.0f),
@@ -127,7 +129,7 @@ void TestSplineGreen() {
     Expect(found, "S-G3", "ClosestTime succeeds on a real spline", false);
     Expect(t >= 0.0f && t <= 1.0f, "S-G3", "ClosestTime t within [0,1]", false);
     if (found) {
-        const ag3d::Vector3 closest = spline.Evaluate(t);
+        const Vector3 closest = spline.Evaluate(t);
         const float best = std::fabs(closest.x - 2.1f);
         Expect(best <= 0.35f, "S-G3", "ClosestTime lands near the query point",
                false);
@@ -138,7 +140,7 @@ void TestSplineGreen() {
 // SpatialSpline — RED contracts (documented v22r_q05 violations).
 // -----------------------------------------------------------------------------
 void TestSplineRed() {
-    const std::vector<ag3d::Vector3> pts = {
+    const std::vector<Vector3> pts = {
         {0.0f, 0.0f, 0.0f},
         {1.0f, 0.0f, 0.0f},
         {2.0f, 0.0f, 0.0f},
@@ -153,8 +155,8 @@ void TestSplineRed() {
     // double visit of p2. Probe: just below the seam the curve must already
     // be near p1, not near p2.
     const float seam = 1.0f / 3.0f;
-    const ag3d::Vector3 beforeSeam = spline.Evaluate(seam - 1.0e-3f);
-    const ag3d::Vector3 atSeam = spline.Evaluate(seam);
+    const Vector3 beforeSeam = spline.Evaluate(seam - 1.0e-3f);
+    const Vector3 atSeam = spline.Evaluate(seam);
     Expect(Near(beforeSeam.x, 1.0f, 0.05f),
            "S-Q05-1",
            "first segment ends on p[1] (live: runs to p[2], jump at seam)",
@@ -174,7 +176,7 @@ void TestSplineRed() {
            "SegmentCount() == control point count - 1 (live: 2x over-report)",
            true);
     if (segments >= 1) {
-        ag3d::Vector3 a, b;
+        Vector3 a, b;
         spline.GetSegment(segments - 1, a, b);
         Expect(Near(a.x, 2.0f) && Near(b.x, 3.0f),
                "S-Q05-2",
@@ -188,7 +190,7 @@ void TestSplineRed() {
     // ignores max_t. Minimum viable contract here: the sampled points it
     // returns must lie ON the spline and count must never exceed the
     // output capacity.
-    std::vector<ag3d::Vector3> hits(4);
+    std::vector<Vector3> hits(4);
     const std::size_t count = spline.QueryRadius(0.5f, hits, 0.5f);
     Expect(count <= hits.size(),
            "S-Q05-3",
@@ -251,8 +253,8 @@ void TestTrafficLightsGreen() {
 // m[3][1] never, which today is harmless only because Mat4 zero-initialises.
 // -----------------------------------------------------------------------------
 void TestMat4Perspective() {
-    const ag3d::Mat4 proj =
-        ag3d::Mat4::PerspectiveFovLH(1.0f, 16.0f / 9.0f, 0.1f, 100.0f);
+    const Mat4 proj =
+        Mat4::PerspectiveFovLH(1.0f, 16.0f / 9.0f, 0.1f, 100.0f);
     Expect(proj.m[2][3] == 1.0f, "M-G1", "LH projection: row2 col3 == 1", false);
     Expect(Near(proj.m[3][2], -0.1f * (100.0f / (100.0f - 0.1f)), 1.0e-4f),
            "M-G1", "LH projection: -zn * d at row3 col2", false);
@@ -265,19 +267,19 @@ void TestMat4Perspective() {
 // -----------------------------------------------------------------------------
 // LPPE device-free contracts (GREEN).
 // -----------------------------------------------------------------------------
-ag3d::ModelHierarchy MakeGrid(std::uint32_t side) {
-    ag3d::ModelHierarchy hierarchy;
+ModelHierarchy MakeGrid(std::uint32_t side) {
+    ModelHierarchy hierarchy;
     hierarchy.name = "v22r_q05 grid";
-    ag3d::SubMesh subMesh;
+    SubMesh subMesh;
     for (std::uint32_t z = 0; z <= side; ++z) {
         for (std::uint32_t x = 0; x <= side; ++x) {
-            ag3d::VertexLayout vertex{};
-            vertex.position = ag3d::Vec3(
+            VertexLayout vertex{};
+            vertex.position = Vec3(
                 static_cast<float>(x) / static_cast<float>(side), 0.0f,
                 static_cast<float>(z) / static_cast<float>(side));
-            vertex.normal = ag3d::Vec3(0.0f, 1.0f, 0.0f);
-            vertex.tangent = ag3d::Vec3(1.0f, 0.0f, 0.0f);
-            vertex.texCoord = ag3d::Vec2{
+            vertex.normal = Vec3(0.0f, 1.0f, 0.0f);
+            vertex.tangent = Vec3(1.0f, 0.0f, 0.0f);
+            vertex.texCoord = Vec2{
                 static_cast<float>(x) / static_cast<float>(side),
                 static_cast<float>(z) / static_cast<float>(side)};
             subMesh.cpuVertices.push_back(vertex);
@@ -363,3 +365,4 @@ int main() {
     std::printf("RESULT: CONTRACT VIOLATIONS PRESENT (see docs/REVIEW_v22_q05.md)\n");
     return 1;
 }
+

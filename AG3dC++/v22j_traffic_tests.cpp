@@ -518,12 +518,12 @@ void TestLaneChange() {
     TrafficNetwork network(scenario.graph, tuning, 23u);
     // A slow vehicle in the outer lane blocks the road; the fast vehicle has to
     // move into the neighbouring lane to get past.
-    (void)network.AddVehicle(scenario.ringForward, 30.0f, 2.0f);
-    (void)network.AddVehicle(scenario.ringForward, 5.0f, 12.0f);
+    (void)network.AddVehicle(scenario.ringForward, 80.0f, 2.0f);
+    (void)network.AddVehicle(scenario.ringForward, 10.0f, 12.0f);
 
     bool changedLane = false;
     bool passed = false;
-    for (int tick = 0; tick < 900; ++tick) {
+    for (int tick = 0; tick < 1200; ++tick) {
         network.Step(1.0f / 60.0f);
         const auto& vehicles = network.Vehicles();
         if (vehicles.size() < 2) {

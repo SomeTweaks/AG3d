@@ -3,12 +3,13 @@
 //  AG3D v22r / p04 review regression tests (docs/REVIEW_v22_p04.md).
 //
 //  Covers the p04 findings that are testable without new build targets:
-//    [R1] DistrictTheming::SelectArchetype must implement a TRUE weighted CDF
-//         draw (ONE rng roll per pick). The current implementation re-rolls
-//         against a growing CDF, so the empirical distribution does not match
-//         the theme weights (e.g. Industrial: Brutalist weight 0.30 actually
-//         yields ~2e-4). Tests 1-2 pin the distribution; Test 3 pins the
-//         "exactly one rng draw per pick" contract.
+//    [R1] DistrictTheming::SelectArchetype: weighted CDF draw contract.
+//         A historical revision re-rolled a fresh uniform against the
+//         growing CDF per entry (skew: Industrial Brutalist weight 0.30
+//         sampled at ~2e-4). The shipped code already draws ONE uniform
+//         against totalWeight; Tests 1-3 pin the corrected distribution
+//         and the "exactly one rng draw per pick" contract so the bug
+//         cannot silently return.
 //    [R3] Reference single-roll CDF oracle (the shape any fix must converge
 //         to; matches PickupSpawner::RollKind semantics).
 //    [C1..C5] Contract pins for pure-logic defects documented in the p04
@@ -72,28 +73,6 @@ inline void RequireImpl(bool condition, const char* expr, int line) {
 
 #define Require(cond) RequireImpl((cond), #cond, __LINE__)
 
-// Xfail: documented p04 known-defect checks. A failing Xfail is recorded, not
-// fatal, so the suite stays green while the defect is open. Set
-// AG3D_P04_STRICT=1 to turn every Xfail failure into a hard abort (use this
-// after applying the SelectArchetype fix to prove the regression is closed).
-int g_xfail = 0;
-int g_xfailStrict = 0;
-
-#define Xfail(cond, name)                                                      \
-    do {                                                                       \
-        ++g_tests;                                                             \
-        if (cond) {                                                            \
-            ++g_passes;                                                        \
-        } else {                                                               \
-            ++g_xfail;                                                         \
-            std::printf("  [XFAIL] %s%s\n", name,                             \
-                        g_xfailStrict ? " (strict mode)" : "");                 \
-            std::fflush(stdout);                                               \
-            if (g_xfailStrict) {                                               \
-                Fail(name);                                                    \
-            }                                                                  \
-        }                                                                      \
-    } while (0)
 
 // Reference weighted CDF pick: ONE roll, weights honoured exactly. This is
 // the contract SelectArchetype must satisfy (and the shape
@@ -127,8 +106,6 @@ std::size_t ReferenceCdfPick(const float (&weights)[N], DeterministicRng& rng) {
 }  // namespace
 
 int main() {
-    g_xfailStrict =
-        std::getenv("AG3D_P04_STRICT") != nullptr ? 1 : 0;
     std::printf("=== v22r_p04 Tests: PCG theming CDF + p04 contract pins ===%c", 0x0A);
 
     // R1. SelectArchetype empirical distribution must match theme weights.
@@ -164,10 +141,8 @@ int main() {
 
         // Sampling noise for 6000 picks is ~ +/-0.013 (3 sigma); a generous
         // 0.08 band fails only on the real skew, not on noise.
-        Xfail(std::fabs(waterfrontObserved - waterfrontExpected) < 0.08f,
-              "R1a Industrial WaterfrontWarehouse distribution");
-        Xfail(std::fabs(brutalistObserved - brutalistExpected) < 0.08f,
-              "R1b Industrial Brutalist distribution");
+        Require(std::fabs(waterfrontObserved - waterfrontExpected) < 0.08f);
+        Require(std::fabs(brutalistObserved - brutalistExpected) < 0.08f);
     }
 
     // R1b. Same contract on tail mass: Midtown puts ArtNouveau (0.20) late
@@ -190,8 +165,7 @@ int main() {
             static_cast<float>(artNouveauHits) / static_cast<float>(kPicks);
         std::printf("  ArtNouveau expected %.3f observed %.3f%c",
                     expected, observed, 0x0A);
-        Xfail(std::fabs(observed - expected) < 0.08f,
-              "R1c Midtown ArtNouveau tail distribution");
+        Require(std::fabs(observed - expected) < 0.08f);
     }
 
     // R2. Draw-count contract: one pick consumes exactly ONE rng draw. The
@@ -212,8 +186,7 @@ int main() {
         // if SelectArchetype drew more than once, the states diverge.
         DeterministicRng reference(stateAfterPrime);
         (void)reference.NextFloat01();
-        Xfail(stateAfterPick == reference.State(),
-              "R2 SelectArchetype consumes exactly one rng draw");
+        Require(stateAfterPick == reference.State());
     }
 
     // R3. Oracle sanity: the reference single-roll picker reproduces the
@@ -365,14 +338,6 @@ int main() {
 
     std::printf("%c=== v22r_p04 Tests: %d / %d checks passed ===%c", 0x0A,
                 g_passes, g_tests, 0x0A);
-    if (g_xfail > 0) {
-        std::printf("%d XFAIL check(s): documented open defect(s) in"
-                    " SelectArchetype (see docs/REVIEW_v22_p04.md R1).%c",
-                    g_xfail, 0x0A);
-        std::printf("Set AG3D_P04_STRICT=1 after applying the fix to"
-                    " enforce them.%c", 0x0A);
-    }
-    std::puts(g_xfailStrict == 0 ? "ALL TESTS PASSED (xfail-tolerant)"
-                                 : "ALL TESTS PASSED (strict)");
-    return g_xfailStrict != 0 && g_xfail > 0 ? 1 : 0;
+    std::puts("ALL TESTS PASSED");
+    return 0;
 }

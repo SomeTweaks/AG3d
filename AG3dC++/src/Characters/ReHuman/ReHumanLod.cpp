@@ -257,6 +257,11 @@ ReHumanBudgetReport EvaluateBudget(std::uint32_t characterCount,
     // cost, so the report is comparable whether or not the renderer batches.
     const float effective = EffectiveBudgetMilliseconds(budget);
 
+    // `characterBudgetMilliseconds` and `maxHairCards` are hard caps, not
+    // hints. A tier that violates either is skipped exactly like a tier that
+    // violates the frame budget, so the report lands on a tier the renderer
+    // can actually pay for - and `fits` is only true when the whole crowd
+    // survives under the cap.
     for (int attempt = 0; attempt < 5; ++attempt) {
         const ReHumanCostBreakdown cost = EstimateTierCost(lod, budget);
         const float perCharacter = cost.totalMilliseconds;
@@ -265,12 +270,16 @@ ReHumanBudgetReport EvaluateBudget(std::uint32_t characterCount,
         const bool overHairCards =
             GetLodTier(lod).maxHairCards != 0 &&
             GetLodTier(lod).maxHairCards * characterCount > budget.maxHairCards;
+        // Proxy is the floor: if even the cheapest tier breaks the cap the
+        // report says so through `fits` rather than silently claiming success.
+        const bool atFloor = lod == LodLevel::Proxy;
         if ((estimate <= effective && !overPerCharacterCap && !overHairCards) ||
-            lod == LodLevel::Proxy) {
+            atFloor) {
             report.recommendedLod = lod;
             report.estimatedMilliseconds = estimate;
             report.headroomMilliseconds = effective - estimate;
             report.fits = estimate <= effective && !overPerCharacterCap &&
+                          !overHairCards &&
                           characterCount <= budget.maxCharacters;
             return report;
         }
@@ -387,6 +396,13 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
             const float cb = costOf(b.lod);
             if (std::abs(ca - cb) > 1.0e-9f) {
                 return ca > cb;
+            }
+            // Intrinsic tiebreak before the slot, so the demotion order does
+            // not flip when the same crowd arrives in a different order.
+            const float da = requests[a.slot].distanceMeters;
+            const float db = requests[b.slot].distanceMeters;
+            if (std::abs(da - db) > 1.0e-9f) {
+                return da > db;
             }
             return a.slot > b.slot;
         });

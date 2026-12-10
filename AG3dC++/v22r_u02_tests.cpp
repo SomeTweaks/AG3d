@@ -257,15 +257,22 @@ void TestEvaluateBudgetHonoursFields() {
              "EvaluateBudget ignores budget.maxCharacters (500 chars > cap of 1 "
              "reported as fitting)");
 
-    // Per-character cap: 0.5 ms/character, 4 x Cinematic = 6.5 ms against a
-    // huge frame budget - must not report fits.
+    // Per-character cap. Cinematic has to be explicitly allowed first,
+    // otherwise the evaluator substitutes Hero before it ever looks at the cap.
     ReHumanPerformanceBudget perChar;
     perChar.frameBudgetMilliseconds = 100000.0f;
-    perChar.characterBudgetMilliseconds = 0.5f;
+    // A 0.2 ms cap sits between the measured Cinematic cost (0.403 ms with
+    // raster + batch share) and the measured Hero cost (0.171 ms), so Cinematic
+    // must be refused while Hero is still affordable.
+    perChar.characterBudgetMilliseconds = 0.2f;
+    perChar.allowCinematicLod = true;
     const ag3d::rehuman::ReHumanBudgetReport overPerChar =
         ag3d::rehuman::EvaluateBudget(4, LodLevel::Cinematic, perChar);
     CheckBug(!overPerChar.fits && overPerChar.recommendedLod != LodLevel::Cinematic,
              "EvaluateBudget ignores budget.characterBudgetMilliseconds");
+    // The report must still land on a tier it can pay for.
+    Check(overPerChar.recommendedLod == LodLevel::Hero,
+          "a refused tier demotes to one the per-character cap allows");
 
     // The spatial behaviour b13 locked in must not regress.
     Check(ag3d::rehuman::EvaluateBudget(1, LodLevel::Hero).recommendedLod == LodLevel::Hero,
