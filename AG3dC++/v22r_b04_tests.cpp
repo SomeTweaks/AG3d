@@ -239,3 +239,205 @@ int main() {
             }
         }
     }
+
+    // --------------------------------------------------------------------
+    // 2. CityRoadGridGenerator: determinism, marking placement, caps
+    // --------------------------------------------------------------------
+    {
+        CityRoadGridSettings settings;
+        settings.blockSpacing = 80.0f;
+        settings.lineJitter = 0.0f;
+        CityRoadGrid grid;
+        std::string error;
+        Require(CityRoadGridGenerator::Generate(
+                    SquareBoundary(220.0f), settings,
+                    CityDistrictType::MidtownShops, grid, error),
+                "city grid generated");
+        Require(!grid.roads.empty() && !grid.lots.empty() &&
+                    !grid.intersections.empty(),
+                "city grid produced roads/lots/intersections");
+        Require(grid.roadMarkings.size() <= 16384u,
+                "roadMarkings within documented 16384 cap");
+        Require(grid.streetProps.size() <= 4096u,
+                "streetProps within documented 4096 cap");
+
+        CityRoadGrid grid2;
+        std::string error2;
+        Require(CityRoadGridGenerator::Generate(
+                    SquareBoundary(220.0f), settings,
+                    CityDistrictType::MidtownShops, grid2, error2),
+                "city grid regenerates");
+        Require(Fnv1a(grid2.roadMarkings.data(),
+                      grid2.roadMarkings.size() * sizeof(CityRoadMarking)) ==
+                    Fnv1a(grid.roadMarkings.data(),
+                          grid.roadMarkings.size() * sizeof(CityRoadMarking)),
+                "road markings deterministic");
+
+        // --- B04-CR1: intersection detail markings must sit AT their
+        // intersection, not collapsed onto the grid origin.
+        {
+            // Offset the city far from the world origin so a "stuck at the
+            // origin" defect cannot hide behind a coincidental intersection.
+            const std::vector<CityPoint> offsetBoundary{
+                {1000.0f, 1000.0f}, {1400.0f, 1000.0f},
+                {1400.0f, 1400.0f}, {1000.0f, 1400.0f}};
+            CityRoadGridSettings angled = settings;
+            angled.angleRadians = 0.7f;
+            CityRoadGrid off;
+            std::string offError;
+            Require(CityRoadGridGenerator::Generate(
+                        offsetBoundary, angled, CityDistrictType::MidtownShops,
+                        off, offError),
+                    "offset city grid generated");
+
+            double originX = 0.0;
+            double originZ = 0.0;
+            for (const CityPoint& p : offsetBoundary) {
+                originX += p.x;
+                originZ += p.z;
+            }
+            originX /= 4.0;
+            originZ /= 4.0;
+
+            int crosswalks = 0;
+            int crosswalksNearOrigin = 0;
+            int stopLines = 0;
+            int stopLinesNearOrigin = 0;
+            int fillets = 0;
+            int filletsNearOrigin = 0;
+            for (const CityRoadMarking& mk : off.roadMarkings) {
+                const double toOrigin =
+                    Distance(mk.position.x, mk.position.z, originX, originZ);
+                if (mk.type == CityRoadMarkingType::CrosswalkStripe) {
+                    ++crosswalks;
+                    if (toOrigin < 20.0) ++crosswalksNearOrigin;
+                } else if (mk.type == CityRoadMarkingType::StopLine) {
+                    ++stopLines;
+                    if (toOrigin < 20.0) ++stopLinesNearOrigin;
+                } else if (mk.type == CityRoadMarkingType::EdgeLine &&
+                           std::fabs(mk.length - 0.7854f) < 0.02f) {
+                    ++fillets;
+                    if (toOrigin < 20.0) ++filletsNearOrigin;
+                }
+            }
+            Require(crosswalks > 0 && stopLines > 0 && fillets > 0,
+                    "intersection detail markings produced");
+            KnownIssue(crosswalksNearOrigin == crosswalks,
+                       "B04-CR1: every CrosswalkStripe is emitted at the GRID "
+                       "ORIGIN instead of at its own intersection "
+                       "(CityRoadGridGenerator.cpp:649-654 uses the raw "
+                       "crossing offset, not the intersection position)");
+            KnownIssue(stopLinesNearOrigin == stopLines,
+                       "B04-CR1: every StopLine is emitted at the GRID ORIGIN "
+                       "instead of at its own intersection "
+                       "(CityRoadGridGenerator.cpp:693-710)");
+            KnownIssue(filletsNearOrigin == fillets,
+                       "B04-CR1: every curb-fillet EdgeLine arc is emitted at "
+                       "the GRID ORIGIN instead of at its own intersection "
+                       "(CityRoadGridGenerator.cpp:612-617)");
+        }
+
+        // --- B04-CR2: AddIntersectionDetail must respect the marking cap.
+        {
+            const std::vector<CityPoint> big{
+                {-2000.0f, -2000.0f}, {2000.0f, -2000.0f},
+                {2000.0f, 2000.0f}, {-2000.0f, 2000.0f}};
+            CityRoadGridSettings dense = settings;
+            dense.blockSpacing = 40.0f;  // clamped minimum
+            dense.lotsPerBlockSide = 1u;
+            CityRoadGrid huge;
+            std::string hugeError;
+            Require(CityRoadGridGenerator::Generate(
+                        big, dense, CityDistrictType::DowntownHighRise, huge,
+                        hugeError),
+                    "dense city grid generated");
+            KnownIssue(huge.roadMarkings.size() > 16384u,
+                       "B04-CR2: AddIntersectionDetail pushes crosswalks / "
+                       "stop lines / fillet arcs without the 16384 cap, so a "
+                       "large city blows the documented bound "
+                       "(CityRoadGridGenerator.cpp:623/659/681/701/717)");
+        }
+
+        // --- B04-CR3: RebuildNetworkMetadata must not silently delete the
+        // city street dressing (the editor renders cityRoadGrid.streetProps
+        // and never regenerates them).
+        {
+            CityRoadGrid g = grid;
+            Require(!g.streetProps.empty(), "street props generated");
+            Require(CityRoadGridGenerator::RebuildNetworkMetadata(g),
+                    "RebuildNetworkMetadata succeeds");
+            KnownIssue(g.streetProps.empty(),
+                       "B04-CR3: RebuildNetworkMetadata clears streetProps "
+                       "and nothing regenerates them, so every manual road "
+                       "edit silently strips the whole city of lampposts, "
+                       "benches, bins and parked cars "
+                       "(CityRoadGridGenerator.cpp:1632; the editor consumes "
+                       "cityRoadGrid.streetProps at EditorApp.cpp:7694)");
+        }
+
+        // --- Lane dividers must sit BETWEEN lanes, not on the centreline.
+        {
+            bool dividerFound = false;
+            bool dividerOnCentreline = false;
+            for (std::size_t ri = 0; ri < grid.roads.size(); ++ri) {
+                const CityRoadSegment& road = grid.roads[ri];
+                if (road.forwardLanes < 2) continue;
+                const float dx = road.end.x - road.start.x;
+                const float dz = road.end.z - road.start.z;
+                const float len = std::sqrt(dx * dx + dz * dz);
+                if (len < 1.0f) continue;
+                const float fx = dx / len;
+                const float fz = dz / len;
+                for (const CityRoadMarking& mk : grid.roadMarkings) {
+                    if (mk.type != CityRoadMarkingType::LaneDivider ||
+                        mk.roadIndex != ri)
+                        continue;
+                    dividerFound = true;
+                    const float lateral =
+                        std::fabs((mk.position.x - road.start.x) * fz -
+                                  (mk.position.z - road.start.z) * fx);
+                    const float laneWidth = road.width /
+                        float(road.forwardLanes + road.backwardLanes);
+                    if (lateral < laneWidth * 0.5f) dividerOnCentreline = true;
+                }
+            }
+            Require(dividerFound, "lane dividers exist on multi-lane roads");
+            KnownIssue(dividerOnCentreline,
+                       "R2-CR1: LaneDivider markings land on the road "
+                       "centreline (CityRoadGridGenerator.cpp:812/:832 use "
+                       "laneWidth*2)");
+        }
+
+        // --- Degenerate boundaries are rejected with an error string.
+        {
+            CityRoadGrid out;
+            std::string err;
+            Require(!CityRoadGridGenerator::Generate({{0, 0}, {10, 0}}, settings,
+                                                      CityDistrictType::Suburban,
+                                                      out, err) &&
+                        !err.empty(),
+                    "2-point boundary rejected");
+            std::vector<CityPoint> nanBoundary = SquareBoundary(200.0f);
+            nanBoundary[1].x = std::nanf("");
+            Require(!CityRoadGridGenerator::Generate(
+                        nanBoundary, settings, CityDistrictType::Suburban, out,
+                        err) && !err.empty(),
+                    "NaN boundary point rejected");
+            Require(!CityRoadGridGenerator::Generate(
+                        SquareBoundary(200.0f), settings,
+                        static_cast<CityDistrictType>(99), out, err) &&
+                        !err.empty(),
+                    "out-of-range district rejected");
+        }
+
+        // --- GradeTerrain validation.
+        {
+            std::vector<float> heights(33u * 33u, 0.0f);
+            Require(CityRoadGridGenerator::GradeTerrain(
+                        100.0f, 100.0f, 33u, heights, grid, 5.0f),
+                    "GradeTerrain accepts a valid square heightfield");
+            Require(!CityRoadGridGenerator::GradeTerrain(
+                        100.0f, 100.0f, 1u, heights, grid, 5.0f),
+                    "GradeTerrain rejects resolution < 2");
+        }
+    }

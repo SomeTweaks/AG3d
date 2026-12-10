@@ -133,7 +133,8 @@ void TestShaderRegisterContract(const std::vector<std::filesystem::path>& files)
         {"PropPBR.hlsl", {"b0", "b1", "t0", "t1", "t3", "s0", "s1"}},
         {"RoadPBR.hlsl", {"b0", "b1", "t0", "t1", "s0", "s1"}},
         {"TreeFoliage.hlsl", {"b0", "b1", "t0", "t1", "s0", "s1"}},
-        {"ProceduralWater.hlsl", {"b0", "b1", "t0", "t1", "s0", "s1"}},
+        {"ProceduralWater.hlsl", {"b0", "b1", "b2", "t0", "t1", "t2",
+                                    "t3", "t4", "t5", "s0"}},
         {"TerrainSandSimulation.hlsl", {"b1", "b2", "t0", "t1", "t2", "s0"}},
         {"PostProcess.hlsl", {"b0", "b1", "t0", "t1", "t2", "t3", "s2"}},
         {"Overlay.hlsl", {"b0"}},
@@ -180,7 +181,7 @@ void TestV22EntryPoints(const std::vector<std::filesystem::path>& files) {
         {"ReHumanEye.hlsl", {"VSMain", "PSMain"}},
         {"RoadPBR.hlsl", {"VSMain", "PSMain"}},
         {"TreeFoliage.hlsl", {"VSMain", "PSMain"}},
-        {"Ag3DCommon.hlsli", {}},
+        {"AG3DCommon.hlsli", {}},
         {"AG3DV22Common.hlsli", {}},
         {"OverlayV2.hlsl", {"VSMain", "PSMain"}},
         {"PostV2.hlsl", {"VSFullscreen", "PSBright", "PSDownsample",
@@ -243,16 +244,19 @@ void TestShaderIncludesResolve(const std::vector<std::filesystem::path>& files) 
                 continue;
             }
             const std::string target = line.substr(quote + 1, end - quote - 1);
-            std::filesystem::path resolved = path.parent_path() / target;
             std::error_code ec;
             const std::string name = path.filename().string();
-            if (target == "AG3DCommon.hlsli") {
-                resolved = path.parent_path() / ".." / "AG3DCommon.hlsli";
-            } else if (target == "../AG3DCommon.hlsli") {
-                resolved = path.parent_path() / ".." / "AG3DCommon.hlsli";
-            }
+            // HLSL resolves a quoted include against the directory of the
+            // INCLUDING file first, exactly like C. The runtime compiler
+            // (D3DCompileFromFile) has no -I search path, so an include that
+            // only resolves through the dxc -I flag is a latent startup
+            // failure even though the off-line matrix stays green.
+            const std::filesystem::path resolved =
+                path.parent_path() / target;
             Check(std::filesystem::exists(resolved, ec),
-                  name + ": #include \"" + target + "\" does not resolve");
+                  name + ": #include \"" + target +
+                      "\" does not resolve next to the including file (would "
+                      "only work through a dxc -I flag, not at runtime)");
         }
     }
 }
@@ -272,6 +276,82 @@ void TestInteractionLoopsAreClamped(const std::vector<std::filesystem::path>& fi
                   Contains(text, "(int)InteractCount.x") ||
                   Contains(text, "InteractCount"),
               name + ": interaction loop must be bounded by InteractCount");
+    }
+}
+
+// Encoding contract: the runtime compiler (D3DCompileFromFile) treats the
+// shader source as bytes in the current code page. A UTF-16/BOM file passes an
+// off-line dxc run (which sniffs the BOM) but produces garbage in the editor,
+// where CreateShaderFromFile hands the raw file to D3DCompileFromFile.
+void TestShaderSourceEncoding(const std::vector<std::filesystem::path>& files) {
+    for (const std::filesystem::path& path : files) {
+        const std::string name = path.filename().string();
+        std::ifstream file(path, std::ios::binary);
+        if (!file) {
+            Check(false, name + ": must be readable");
+            continue;
+        }
+        std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+        Check(!bytes.empty(), name + ": must not be empty");
+        if (bytes.size() >= 2 && static_cast<unsigned char>(bytes[0]) == 0xFF &&
+            static_cast<unsigned char>(bytes[1]) == 0xFE) {
+            Check(false, name + ": must be ASCII/UTF-8, not UTF-16LE (BOM FF FE)");
+        }
+        if (bytes.size() >= 3 && static_cast<unsigned char>(bytes[0]) == 0xEF &&
+            static_cast<unsigned char>(bytes[1]) == 0xBB &&
+            static_cast<unsigned char>(bytes[2]) == 0xBF) {
+            Check(false, name + ": must not carry a UTF-8 BOM");
+        }
+        Check(bytes.find('\0') == std::string::npos,
+              name + ": must not contain NUL bytes (UTF-16 or binary content)");
+    }
+}
+
+// Every #include line must be a well-formed tokenised directive. A stray
+// leading space inside the quotes, a trailing backslash (HLSL line
+// continuation) or a missing closing quote is accepted by nothing and breaks
+// the whole file - that is exactly how v22fx/ParticleV2.hlsl regressed.
+void TestShaderIncludesAreWellFormed(
+    const std::vector<std::filesystem::path>& files) {
+    for (const std::filesystem::path& path : files) {
+        const std::string name = path.filename().string();
+        std::ifstream file(path);
+        if (!file) {
+            Check(false, name + ": must be readable");
+            continue;
+        }
+        std::string line;
+        int lineNumber = 0;
+        while (std::getline(file, line)) {
+            ++lineNumber;
+            const std::size_t directive = line.find("#include");
+            if (directive == std::string::npos) {
+                continue;
+            }
+            const std::string context =
+                name + ":" + std::to_string(lineNumber);
+            const std::size_t quote = line.find('"', directive);
+            Check(quote != std::string::npos,
+                  context + ": #include must use a quoted filename");
+            if (quote == std::string::npos) {
+                continue;
+            }
+            const std::size_t end = line.find('"', quote + 1);
+            Check(end != std::string::npos,
+                  context + ": #include filename must be terminated (a trailing "
+                            "backslash turns into a line continuation)");
+            if (end == std::string::npos) {
+                continue;
+            }
+            Check(quote + 1 < end,
+                  context + ": #include filename must not be empty");
+            const std::string target = line.substr(quote + 1, end - quote - 1);
+            Check(target.find_first_of(" \t\r\n") == std::string::npos,
+                  context + ": #include filename must not contain whitespace");
+            Check(!line.empty() && line.back() != '\\',
+                  context + ": #include must not end with a backslash");
+        }
     }
 }
 
@@ -492,6 +572,8 @@ int main() {
     TestV22EntryPoints(shaders);
     TestShaderIncludesResolve(shaders);
     TestInteractionLoopsAreClamped(shaders);
+    TestShaderSourceEncoding(shaders);
+    TestShaderIncludesAreWellFormed(shaders);
     TestPhotorealWeatheringHasNoEntryPoints(shaders);
 
     TestLppeSourceContract();
