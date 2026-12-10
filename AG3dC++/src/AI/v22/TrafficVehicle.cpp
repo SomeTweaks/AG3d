@@ -250,7 +250,7 @@ void TrafficNetwork::Rebuild() {
             if (count < 2) {
                 continue;
             }
-            const std::vector<Vector3>& base = basePoints[laneIndex];
+            const std::vector<Vector3> base = basePoints[laneIndex];
             if (base.size() < 2) {
                 continue;
             }

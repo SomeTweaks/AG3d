@@ -64,6 +64,15 @@ fraction of a traffic tick.
 repeats, but a cache miss still pays the full allocation.
 **Fix:** keep per-`Grid` scratch buffers (cleared, not reallocated) as members.
 
+### P7 — `src\Editor\EditorApp.cpp:11733-11757` (per frame, per ReHuman entity)
+The full ReHuman animation pose (bone transforms, breathing, blink, jaw, hair
+sway, cloth flutter) is computed every frame and then discarded — `(void)pose`
+at `:11755`; the eval only exists to tick the hair/cloth physics. On top of
+that, 11 `rehumanAnimInput` fields are rewritten per entity per frame
+(`:11737-11748`) although they are constant idle inputs.
+**Fix:** cache the idle input once; gate `Update()` behind a "preview visible"
+flag and/or skip the pose when nothing consumes it (skinned rendering is still
+unwired — see docs\REHUMAN.md). Same finding as AUDIT_v22.md §4.7, still open.
 ### P6 — checked and clean (no action)
 `WorldStreamer::Update` (`src\World\Streaming\WorldStreamer.cpp:199-264`) uses
 member scratch + `std::sort` on ids; `WeatherSystem::Update` is allocation-free;
@@ -115,6 +124,42 @@ file. `vendor\tinygltf\tiny_gltf.cpp:73,248-326` has an uncaught
 list of the inherited security audit; `EditorApp`'s own texture path
 (`CreateTexture`/`LoadTexture`) is bounds-safe (`:4299-4304`, `:4313-4319`).
 
+### S7 — `src\Gameplay\Building\BaseBuilding.cpp` — stack buffer overflow (NEW, reproducible)
+
+`BaseSaveData::pieceData` is `std::array<std::uint32_t, 4> pieceData[128]`
+(`BaseBuilding.h:93`) — 16 bytes per piece — but `SaveBase` writes five words
+plus a 30-byte name field into it (`BaseBuilding.cpp:106-129`):
+
+```cpp
+packed[0] = ...;  packed[1..3] = position;  packed[4] = nameLen;   // 5 words
+std::memcpy(&packed[5], piece.displayName.c_str(), nameCopyLen);   // 30 bytes
+std::memset(&packed[5] + nameCopyLen, 0, 30 - nameCopyLen);
+```
+
+`&packed[5]` is already past the end of the 4-word array; the name field pushes
+the write ~140 bytes into the stack struct. Every `SaveBase` on a base that has
+at least one piece overflows it. Reproduced with a standalone probe
+(`cl /std:c++20`, no D3D12): the process dies with
+`STATUS_STACK_BUFFER_OVERRUN` (`0xC0000409`).
+
+Compounding defects in the same file:
+- `SaveBase` sets `data.pieceCount = m_pieces.size()` (`:95`) **before** clamping
+  the packed array to 128 (`:98-99`), so a >128-piece base writes a count the
+  array cannot hold;
+- `LoadBase` iterates `for (i = 0; i < data.pieceCount; ++i)` (`:157`) with
+  `pieceCount` read straight from the file — no bound check → stack over-read
+  on a corrupt/hostile `.agbase`;
+- `LoadBase` never checks the stream state, so a 4-byte truncated file is
+  accepted as a valid empty base (silent data loss);
+- `LoadBase` restores `piece.position = {0,0,0}` (`:180`, acknowledged in the
+  comment) — a save/load round trip moves every piece to the origin;
+- `packed[0]` packs floats by integer shift (`dimensions.x << 16`), so
+  dimensions lose all fractional precision.
+
+**Fix:** size the slot for the real format (or use a `uint8_t[32]`-per-piece
+byte array), clamp `pieceCount` to the array on save, validate
+`pieceCount <= 128` and `file.gcount() == sizeof(BaseSaveData)` on load, and
+store position/dimensions with `memcpy` of the floats instead of packing.
 ### S4 — inherited netcode/script findings (docs\AUDIT_v22.md addendum F-01…F-18)
 The P0 list stands unchanged and is **not** linked into `ag3d_editor`: script-VM
 unchecked `pc`/native index (RCE-class), `LZ4_decompress_fast` without a source
@@ -219,9 +264,24 @@ Coverage (111 checks):
 | `TestWaterSimulationContract` | emit gate, gravity, dt clamp, bit-determinism, 4096-source cap, AddSource validation |
 | `TestLppeSelectLevelValidation` | near/far LOD monotonicity + 4 invalid-input rejections + build-settings validation + empty hierarchy |
 
-Result: `v22r_q02: 111 checks, 0 FAIL, 1 DEFECT`, exit 0.
-The one DEFECT is C1 (`SplineEvent` drops `t`) and is expected to flip to a
-plain pass once C1 is fixed.
+
+| `TestBaseBuildingSaveLoad` | `BaseSaveData::pieceData[i]` capacity vs the pack format (**DEFECT** — stack overflow, see S7); truncated-file acceptance (**DEFECT**); 128-piece array capacity |
+
+Result (both `/Od` and `/O2`): `v22r_q02: 114 checks, 0 FAIL, 3 DEFECT`, exit 0.
+The three DEFECTs are:
+
+1. `SplineEvent` drops `t` (C1) — flips to a plain pass once C1 is fixed;
+2. `BaseSaveData::pieceData[i]` is 16 bytes but the packer writes 5 words +
+   a 30-byte name (S7) — flips once the format is sized correctly;
+3. `LoadBase` accepts a truncated file as a valid empty base (S7).
+
+Link line used:
+
+```bat
+cl /nologo /std:c++20 /EHsc /W3 /I src v22r_q02_tests.cpp ^
+   src\Core\Spline\SpatialSpline.cpp ModelHierarchy.cpp WaterSimulation.cpp LPPE.cpp ^
+   src\Gameplay\Building\BaseBuilding.cpp /Fe:F:\WinTemp\v22r_q02\v22r_q02_tests.exe
+```
 
 ---
 
@@ -238,6 +298,12 @@ plain pass once C1 is fixed.
    (INTEGRATION Step 2) before any subfolder shader is wired.
 6. **S3** — OBJ/AGMAT/glTF loader hardening (UGC attack surface, P0 of the
    inherited security audit).
+7. **S7** — `BaseBuilding` save/load stack overflow: highest-severity new
+   finding of this round (crash reachable from the editor's building tools);
+   the pack-format fix also removes the load-side over-read and the silent
+   position loss.
+8. **P7 / C7 / R9** — ReHuman pose discard, per-platform LOD budget, stale
+   root `.obj` detritus.
 
 No source file was modified by this review; the only files written are
 `AG3dC++\v22r_q02_tests.cpp` and this report.

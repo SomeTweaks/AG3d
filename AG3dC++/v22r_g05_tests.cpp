@@ -212,7 +212,7 @@ void TestPopulationSpawnerDeterminism() {
     view.up = {0.0f, 1.0f, 0.0f};
     view.farDistance = 200.0f;
 
-    auto run = [](std::uint32_t seed) {
+    auto run = [\&](std::uint32_t seed) {
         ag3d::ai::PopulationSpawner spawner({}, seed);
         spawner.Tuning() = tuning;
         std::vector<ag3d::ai::AmbientEntity> spawned;
@@ -256,7 +256,7 @@ void TestRoadNetworkDeterminism() {
         timing.greenSeconds = 6.0f;
         timing.yellowSeconds = 1.0f;
         timing.allRedSeconds = 1.0f;
-        net.AddIntersection(n1, {l0}, {l1}, timing);
+        (void)net.AddIntersection(n1, {l0}, {l1}, timing);
         ag3d::ai::RoadLane* lane = net.FindLane(l0);
         if (lane) lane->axis = ag3d::ai::LaneAxis::NorthSouth;
         return net;
@@ -421,7 +421,7 @@ void TestPhysicsDeterminism() {
         ag3d::gameplay::weapons::v22::BallisticSim sim(bt);
         sim.SetImpactProbe(flatProbe, nullptr);
         for (int shot = 0; shot < 8; ++shot) {
-            sim.Spawn({0.0f, 1.5f, static_cast<float>(shot)},
+            (void)sim.Spawn({0.0f, 1.5f, static_cast<float>(shot)},
                       {30.0f + 5.0f * shot, 2.0f, 40.0f},
                       0xBEEF00u + static_cast<std::uint32_t>(shot));
         }
@@ -583,9 +583,9 @@ void TestDataLayerDeterminism() {
     const ag3d::pcg::v22b::BuildingArchetype arch2 = ag3d::pcg::v22b::SelectArchetype(theme, rng2);
     Check(arch1 == arch2, "SelectArchetype is deterministic for the same seed");
 
-    ag3d::spline::SpatialSpline spline({{-10.0f, 0.0f, 0.0f},
-                                        {0.0f, 2.0f, 1.0f},
-                                        {10.0f, 0.0f, 0.0f}});
+    const std::vector<Vector3> splinePoints{
+        {-10.0f, 0.0f, 0.0f}, {0.0f, 2.0f, 1.0f}, {10.0f, 0.0f, 0.0f}};
+    ag3d::spline::SpatialSpline spline(std::span<const Vector3>(splinePoints.data(), splinePoints.size()));
     const Vector3 p1 = spline.Evaluate(0.37f);
     const Vector3 p2 = spline.Evaluate(0.37f);
     Check(SameVector(p1, p2), "SpatialSpline::Evaluate is pure");

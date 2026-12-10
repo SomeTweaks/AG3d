@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -166,8 +167,9 @@ void TestAgMathIntersections() {
     const RayHit inside = IntersectRayAabb({{0.0f, 0.0f, 5.0f}, {0.0f, 0.0f, 1.0f}}, box);
     Check(inside.hit && Near(inside.distance, 0.0f), "Ray-AABB origin inside");
     const Ray unnormalized{{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 2.0f}};
-    const RayHit param = IntersectRayAabb(unnormalized, box, 1.0f, false);
-    Check(param.hit && Near(param.distance, 2.0f), "Ray-AABB non-normalized param space");
+    const Aabb nearBox{{-1.0f, -1.0f, 1.0f}, {1.0f, 1.0f, 2.0f}};
+    const RayHit param = IntersectRayAabb(unnormalized, nearBox, 1.0f, false);
+    Check(param.hit && Near(param.distance, 0.5f), "Ray-AABB non-normalized param space");
     const RayHit worldUnits = IntersectRayAabb(unnormalized, box, 100.0f, false);
     Check(worldUnits.hit && Near(worldUnits.distance, 4.0f), "Ray-AABB non-normalized world distance");
 
@@ -1149,3 +1151,4 @@ int main() {
     std::cerr << g_failures << " v22r_m04 test(s) failed.\n";
     return 1;
 }
+

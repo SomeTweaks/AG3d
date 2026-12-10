@@ -45,7 +45,8 @@ void Require(bool condition, const char* expr, const char* file, int line) {
     if (!condition) {
         std::printf("FAIL: %s (%s:%d)\n", expr, file, line);
         ++g_failures;
-        std::abort();
+        g_failures++;
+        return;
     }
 }
 #define REQUIRE(cond) Require((cond), #cond, __FILE__, __LINE__)

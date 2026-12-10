@@ -17,12 +17,14 @@
 //   D4 LPPE              SelectLevel LOD monotonicity + input validation
 // -----------------------------------------------------------------------------
 #include "Core/Spline/SpatialSpline.h"
+#include "Gameplay/Building/BaseBuilding.h"
 #include "ModelHierarchy.h"
 #include "WaterSimulation.h"
 #include "LPPE.h"
 
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -205,6 +207,7 @@ static void TestSplineManyPointsAndEvents() {
 // water tools and by the open-world save path.
 // -----------------------------------------------------------------------------
 static void TestWaterSimulationContract() {
+
     WaterSimulation reference;
     reference.AddSource(Vec3(0.0f, 10.0f, 0.0f), Vec3(2.0f, 2.0f, 2.0f));
     const auto flatGround = [](float, float) { return 0.0f; };
@@ -285,6 +288,7 @@ static void TestWaterSimulationContract() {
 // inputs. Empty level tables short-circuit to 0 without validation.
 // -----------------------------------------------------------------------------
 static void TestLppeSelectLevelValidation() {
+
     LPPEMesh mesh;
     LPPELevel exact{};
     exact.maxGeometricError = 0.0f;  // LOD0: original geometry
@@ -371,14 +375,64 @@ static void TestLppeSelectLevelValidation() {
                 empty->vertices.empty(),
             "an empty hierarchy should build an empty mesh");
 }
+// D5: BaseBuilding save/load (src\Gameplay\Building\BaseBuilding.cpp). The
+// per-piece packer writes five uint32 words plus a 30-byte name field into
+// BaseSaveData::pieceData[i], which is std::array<std::uint32_t, 4> - 16 bytes
+// (:106-129 of BaseBuilding.cpp vs :93 of BaseBuilding.h). Every SaveBase with
+// a non-empty displayName therefore overflows the stack struct; the crash is
+// reproducible (STATUS_STACK_BUFFER_OVERRUN, 0xC0000409). LoadBase compounds
+// it by looping over an unvalidated pieceCount (:157) and by never checking
+// the stream state, and it restores position as {0,0,0} (:180) so a round trip
+// silently moves every piece to the origin. The checks below are static or
+// read-only; the crashing save path is deliberately not executed in-process.
+// -----------------------------------------------------------------------------
+static void TestBaseBuildingSaveLoad() {
+    namespace bb = ag3d::building;
 
+    // (a) Static capacity check: the pack format needs 5 words + 30 name bytes.
+    bb::BaseSaveData probe;
+    const std::size_t perPieceBytes = sizeof(probe.pieceData[0]);
+    const std::size_t packWords = 5;             // packed[0..4]
+    const std::size_t nameField = 30;            // packed[5..34]
+    const std::size_t requiredBytes =
+        (packWords + nameField) * sizeof(std::uint32_t);
+    Defect(perPieceBytes >= requiredBytes,
+           "BaseSaveData::pieceData[i] is 16 bytes but the packer writes 5 "
+           "words + a 30-byte name (~140 bytes) -> stack overflow on save");
+    const std::size_t pieceSlots =
+        sizeof(probe.pieceData) / sizeof(probe.pieceData[0]);
+    Require(pieceSlots == 128u, "the fixed save array should hold 128 pieces");
+
+    // (b) A truncated file must be rejected, not loaded as an empty base.
+    const std::string truncatedPath =
+        "F:\\WinTemp\\v22r_q02\\base_truncated.agbase";
+    {
+        std::ofstream truncated(truncatedPath,
+                                std::ios::binary | std::ios::trunc);
+        const char partial[4] = {1, 0, 0, 0};  // version only
+        truncated.write(partial, sizeof(partial));
+    }
+    bb::BaseBuilding fromTruncated(10);
+    Defect(!fromTruncated.LoadBase(truncatedPath),
+           "LoadBase ignores the stream state: a truncated file is accepted "
+           "as a valid empty base");
+
+    // (c) The load loop bound is not validated against the array capacity:
+    //     BaseBuilding.cpp:157 iterates `i < data.pieceCount` over
+    //     pieceData[128] with pieceCount read straight from the file. A
+    //     corrupt or hostile base file with pieceCount > 128 over-reads the
+    //     stack struct. This is not executed here (it would crash the suite);
+    //     it is pinned by code inspection and by (a) above.
+}
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     TestPerspectiveProjectionMatrix();
     TestMatrixHelpers();
     TestSplineTwoPoints();
     TestSplineManyPointsAndEvents();
     TestWaterSimulationContract();
     TestLppeSelectLevelValidation();
+    TestBaseBuildingSaveLoad();
 
     std::printf("\nv22r_q02: %d checks, %d FAIL, %d DEFECT\n", g_checks,
                 g_failures, g_defects);
