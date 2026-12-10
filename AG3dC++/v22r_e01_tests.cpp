@@ -655,7 +655,6 @@ void TestEngineSettingsLoader() {
         WriteTextFile(path, "shadows.cascade_split:\n");
         EngineSettings loaded = DefaultEngineSettings();
         bool threw = false;
-        bool reported = false;
         try {
             static_cast<void>(LoadEngineSettings(loaded, path.string()));
         } catch (const std::exception&) {
@@ -785,6 +784,7 @@ void TestObjImporter() {
 // -----------------------------------------------------------------------------
 void TestAgmatLoader() {
     using namespace ag3d::assets;
+    bool reportedAny = false;
 
     for (const char* countText : {"-1", "-2147483648", "2000000000", "2147483647"}) {
         const auto path = TempPath("e01_bad_count.agmat");

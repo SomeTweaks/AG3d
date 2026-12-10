@@ -189,10 +189,21 @@ void TestTaskFSMOneShotEventsAreConsumed() {
     Check(first.substate == NpcSubstate::Pause,
           "waypoint event should pause the patrol");
 
-    // The event is cleared after one update: without a new one the FSM must
-    // time out on its own, not re-trigger.
+    // Wait until the pause timer expires on its own (the event is one-shot).
+
+    bool leftPause = false;
+    for (int step = 0; step < 40 && !leftPause; ++step) {
+        const TaskFSMOutput out = fsm.Update(0.1f, context);
+        if (out.substate != NpcSubstate::Pause) {
+            leftPause = true;
+        }
+    }
+    Check(leftPause, "the patrol should resume after the pause timer");
+
+    // The event is cleared by the update that consumed it: without a new one
+    // the FSM must never re-enter the pause state, however long it runs.
     bool rePaused = false;
-    for (int step = 0; step < 20; ++step) {
+    for (int step = 0; step < 600; ++step) {
         const TaskFSMOutput out = fsm.Update(0.1f, context);
         if (out.substate == NpcSubstate::Pause) {
             rePaused = true;
@@ -202,7 +213,6 @@ void TestTaskFSMOneShotEventsAreConsumed() {
 }
 
 void TestPopulationSpawnerDeterminism() {
-    PopulationTuning tuning;
     tuning.pedestrianDensity = 1.0f;
     tuning.vehicleDensity = 1.0f;
     tuning.maxPedestrians = 8;
