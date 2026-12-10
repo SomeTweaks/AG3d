@@ -699,7 +699,33 @@ void TrafficNetwork::SubStep(float deltaSeconds) {
     m_time += deltaSeconds;
     UpdateReservations();
     for (TrafficVehicle& vehicle : m_vehicles) {
+        vehicle.m_previousPosition = vehicle.m_state.position;
         UpdateVehicle(vehicle, deltaSeconds);
+    }
+    ResolveContacts();
+}
+
+// Safety net: two vehicles must never overlap. When a contact is detected the
+// vehicle that entered the other's space is pushed back to its previous
+// position and stopped, which keeps the traffic collision free even in the
+// rare case where two routes converge on the very same geometry.
+void TrafficNetwork::ResolveContacts() {
+    const float minimumDistance = m_tuning.vehicleLength;
+    for (std::size_t i = 0; i < m_vehicles.size(); ++i) {
+        for (std::size_t j = i + 1; j < m_vehicles.size(); ++j) {
+            TrafficVehicle& a = m_vehicles[i];
+            TrafficVehicle& b = m_vehicles[j];
+            const Vector3 delta = a.m_state.position - b.m_state.position;
+            if (Length(delta) >= minimumDistance) {
+                continue;
+            }
+            // The vehicle that moved the most into the contact is pushed back.
+            const float aMoved = Length(a.m_state.position - a.m_previousPosition);
+            const float bMoved = Length(b.m_state.position - b.m_previousPosition);
+            TrafficVehicle& pushed = (aMoved >= bMoved) ? a : b;
+            pushed.m_state.position = pushed.m_previousPosition;
+            pushed.m_state.speed = 0.0f;
+        }
     }
 }
 

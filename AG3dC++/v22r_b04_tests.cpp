@@ -441,3 +441,385 @@ int main() {
                     "GradeTerrain rejects resolution < 2");
         }
     }
+
+    // --------------------------------------------------------------------
+    // 3. Bridge: endpoint continuity, winding, finiteness, joint continuity
+    // --------------------------------------------------------------------
+    {
+        v22::BridgeParams bp;
+        bp.start[0] = 0.0f;  bp.start[1] = 6.0f;  bp.start[2] = 0.0f;
+        bp.end[0] = 60.0f;   bp.end[1] = 7.5f;    bp.end[2] = 0.0f;
+        bp.style = v22::BridgeStyle::CableStayed;
+        bp.seed = 77u;
+        v22::BridgeResult r = v22::BridgeGenerator::Generate(bp);
+        float p0[3], p1[3];
+        r.SampleCenterline(0.0f, p0);
+        r.SampleCenterline(1.0f, p1);
+        Require(Near(p0[1], 6.0f, 1.0e-4f) && Near(p1[1], 7.5f, 1.0e-4f),
+                "bridge deck reproduces endpoint heights exactly");
+        Require(r.lod[0].TriangleCount() > r.lod[1].TriangleCount(),
+                "bridge LOD0 denser than LOD1");
+        CheckMeshWinding(r.lod[0].vertices, r.lod[0].indices,
+                         "bridge LOD0 triangles CW-front");
+        for (const v22::BridgeVertex& v : r.lod[0].vertices)
+            Require(AllFinite(v.pos, 3) && AllFinite(v.normal, 3),
+                    "bridge vertices finite");
+
+        // --- B04-BR1: the approach ramp must join the main span without a
+        // lateral flip or a vertical step.
+        {
+            const v22::BridgeParams def;
+            const float chordYaw =
+                std::atan2(def.end[0] - def.start[0], def.end[2] - def.start[2]);
+            KnownIssue(std::fabs(chordYaw - def.startYaw) > 1.0e-3f,
+                       "B04-BR1: the default BridgeParams have startYaw = 0 "
+                       "while the chord runs along +X (yaw 1.57 rad), so the "
+                       "approach ramp is built 90 degrees off the span "
+                       "(BridgeGenerator.cpp:208-211 vs the chord at :206)");
+        }
+        {
+            const float grade = 0.08f;
+            const float y0 = 6.0f;
+            const float L = std::min(y0 / grade, 80.0f);
+            const int nR0 = std::clamp(static_cast<int>(L / 4.0f), 2, 24);
+            const float sLast = -L + L * float(nR0 - 1) / float(nR0);
+            const float fyLast = y0 * (1.0f + sLast / L);
+            KnownIssue(std::fabs(y0 - fyLast) > 1.0e-3f,
+                       "B04-BR1: the last start-ramp station does not reach "
+                       "the main-span height (BridgeGenerator.cpp:239 vs the "
+                       "main span at :251) -> a vertical step at the joint");
+        }
+        {
+            v22::BridgeParams nanParams = bp;
+            nanParams.start[0] = std::nanf("");
+            v22::BridgeResult rn = v22::BridgeGenerator::Generate(nanParams);
+            bool nanVerts = false;
+            for (const v22::BridgeVertex& v : rn.lod[0].vertices)
+                if (!std::isfinite(v.pos[0])) nanVerts = true;
+            KnownIssue(nanVerts,
+                       "R2-BR1: NaN bridge endpoints emit NaN vertices "
+                       "(BridgeGenerator.cpp lacks isfinite validation)");
+        }
+    }
+
+    // --------------------------------------------------------------------
+    // 4. Interior: connectivity, determinism, envelope
+    // --------------------------------------------------------------------
+    {
+        v22::InteriorParams ip;
+        ip.footprintWidth = 26.0f;
+        ip.footprintDepth = 18.0f;
+        ip.floors = 4;
+        ip.parkingLevels = 1;
+        ip.seed = 999u;
+        v22::InteriorLayout layout = v22::InteriorGenerator::Generate(ip);
+        Require(layout.rooms.size() >= 7u * 5u, "structured floors produce rooms");
+        Require(!layout.stairs.empty() && !layout.elevators.empty(),
+                "stairs and elevator present");
+        CheckMeshWinding(layout.mesh.vertices, layout.mesh.indices,
+                         "interior triangles CW-front");
+        {
+            std::vector<std::vector<std::uint32_t>> adj(layout.rooms.size());
+            for (const v22::InteriorDoor& d : layout.doors) {
+                if (d.roomB != 0xFFFFFFFFu) {
+                    adj[d.roomA].push_back(d.roomB);
+                    adj[d.roomB].push_back(d.roomA);
+                }
+            }
+            for (int f = -ip.parkingLevels; f < ip.floors; ++f) {
+                std::vector<char> seen(layout.rooms.size(), 0);
+                std::vector<std::uint32_t> stack;
+                for (std::size_t i = 0; i < layout.rooms.size(); ++i)
+                    if (layout.rooms[i].floorIndex == f) {
+                        stack.push_back(static_cast<std::uint32_t>(i));
+                        break;
+                    }
+                Require(!stack.empty(), "floor has rooms");
+                while (!stack.empty()) {
+                    const std::uint32_t u = stack.back();
+                    stack.pop_back();
+                    if (seen[u]) continue;
+                    seen[u] = 1;
+                    for (std::uint32_t v : adj[u])
+                        if (layout.rooms[v].floorIndex == f && !seen[v])
+                            stack.push_back(v);
+                }
+                for (std::size_t i = 0; i < layout.rooms.size(); ++i)
+                    if (layout.rooms[i].floorIndex == f)
+                        Require(seen[i], "floor door graph fully connected");
+            }
+        }
+        {
+            // Small-footprint fallback: stairs must stay inside the envelope.
+            v22::InteriorParams sp = ip;
+            sp.footprintWidth = 10.0f;
+            sp.footprintDepth = 8.0f;
+            sp.parkingLevels = 0;
+            sp.emitMesh = true;
+            v22::InteriorLayout small = v22::InteriorGenerator::Generate(sp);
+            const float x0 = -sp.footprintWidth * 0.5f;
+            const float x1 = sp.footprintWidth * 0.5f;
+            bool stairOutside = false;
+            for (const v22::InteriorStairRun& run : small.stairs) {
+                const float left = std::min(run.x, run.x + run.runLength);
+                const float right = std::max(run.x, run.x + run.runLength);
+                if (left < x0 - 1.0e-3f || right > x1 + 1.0e-3f) stairOutside = true;
+            }
+            Require(!small.stairs.empty(), "small footprint still has stairs");
+            KnownIssue(stairOutside,
+                       "R2-IN1: small-footprint interior emits stairs outside "
+                       "the building envelope (InteriorGenerator.cpp:477 uses "
+                       "cores[fi].xc1 - 5.8 with xc1 == x0)");
+        }
+        {
+            v22::InteriorLayout a = v22::InteriorGenerator::Generate(ip);
+            v22::InteriorLayout c = v22::InteriorGenerator::Generate(ip);
+            Require(a.rooms.size() == c.rooms.size() &&
+                        MeshHash(a.mesh.vertices, a.mesh.indices) ==
+                            MeshHash(c.mesh.vertices, c.mesh.indices),
+                    "interior deterministic per seed");
+        }
+        Require(v22::InteriorGenerator::FloorBaseY(ip, 0) == 0.0f,
+                "floor 0 base is y=0");
+    }
+
+    // --------------------------------------------------------------------
+    // 5. StreetFurniture (v22): caps, flagged ends, degenerate splines
+    // --------------------------------------------------------------------
+    {
+        v22::StreetFurnitureParams fp;
+        fp.seed = 31337u;
+        std::vector<v22::LaneSpline> splines(2);
+        splines[0].points = {{0, 0, 0}, {200, 0, 0}};
+        splines[0].roadWidth = 9.0f;
+        splines[0].startAtIntersection = true;
+        splines[1].points = {{0, 0, 30}, {30, 0, 30}, {60, 0, 60}};
+        splines[1].roadWidth = 7.0f;
+        splines[1].endAtIntersection = true;
+        auto props = v22::StreetFurnitureGenerator::Generate(splines, fp);
+        Require(!props.empty(), "street props generated");
+        std::size_t perSpline0 = 0;
+        bool lightOnFlaggedSpline = false;
+        for (const v22::StreetProp& pr : props) {
+            Require(std::isfinite(pr.pos[0]) && std::isfinite(pr.pos[2]) &&
+                        std::isfinite(pr.yaw),
+                    "prop transforms finite");
+            if (pr.splineIndex == 0) {
+                ++perSpline0;
+                if (pr.type != v22::StreetPropKind::TrafficLight)
+                    Require(pr.arcLength >= fp.intersectionClearance - 1.0e-3f,
+                            "no props inside start intersection clearance");
+            }
+            if (pr.type == v22::StreetPropKind::TrafficLight &&
+                pr.splineIndex == 1)
+                lightOnFlaggedSpline = true;
+        }
+        Require(perSpline0 <= fp.maxPropsPerSpline,
+                "maxPropsPerSpline respected");
+        Require(lightOnFlaggedSpline, "traffic light emitted at flagged end");
+    }
+
+    // --------------------------------------------------------------------
+    // 6. PropLibrary (v22c): cap semantics, side selection, placement
+    // --------------------------------------------------------------------
+    {
+        v22c::PropPlacementParams pp;
+        pp.seed = 4242u;
+        {
+            // --- B04-PL1: maxPropsPerSpline is a PER-SPLINE bound.
+            std::vector<CityPoint> straight = {{0, 0}, {200, 0}};
+            v22c::PropPlacementParams one = pp;
+            one.maxPropsPerSpline = 32;
+            auto placed = v22c::PlacePropsAlongSpline(straight, 4.5f, one, 0u);
+            KnownIssue(placed.size() > one.maxPropsPerSpline,
+                       "B04-PL1: maxPropsPerSpline is applied per TYPE, not "
+                       "per spline, so one spline emits up to 13x the "
+                       "documented cap (PropLibrary.cpp:123-127)");
+        }
+        {
+            // --- B04-PL2: first-segment props must not be extrapolated.
+            std::vector<CityPoint> bent = {{0, 0}, {5, 0}, {5, 10}};
+            auto props = v22c::PlacePropsAlongSpline(bent, 7.0f, pp, 0u);
+            Require(!props.empty(), "bent spline places props");
+            bool behindStart = false;
+            for (const auto& pr : props) {
+                if (pr.zone != v22c::PlacedProp::Zone::AlongSpline) continue;
+                if (pr.arcLength >= 5.0f) continue;
+                // Segment 0 runs from (0,0) to (5,0): z must stay 0.
+                if (pr.position[2] < -1.0e-2f) behindStart = true;
+            }
+            KnownIssue(behindStart,
+                       "B04-PL2: props with arc length < arc[1] are "
+                       "extrapolated backwards off segment 0 "
+                       "(PropLibrary.cpp:53-66 starts the search at lo = 1)");
+        }
+        {
+            // --- B04-PL3: the side must be per spline (alternating).
+            std::vector<CityPoint> straight = {{0, 0}, {200, 0}};
+            v22c::PropPlacementParams two = pp;
+            two.maxPropsPerSpline = 128;
+            std::size_t plus[3] = {0, 0, 0};
+            for (std::uint32_t si = 0; si < 3; ++si) {
+                auto props =
+                    v22c::PlacePropsAlongSpline(straight, 4.5f, two, si);
+                for (const auto& pr : props) {
+                    if (pr.type != CityStreetPropType::Lamppost) continue;
+                    if (pr.position[2] > 0.0f) ++plus[si];
+                }
+            }
+            KnownIssue(plus[0] > 0 && plus[1] > 0 && plus[2] > 0,
+                       "B04-PL3: SideForType ignores the spline index "
+                       "(PropLibrary.cpp:79-84), so every spline places a "
+                       "given prop type on the SAME side - the documented "
+                       "side alternation never happens");
+        }
+        {
+            // --- B04-PL4: maxLateralOffset must be honoured.
+            std::vector<CityPoint> straight = {{0, 0}, {200, 0}};
+            v22c::PropPlacementParams tight = pp;
+            tight.maxLateralOffset = 1.0f;
+            auto props = v22c::PlacePropsAlongSpline(straight, 4.5f, tight, 0u);
+            float worst = 0.0f;
+            for (const auto& pr : props)
+                worst = std::max(worst, std::fabs(pr.position[2]));
+            KnownIssue(worst > tight.maxLateralOffset + 1.0e-3f,
+                       "B04-PL4: maxLateralOffset is not a hard cap - "
+                       "max(cat.clearance, ...) overrides it "
+                       "(PropLibrary.cpp:143-144)");
+        }
+        {
+            // Global cap holds.
+            std::vector<CityRoadSegment> roads;
+            for (int i = 0; i < 800; ++i) {
+                CityRoadSegment seg;
+                seg.start = {float(i) * 12.0f, 0.0f};
+                seg.end = {float(i) * 12.0f + 10.0f, 0.0f};
+                seg.width = 6.0f;
+                roads.push_back(seg);
+            }
+            CityRoadGridSettings gs;
+            gs.seed = 5u;
+            auto all = v22c::GenerateStreetProps(roads, {}, gs);
+            Require(all.size() <= 4096u,
+                    "GenerateStreetProps respects 4096 cap");
+        }
+    }
+
+    // --------------------------------------------------------------------
+    // 7. v22b theming: tables, district echo, profile lookup
+    // --------------------------------------------------------------------
+    {
+        std::string err;
+        Require(ValidateThemingTables(err), "theming tables validate");
+        Require(ValidateProfiles(err), "style profiles validate");
+        {
+            const DistrictTheme& theme =
+                ThemeForDistrict(DistrictType::MidtownShops);
+            float sum = 0.0f;
+            for (float w : theme.archetypeWeights) sum += w;
+            Require(Near(sum, 1.0f, 1.0e-3f), "Midtown weights sum to 1");
+            // Weighted sampling must reproduce the table.
+            const std::uint32_t draws = 20000u;
+            std::vector<std::uint32_t> hits(theme.archetypeWeights.size(), 0);
+            for (std::uint32_t i = 0; i < draws; ++i) {
+                DeterministicRng rng(HashCombine(12345u, i));
+                const auto pick =
+                    static_cast<std::size_t>(SelectArchetype(theme, rng));
+                Require(pick < hits.size(), "archetype in range");
+                if (pick < hits.size()) ++hits[pick];
+            }
+            bool biased = false;
+            for (std::size_t i = 0; i < hits.size(); ++i) {
+                const float expected = theme.archetypeWeights[i] * float(draws);
+                if (expected < 1.0f) continue;
+                const float got = float(hits[i]);
+                if (got < expected * 0.7f || got > expected * 1.3f) biased = true;
+            }
+            KnownIssue(biased,
+                       "R2-DT2: SelectArchetype distribution does not match "
+                       "the theme weights");
+        }
+        {
+            // --- B04-DT1: the returned theme must carry the requested
+            // district, and the profile skew must not be diluted.
+            const DistrictTheme& base =
+                ThemeForDistrict(DistrictType::MidtownShops);
+            const StyleProfile& prof = ProfileById(StyleProfileId::NightCity);
+            DistrictTheme applied =
+                ApplyProfileToDistrict(base, prof, 5u, DistrictType::Beachfront);
+            KnownIssue(applied.district != DistrictType::Beachfront,
+                       "B04-DT1: ApplyProfileToDistrict ignores the "
+                       "`district` argument - out.district stays the BASE "
+                       "theme's district (CityStyleProfile.cpp:240 copies "
+                       "baseTheme wholesale)");
+            const float baseDeco = base.archetypeWeights[9];
+            const float appliedDeco = applied.archetypeWeights[9];
+            KnownIssue(std::fabs(appliedDeco - baseDeco) < 1.0e-4f,
+                       "B04-DT1: the profile archetype skew is multiplied by "
+                       "variationStrength (CityStyleProfile.cpp:246), so a "
+                       "profile with a strong signature barely changes the "
+                       "mix");
+        }
+        {
+            // --- B04-DT2: a profile-name miss must be detectable.
+            const StyleProfile& miss = ProfileByName("no-such-profile");
+            KnownIssue(miss.id != static_cast<StyleProfileId>(kStyleProfileCount) &&
+                            miss.name.empty(),
+                       "B04-DT2: ProfileByName returns a default-constructed "
+                       "profile on a miss (id == MiamiVice, empty name) "
+                       "instead of an invalid sentinel "
+                       "(CityStyleProfile.cpp:170-172)");
+        }
+        DeterministicRng r1(7u), r2(7u);
+        for (int i = 0; i < 32; ++i)
+            Require(SelectArchetype(ThemeForDistrict(DistrictType::MidtownShops),
+                                    r1) ==
+                        SelectArchetype(ThemeForDistrict(DistrictType::MidtownShops),
+                                        r2),
+                    "archetype selection deterministic");
+        Require(static_cast<unsigned>(DistrictByName("no-such-district")) ==
+                    kDistrictCount,
+                "unknown district returns invalid sentinel");
+        Require(ProfileByName("nightcity").id == StyleProfileId::NightCity,
+                "profile lookup is case-insensitive");
+    }
+
+    // --------------------------------------------------------------------
+    // 8. AGSC round-trip of a v22-style building
+    // --------------------------------------------------------------------
+    {
+        const std::filesystem::path path =
+            std::filesystem::temp_directory_path() / "ag3d_v22r_b04.agsc";
+        core::SceneDocument doc;
+        core::SceneBuilding b;
+        b.style = 13;  // DistrictStyle::Brutalist (v22 appended)
+        b.seed = 12u;
+        b.floors = 6;
+        b.footprintWidth = 30.0f;
+        b.footprintDepth = 26.0f;
+        b.litFraction = 0.5f;
+        doc.buildings.push_back(b);
+        std::string err;
+        Require(core::SaveScene(doc, path, err), "v22-style scene saves");
+        core::SceneDocument loaded;
+        Require(core::LoadScene(loaded, path, err),
+                "v22-style scene reloads (AGSC v4 style bound >= 13)");
+        Require(loaded.buildings.size() == 1u &&
+                    loaded.buildings[0].style == 13u &&
+                    loaded.buildings[0].floors == 6,
+                "v22 building round-trips");
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+    }
+
+    // --------------------------------------------------------------------
+    // Summary
+    // --------------------------------------------------------------------
+    std::cout << "known bugs still present: " << g_known << '\n';
+    if (g_failures == 0) {
+        std::cout << "v22r_b04_tests: all assertions passed\n";
+        return 0;
+    }
+    std::cout << "v22r_b04_tests: " << g_failures << " FAILURES\n";
+    return 1;
+}

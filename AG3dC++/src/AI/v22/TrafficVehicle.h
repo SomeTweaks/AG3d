@@ -251,6 +251,7 @@ private:
     float m_reservationHoldTime = 0.0f;  // seconds the junction is held
     Vector3 m_releaseCenter{};           // centre of the junction being left
     float m_releaseRadius = 0.0f;        // radius of the junction being left
+    Vector3 m_previousPosition{};        // position before the last step
     std::uint32_t m_heldIntersection = kInvalidLane;     // owned junction
     std::uint32_t m_requestedIntersection = kInvalidLane; // queued junction
     std::uint32_t m_releaseIntersection = kInvalidLane;   // junction being left
@@ -363,6 +364,7 @@ private:
     void SubStep(float deltaSeconds);
     void UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds);
     void UpdateReservations();
+    void ResolveContacts();
     void UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo& leader);
     [[nodiscard]] std::uint32_t ChooseSuccessor(const TrafficVehicle& vehicle,
                                                 std::uint32_t lane) const noexcept;
