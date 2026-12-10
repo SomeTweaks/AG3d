@@ -142,6 +142,8 @@ VSOut VSMain(VSIn input)
     output.tint = float3(1.0f, 1.0f, 1.0f);
     return output;
 }
+
+#ifdef REHUMAN_CROWD_INSTANCED
 // ---------------------------------------------------------------------------
 // Crowd vertex shader: one instance per character, world matrix and bone atlas
 // sourced from textures. The vertex layout is unchanged from the skinned hero
@@ -172,16 +174,6 @@ VSOut VSCrowdMain(VSIn input, uint instanceId : SV_InstanceID)
     return output;
 }
 #endif
-
-// ---------------------------------------------------------------------------
-// Light path shared by the hero and the crowd pixel shader.
-// `CrowdSkin` below inlines the crowd variants instead of forking the whole
-// material, so a crowd and a hero lit by the same sun agree on colour.
-// ---------------------------------------------------------------------------
-float SkinV2ShadowHero(float3 worldPosition, float3 normal)
-{
-    return SkinV2_Shadow(worldPosition, normal);
-}
 
 #ifdef REHUMAN_CROWD_LOD
 // ---------------------------------------------------------------------------
@@ -247,9 +239,10 @@ float4 PSCrowdMain(VSOut input) : SV_TARGET
     // One specular lobe instead of two: skin plus a flattened oil layer.
     float roughness = lerp(Extra.x, Extra.x * 0.32f + 0.04f, wet);
     roughness = clamp(roughness, 0.08f, 1.0f);
+    const float NdotH = saturate(dot(normal, halfVector));
     const float a = max(roughness * roughness, 1.0e-3f);
     const float a2 = a * a;
-    const float denom = NdotH2(normal, halfVector) * (a2 - 1.0f) + 1.0f;
+    const float denom = NdotH * NdotH * (a2 - 1.0f) + 1.0f;
     const float D = a2 / max(3.14159265f * denom * denom, 1.0e-7f);
     const float k = a * 0.5f;
     const float vis = (NdotL / (NdotL * (1.0f - k) + k)) *
