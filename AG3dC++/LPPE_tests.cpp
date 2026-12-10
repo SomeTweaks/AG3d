@@ -178,13 +178,15 @@ int main()
     Require(sourceIndexCount / 3 == 1000000);
     const std::shared_ptr<LPPEMesh> largeMesh =
         LPPEBuilder::BuildFromModelHierarchy(millionTriangleHierarchy);
-    Require(largeMesh->levels.size() == 2);
-    Require(largeMesh->levels.front().indexCount == 0);
+    // v22 fix: the empty placeholder levels[0] was removed from LPPE.cpp, so a
+    // large mesh now has exactly one (coarse) level which is also the front.
+    Require(largeMesh->levels.size() == 1);
+    Require(largeMesh->levels.front().indexCount > 0);
     Require(largeMesh->levels.back().indexCount > 0);
     Require(largeMesh->levels.back().indexCount / 3 <= 200000);
     Require(largeMesh->levels.back().indexCount / 3 > 10000);
     Require(millionTriangleHierarchy.subMeshes.front().cpuIndices.size() ==
             sourceIndexCount);
     Require(largeMesh->SelectLevel(1.0f, 1.04719755f, 1080.0f, 1.5f) == 0);
-    Require(largeMesh->SelectLevel(100000.0f, 1.04719755f, 1080.0f, 1.5f) == 1);
+    Require(largeMesh->SelectLevel(100000.0f, 1.04719755f, 1080.0f, 1.5f) == 0);
 }

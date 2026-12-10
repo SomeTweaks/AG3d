@@ -16,7 +16,7 @@ verified by reading the file, not by grep output alone.
 **Reproduced result** (`cl /std:c++20 /EHsc /W3`, `/O2` and `/Od`):
 
 ```
-v22r_r02: 31 checks, 0 FAIL, 9 DEFECT
+v22r_r02: 33 checks, 0 FAIL, 10 DEFECT
 ```
 
 ---
@@ -229,6 +229,29 @@ The r01 review document exists but is empty, so this round has no r01 baseline
 to inherit from; the numbering of the r-series should be kept contiguous.
 **Fix:** either write r01 or start the next round from r02 explicitly.
 
+### C5 - `src\Gameplay\Weapons\v22\WeaponTuningV22.cpp:230-312` (NEW, latent)
+The `(data, size)` readers ignore `size` as soon as `FindValue` has located the
+key: `ReadText` (`:240-248`) scans `value[length]` for a `\0`/`\n` with no
+`data + size` bound, and `ReadFloat`/`ReadInt` (`:260`, `:274`) hand the pointer
+to `strtof`/`strtol`, which also read until a terminator. The API is therefore
+only safe when the caller passes a NUL-terminated buffer - every current caller
+does (`v22h_weapons_tests.cpp:1198`, `v22r_c23_tests.cpp:278`, `v22r_d10_tests.cpp:269`
+all pass `std::string`), so this is latent rather than live, but the signature
+promises a sized buffer it does not honour. Reviewed, not reproduced (a reproducer
+would have to read out of bounds by construction).
+**Fix:** clamp every scan to `data + size` (or assert a terminator in the two
+`Deserialize*` entry points).
+
+### C6 - `src\Gameplay\Weapons\v22\WeaponTuningV22.cpp:778-781` (NEW, reproducible)
+`DeserializeWeaponDef` accepts any buffer that merely starts with the magic
+header and returns a default-filled `WeaponArchetypeDef` - a truncated or
+partially-written `.weapon` file is indistinguishable from a valid one. The
+current suite even pins that behaviour (`v22h_weapons_tests.cpp:1220`: "header
+only: defaults"). Reproduced by `TestWeaponDefHeaderOnly`.
+**Fix:** require the mandatory keys (at least `id` and `name`) and return false
+when they are missing, or add an explicit "defaults applied" out-flag so callers
+can warn.
+
 ---
 
 ## 4. Tests added this round
@@ -246,12 +269,13 @@ cl /nologo /std:c++20 /EHsc /W3 /O2 /I src /I src\Core\Math ^
    src\World\Map\InteractiveWorldMap.cpp ^
    src\Core\ProjectSerializer\ProjectSerializer.cpp ^
    src\Gameplay\Building\BaseBuilding.cpp ^
+   src\Gameplay\Weapons\v22\WeaponTuningV22.cpp ^
    vendor\tinygltf\tiny_gltf.cpp ^
    /Fe:F:\WinTemp\v22r_r02_tests.exe
 F:\WinTemp\v22r_r02_tests.exe
 ```
 
-Coverage (31 checks, 9 DEFECT, 0 FAIL):
+Coverage (33 checks, 10 DEFECT, 0 FAIL):
 
 | Test | Pins |
 |---|---|
@@ -264,10 +288,11 @@ Coverage (31 checks, 9 DEFECT, 0 FAIL):
 | `TestProjectSerializerArchive` | PASS: v2 section table, corrupt range rejected, unknown version rejected, legacy v1 loadable |
 | `TestBaseBuildingTruncated` | S4: truncated `.agbase` loads (**DEFECT**) |
 | `TestBaseBuildingPieceSlotCapacity` | S4: 4-word slot vs the pack format (**DEFECT**) |
+| `TestWeaponDefHeaderOnly` | C6: header-only weapon def accepted as valid (**DEFECT**) + def round-trip |
 
-The nine DEFECTs are S1 x1 (index validation), S2 x2, S3 x3, S4 x3 - each flips
-to a plain pass once its fix lands. `Result: 31 checks, 0 FAIL, 9 DEFECT`,
-exit code 0.
+The ten DEFECTs are S1 x2 (index validation, quad/slash faces), S2 x2, S3 x3,
+S4 x2, C6 x1 - each flips to a plain pass once its fix lands.
+`Result: 33 checks, 0 FAIL, 10 DEFECT`, exit code 0.
 
 ---
 
@@ -285,3 +310,19 @@ exit code 0.
    back-off) - the two remaining per-frame CPU costs.
 7. **P2/P3/P4/P5/P6** - inherited round-17 perf items, cheapest first (P3 is a
    one-word `continue` -> `break`).
+
+---
+
+## 6. Rounds performed this session (short summary)
+
+| Round | Scope | Outcome |
+|---|---|---|
+| dump pass | `dump1.txt` (46 626), `dump2.txt` (49 059), `dump3.txt` (51 731) | engine sections read; stock Dear ImGui (`imgui*.{h,cpp}`, `imstb_*`, `imgui_internal.h`) treated as third-party and only skimmed for engine-side edits |
+| 18 (PERF) | `src\` + `src\Editor\`, one file per step | 10 findings: P1-P6 inherited-and-still-open, P7-P10 new (double mesh copy on AGPAK load, OBJ tokeniser cost, icon O(n) lookups, height-texture retry storm) |
+| 2 (security) | asset loaders, serializers, frame-index coupling | S1-S4 reproduced (OBJ face indices, `.agmat`, `.map`, `.agbase`), S5 new (uncoupled `kFrameCount`/`kBackBufferCount`), S6 inherited P0 list restated |
+| 3+ (correctness) | physics stubs, loader contracts, process | C1-C6, of which C2/C3/C5/C6 new; C4 flags the empty `REVIEW_v22_r01.md` |
+
+Nothing was fixed in code: the two deliverables are `v22r_r02_tests.cpp`
+(33 checks / 10 DEFECT / 0 FAIL, exit 0) and this report.
+
+

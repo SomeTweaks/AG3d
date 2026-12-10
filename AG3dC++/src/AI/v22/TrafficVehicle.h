@@ -110,6 +110,9 @@ struct TrafficTuning {
     float intersectionApproachDistance = 26.0f;
     float intersectionStopOffset = 2.0f;
     float intersectionClearDistance = 8.0f;
+    // A vehicle that holds an intersection but is stuck behind queued traffic
+    // hands the junction back after this many seconds.
+    float intersectionHoldTimeout = 12.0f;
 
     // --- lane change -------------------------------------------------------
     bool enableLaneChanges = true;
@@ -246,6 +249,7 @@ private:
     float m_lateralRate = 0.0f;      // d(cross track error)/dt
     float m_changeDuration = 1.0f;
     float m_exitDistance = 0.0f;     // distance travelled since leaving I
+    float m_reservationHoldTime = 0.0f;  // seconds the junction is held
     std::uint32_t m_heldIntersection = kInvalidLane;     // owned junction
     std::uint32_t m_requestedIntersection = kInvalidLane; // queued junction
     std::uint32_t m_laneNumber = 0;  // lane number continuity across junctions

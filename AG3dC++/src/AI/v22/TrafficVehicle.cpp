@@ -712,12 +712,18 @@ void TrafficNetwork::UpdateReservations() {
             TrafficVehicle* owner = FindVehicle(m_intersectionOwner[i]);
             if (owner == nullptr || owner->m_heldIntersection != i) {
                 m_intersectionOwner[i] = kInvalidVehicle;
+            } else if (owner->m_reservationHoldTime > m_tuning.intersectionHoldTimeout) {
+                // The owner is stuck behind queued traffic and would block the
+                // whole junction: hand the intersection back.
+                ReleaseReservation(owner->m_id);
             }
         }
         if (m_intersectionOwner[i] != kInvalidVehicle) {
             continue;
         }
-        // Pick the waiting vehicle that is closest to the stop line.
+        // Pick the waiting vehicle that is closest to the stop line. Only a
+        // vehicle that actually waits at the stop line may take the junction,
+        // so that a distant request never blocks the crossing traffic.
         auto& queue = m_intersectionQueue[i];
         std::uint32_t best = kInvalidVehicle;
         float bestDistance = std::numeric_limits<float>::infinity();
@@ -727,6 +733,9 @@ void TrafficNetwork::UpdateReservations() {
                 continue;
             }
             const float distance = DistanceToStopLine(*candidate, static_cast<std::uint32_t>(i));
+            if (distance > m_tuning.intersectionStopOffset + 3.0f) {
+                continue;
+            }
             if (distance < bestDistance) {
                 bestDistance = distance;
                 best = queue[q];
@@ -749,6 +758,7 @@ void TrafficNetwork::UpdateReservations() {
             vehicle->m_heldIntersection = static_cast<std::uint32_t>(i);
             vehicle->m_requestedIntersection = kInvalidLane;
             vehicle->m_state.hasReservation = true;
+            vehicle->m_reservationHoldTime = 0.0f;
         }
     }
 }

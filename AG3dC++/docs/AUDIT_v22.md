@@ -2956,3 +2956,18 @@ int main() {
 End of Gameplay v22 audit append (u04).
 
 
+
+## 10. Round 2 security scan (code already read)
+
+Scope: security-relevant surface in files already read (all 3 dumps plus the 20 gameplay files). No new files were opened for this scan.
+
+**SEC-01 — Uncapped length fields in map deserialization (denial of service, MEDIUM)**
+- F:\AG3D\AG3dC++\src\World\Map\InteractiveWorldMap.cpp:88-89: count is read from the file and passed directly to m_icons.resize(count) with no upper bound.
+- InteractiveWorldMap.cpp:91-94: labelLen is read from the file and passed directly to m_icons[i].label.resize(labelLen) with no upper bound.
+- A hostile .agw map file with a huge count or labelLen triggers a large allocation (std::bad_alloc / memory exhaustion).
+- Note: idLen is correctly capped at line 98 (1 MiB) and is length-prefixed, so the raw sizeof(std::string) id read observed in dump3 is fixed; only count and labelLen remain uncapped.
+- Fix: cap count and labelLen (mirror the idLen cap at line 98) and validate f.read results / stream state.
+
+- No source file was modified; this is the only file written.
+
+End of Round 2 security scan. Audit rounds exhausted for the code read in this session. |
