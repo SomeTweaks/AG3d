@@ -561,3 +561,230 @@ void TestSpatialSpline() {
     Check(Near3(pairSpline.Evaluate(0.0f), points[0], 1.0e-4f), "two-point spline starts at P0");
     Check(Near3(pairSpline.Evaluate(1.0f), points[1], 1.0e-4f), "two-point spline ends at P1");
 }
+// ---------------------------------------------------------------------------
+// SceneSerializer (Core)
+// ---------------------------------------------------------------------------
+ag3d::core::SceneDocument MakeTestScene() {
+    using namespace ag3d::core;
+    SceneDocument doc;
+    doc.terrain.width = 64.0f;
+    doc.terrain.depth = 64.0f;
+    doc.terrain.heightScale = 1.5f;
+    doc.terrain.resolution = 4;
+    doc.terrain.heightmap = {0.0f, 0.5f, 1.0f, 1.5f, 0.25f, 0.75f, 1.25f, 1.75f,
+                             2.0f, 2.5f, 3.0f, 3.5f, -1.0f, -0.5f, 0.25f, 0.75f};
+
+    doc.water.exists = false;
+    doc.water.level = 0.25f;
+
+    doc.cameraPosition = {1.0f, 2.0f, 3.0f};
+    doc.cameraYaw = 0.5f;
+    doc.cameraPitch = -0.2f;
+
+    SceneEntity first;
+    first.name = "Barrel";
+    first.sourcePath = "assets/barrel.obj";
+    first.albedoPath = "assets/barrel diffuse.png";
+    first.kind = "prop";
+    first.position = {1.0f, 0.0f, 2.0f};
+    first.rotation = {0.0f, 45.0f, 0.0f};
+    first.scale = {1.0f, 1.0f, 1.0f};
+    first.visible = true;
+    first.audioRadius = 3.5f;
+    first.hasMaterialContainer = true;
+    first.containerCapacity = 10.0f;
+    first.containerFill = 2.5f;
+    first.containerType = 1;
+    first.pourAngleThreshold = 60.0f;
+    doc.entities.push_back(first);
+
+    SceneEntity second;
+    second.name = "Lamp";
+    second.kind = "light";
+    second.position = {4.0f, 3.0f, 5.0f};
+    second.visible = false;
+    doc.entities.push_back(second);
+
+    SceneRoadSpline road;
+    road.name = "MainSt";
+    road.points = {{{0.0f, 0.0f, 0.0f}, 7.5f, 0.0f},
+                   {{0.0f, 0.0f, 50.0f}, 7.5f, 0.0f},
+                   {{0.0f, 0.0f, 100.0f}, 4.5f, 1.0f}};
+    doc.roads.push_back(road);
+
+    SceneCityLot lot;
+    lot.name = "LotA";
+    lot.boundary = {{0.0f, 0.0f}, {10.0f, 0.0f}, {10.0f, 15.0f}, {0.0f, 15.0f}};
+    lot.frontDirection = {1.0f, 0.0f};
+    lot.boundsMinimum = {0.0f, 0.0f};
+    lot.boundsMaximum = {10.0f, 15.0f};
+    lot.districtType = 2;
+    doc.cityLots.push_back(lot);
+
+    doc.assetArchives.push_back("props.apak");
+
+    doc.cityBoundary = {{0.0f, 0.0f}, {100.0f, 0.0f}, {100.0f, 100.0f}, {0.0f, 100.0f}};
+    doc.cityBoundaryClosed = true;
+    doc.cityGridSpacing = 100.0f;
+    doc.cityGridAngle = 0.3f;
+    doc.cityLineJitter = 2.0f;
+    doc.citySidewalkWidth = 2.5f;
+    doc.cityShoulderWidth = 5.0f;
+    doc.cityAvenueEvery = 4;
+    doc.cityLotsPerBlockSide = 3;
+    doc.cityGridSeed = 1337;
+    doc.cityDistrictType = 1;
+
+    SceneTrafficLaneNode n0{{0.0f, 0.0f}, 0xFFFFFFFFu, true};
+    SceneTrafficLaneNode n1{{10.0f, 0.0f}, 0u, false};
+    SceneTrafficLaneNode n2{{20.0f, 5.0f}, 0xFFFFFFFFu, false};
+    doc.trafficLaneNodes = {n0, n1, n2};
+
+    SceneTrafficLaneSpline lane;
+    lane.fromNode = 0;
+    lane.toNode = 1;
+    lane.roadType = 2;
+    lane.turn = true;
+    lane.points = {{0.0f, 0.0f}, {5.0f, 0.5f}, {10.0f, 0.0f}};
+    doc.trafficLaneSplines.push_back(lane);
+
+    SceneBuilding building;
+    building.style = 5;
+    building.seed = 42;
+    building.position = {12.0f, 0.0f, 34.0f};
+    building.yawRadians = 0.1f;
+    building.footprintWidth = 12.0f;
+    building.footprintDepth = 9.0f;
+    building.floors = 3;
+    building.litFraction = 0.6f;
+    building.impacts = {{{1.0f, 2.0f, 3.0f, 0.5f, 10.0f}, {4.0f, 5.0f, 6.0f, 0.7f, 20.0f}}};
+    doc.buildings.push_back(building);
+
+    return doc;
+}
+
+void TestSceneSerializerRoundTrip() {
+    using namespace ag3d::core;
+    const SceneDocument doc = MakeTestScene();
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "ag3d_m04_scene.agsc";
+
+    std::string error;
+    Check(SaveScene(doc, path, error), "SaveScene succeeds");
+    Check(error.empty(), "SaveScene leaves error empty on success");
+
+    SceneDocument loaded;
+    Check(LoadScene(loaded, path, error), "LoadScene succeeds");
+    Check(error.empty(), "LoadScene leaves error empty on success");
+
+    Check(loaded.terrain.resolution == 4, "terrain resolution round-trips");
+    Check(loaded.terrain.heightmap.size() == 16, "heightmap size round-trips");
+    Check(std::memcmp(loaded.terrain.heightmap.data(), doc.terrain.heightmap.data(),
+                      sizeof(float) * 16) == 0,
+        "heightmap floats round-trip bit-exact");
+    Check(loaded.entities.size() == 2, "entity count round-trips");
+    Check(loaded.entities[0].name == "Barrel" && loaded.entities[0].kind == "prop",
+        "entity strings round-trip");
+    Check(loaded.entities[0].containerType == 1 && loaded.entities[0].hasMaterialContainer &&
+              Near(loaded.entities[0].containerCapacity, 10.0f) &&
+              Near(loaded.entities[0].containerFill, 2.5f),
+        "entity container fields round-trip");
+    Check(loaded.entities[1].visible == false, "entity visibility round-trips");
+    Check(loaded.roads.size() == 1 && loaded.roads[0].points.size() == 3 &&
+              loaded.roads[0].points[2].width == 4.5f,
+        "road spline round-trips");
+    Check(loaded.cityLots.size() == 1 && loaded.cityLots[0].districtType == 2 &&
+              loaded.cityLots[0].boundary.size() == 4,
+        "city lot round-trips");
+    Check(loaded.assetArchives.size() == 1 && loaded.assetArchives[0] == "props.apak",
+        "asset archives round-trip");
+    Check(loaded.cityBoundary.size() == 4 && loaded.cityBoundaryClosed, "city boundary round-trips");
+    Check(Near(loaded.cityGridAngle, 0.3f) && loaded.cityGridSeed == 1337, "city grid settings round-trip");
+    Check(loaded.trafficLaneNodes.size() == 3 && loaded.trafficLaneSplines.size() == 1 &&
+              loaded.trafficLaneSplines[0].fromNode == 0 && loaded.trafficLaneSplines[0].toNode == 1 &&
+              loaded.trafficLaneSplines[0].points.size() == 3,
+        "traffic lanes round-trip");
+    Check(loaded.buildings.size() == 1 && loaded.buildings[0].impacts.size() == 2 &&
+              std::memcmp(loaded.buildings[0].impacts[1].data(), doc.buildings[0].impacts[1].data(),
+                          sizeof(float) * 5) == 0,
+        "buildings and impacts round-trip");
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
+void TestSceneSerializerCorruption() {
+    using namespace ag3d::core;
+    const SceneDocument doc = MakeTestScene();
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "ag3d_m04_scene_corrupt.agsc";
+    std::string error;
+    std::error_code ec;
+    Check(SaveScene(doc, path, error), "corruption fixture saved");
+
+    std::vector<std::uint8_t> bytes;
+    {
+        std::ifstream in(path, std::ios::binary);
+        Check(static_cast<bool>(in), "corruption fixture readable");
+        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    Check(bytes.size() >= 20, "scene file has at least header size");
+
+    const std::filesystem::path badMagic = path.string() + ".magic";
+    {
+        std::vector<std::uint8_t> copy = bytes;
+        copy[0] ^= 0xFF;
+        std::ofstream out(badMagic, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(copy.data()), static_cast<std::streamsize>(copy.size()));
+    }
+    SceneDocument sink;
+    Check(!LoadScene(sink, badMagic, error), "bad magic rejected");
+    std::filesystem::remove(badMagic, ec);
+
+    const std::filesystem::path truncated = path.string() + ".trunc";
+    {
+        std::vector<std::uint8_t> copy(bytes.begin(), bytes.begin() + 10);
+        std::ofstream out(truncated, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(copy.data()), static_cast<std::streamsize>(copy.size()));
+    }
+    Check(!LoadScene(sink, truncated, error), "truncated header rejected");
+    std::filesystem::remove(truncated, ec);
+
+    const std::filesystem::path badVersion = path.string() + ".ver";
+    {
+        std::vector<std::uint8_t> copy = bytes;
+        copy[8] = 99; // version u32 lives right after the 8-byte magic
+        std::ofstream out(badVersion, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(copy.data()), static_cast<std::streamsize>(copy.size()));
+    }
+    Check(!LoadScene(sink, badVersion, error), "unsupported version rejected");
+    std::filesystem::remove(badVersion, ec);
+
+    const std::filesystem::path badSize = path.string() + ".size";
+    {
+        std::vector<std::uint8_t> copy = bytes;
+        copy[12] ^= 0x01; // payload size u64 low byte
+        std::ofstream out(badSize, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(copy.data()), static_cast<std::streamsize>(copy.size()));
+    }
+    Check(!LoadScene(sink, badSize, error), "payload size mismatch rejected");
+    std::filesystem::remove(badSize, ec);
+
+    // Single-bit corruption inside a float payload loads silently today:
+    // AGSC carries no integrity checksum.
+    const std::filesystem::path flipped = path.string() + ".flip";
+    {
+        std::vector<std::uint8_t> copy = bytes;
+        copy[20] ^= 0x01; // first payload byte: low byte of terrain.width
+        std::ofstream out(flipped, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(copy.data()), static_cast<std::streamsize>(copy.size()));
+    }
+    SceneDocument corrupt;
+    const bool corruptLoaded = LoadScene(corrupt, flipped, error);
+    if (corruptLoaded) {
+        KnownIssue(corrupt.terrain.width != doc.terrain.width,
+            "SSER-8 (open): single-bit corruption of a float loads silently - AGSC has no integrity checksum");
+    } else {
+        Check(true, "corrupted scene rejected (checksum present)");
+    }
+    std::filesystem::remove(flipped, ec);
+    std::filesystem::remove(path, ec);
+}
+

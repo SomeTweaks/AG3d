@@ -244,3 +244,15 @@ Net: an attacker who controls any one of {asset, script, cloud response, update 
 - Script VM: load a `.sco` whose first instruction is `OP_NATIVE` with `imm = 0xFFFF`; assert the thread faults with `THREAD_SCRIPT_ERROR` instead of calling through an OOB pointer.
 - ASan/UBSan build of the asset import path; fuzz OBJ/AGMAT.
 
+  
+  
+============================================================  
+ROUND 2 - Fresh-eyes review of AG3dC++ source tree (2026-12-10)  
+============================================================  
+  
+Scope: Full src\ tree in AG3dC++ (assets, core, world, pcg, renderer, etc.)  
+Method: Manual line-by-line audit of security-relevant code paths.  
+  
+NOTE: The original SECURITY AUDIT (lines 1-246) covered a larger codebase  
+(game\network, game\script, game\security, Othersource\src\dev_ng\rage).  
+This review covers the AG3dC++ subset actually present in the workspace. 

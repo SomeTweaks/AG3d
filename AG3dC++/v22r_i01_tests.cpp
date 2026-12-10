@@ -68,3 +68,4 @@ void test_lz4_decompress_bounds() {
     uint8_t good_src[3] = {0, 10, 0};
     assert(decompress_safe(good_src, 3, dst, sizeof(dst)));
 }
+\n// ============================================================\n// F-03: Format-string-as-data prevention\n// ============================================================\nvoid test_format_string_safety() {\n    char buf[64];\n    const char* user_input = " "%s%n%s;\n    snprintf(buf, sizeof(buf), %s, user_input);\n    assert(strcmp(buf, %s%n%s) == 0);\n\n    char intermediate[256];\n    snprintf(intermediate, sizeof(intermediate), User:" "%s, user_input);\n    char final_buf[64];\n    snprintf(final_buf, sizeof(final_buf), %s, intermediate);\n    assert(strstr(final_buf, %s) != nullptr);\n}\n
