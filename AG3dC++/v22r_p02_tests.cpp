@@ -82,6 +82,29 @@ ag3d::pcg::CityRoadGrid MakeTestGrid() {
     return grid;
 }
 
+// Local mirror of the editor's MakeWorldMatrix (position/rotation/scale).
+Matrix4x4 MakeMatrix(const Vector3& position, const Vector3& rotation,
+                     const Vector3& scale) {
+    const float cx = std::cos(rotation.x), sx = std::sin(rotation.x);
+    const float cy = std::cos(rotation.y), sy = std::sin(rotation.y);
+    const float cz = std::cos(rotation.z), sz = std::sin(rotation.z);
+    Matrix4x4 out{};
+    out.m[0][0] = (cy * cz) * scale.x;
+    out.m[0][1] = (cy * sz) * scale.y;
+    out.m[0][2] = -sy * scale.z;
+    out.m[1][0] = (sx * sy * cz - cx * sz) * scale.x;
+    out.m[1][1] = (sx * sy * sz + cx * cz) * scale.y;
+    out.m[1][2] = (sx * cy) * scale.z;
+    out.m[2][0] = (cx * sy * cz + sx * sz) * scale.x;
+    out.m[2][1] = (cx * sy * sz - sx * cz) * scale.y;
+    out.m[2][2] = (cx * cy) * scale.z;
+    out.m[3][0] = position.x;
+    out.m[3][1] = position.y;
+    out.m[3][2] = position.z;
+    out.m[3][3] = 1.0f;
+    return out;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -215,13 +238,13 @@ void TestOctreeChurnDoesNotGrow() {
     std::printf("TEST: octree churn does not grow...\n");
 
     SpatialOctree octree(OctreeTuning{
-        Aabb{{-100.0f, 0.0f, -100.0f}, {100.0f, 10.0f, 100.0f}}, 6, 8, 1.0f});
+        ag3d::world::Aabb{{-100.0f, 0.0f, -100.0f}, {100.0f, 10.0f, 100.0f}}, 6, 8, 1.0f});
 
     for (std::uint32_t id = 1; id <= 200; ++id) {
         SpatialEntry entry{};
         entry.id = id;
         entry.kind = EntityKind::Prop;
-        entry.bounds = Aabb{{-1.0f, 0.0f, -1.0f}, {1.0f, 1.0f, 1.0f}};
+        entry.bounds = ag3d::world::Aabb{{-1.0f, 0.0f, -1.0f}, {1.0f, 1.0f, 1.0f}};
         entry.layerMask = kAllLayers;
         REQUIRE(octree.Insert(entry));
     }
@@ -230,7 +253,7 @@ void TestOctreeChurnDoesNotGrow() {
     for (int iteration = 0; iteration < 200; ++iteration) {
         for (std::uint32_t id = 1; id <= 200; ++id) {
             const float x = static_cast<float>(iteration) * 0.5f;
-            octree.Update(id, Aabb{{x - 1.0f, 0.0f, -1.0f}, {x + 1.0f, 1.0f, 1.0f}});
+            octree.Update(id, ag3d::world::Aabb{{x - 1.0f, 0.0f, -1.0f}, {x + 1.0f, 1.0f, 1.0f}});
         }
     }
     const std::size_t afterChurn = octree.Stats().entryCount;
@@ -244,7 +267,7 @@ void TestOctreeChurnDoesNotGrow() {
     REQUIRE(afterChurn >= 200u);  // all entities still queryable
 
     std::vector<EntityId> hits;
-    const std::size_t found = octree.QueryRadius(Vector3{0.0f, 0.5f, 0.0f}, 5.0f, hits);
+    const std::size_t found = octree.QueryRadius(ag3d::world::Vector3{0.0f, 0.5f, 0.0f}, 5.0f, hits);
     REQUIRE(found > 0u);
     for (const EntityId id : hits) {
         REQUIRE(id >= 1u && id <= 200u);
@@ -263,7 +286,7 @@ void TestWorldStreamerUpdateCost() {
     std::printf("TEST: world streamer update cost...\n");
 
     StreamTuning tuning;
-    tuning.worldBounds = Aabb{{-500.0f, 0.0f, -500.0f}, {500.0f, 50.0f, 500.0f}};
+    tuning.worldBounds = ag3d::world::Aabb{{-500.0f, 0.0f, -500.0f}, {500.0f, 50.0f, 500.0f}};
     tuning.interiorRadius = 40.0f;
     tuning.exteriorRadius = 90.0f;
     tuning.proxyRadius = 150.0f;
@@ -277,7 +300,7 @@ void TestWorldStreamerUpdateCost() {
         entity.streamClass = StreamClass::Exterior;
         const float x = -400.0f + static_cast<float>(id % 80) * 10.0f;
         const float z = -400.0f + static_cast<float>(id / 80) * 10.0f;
-        entity.bounds = Aabb{{x, 0.0f, z}, {x + 1.0f, 1.0f, z + 1.0f}};
+        entity.bounds = ag3d::world::Aabb{{x, 0.0f, z}, {x + 1.0f, 1.0f, z + 1.0f}};
         entity.layerMask = kAllLayers;
         REQUIRE(streamer.Register(entity));
     }
@@ -404,28 +427,6 @@ void TestWorldMatrixCacheContract() {
 
     std::printf("TEST: world matrix cache contract...\n");
 
-    Matrix4x4 MakeMatrix(const Vector3& position, const Vector3& rotation,
-                        const Vector3& scale) {
-        const float cx = std::cos(rotation.x), sx = std::sin(rotation.x);
-        const float cy = std::cos(rotation.y), sy = std::sin(rotation.y);
-        const float cz = std::cos(rotation.z), sz = std::sin(rotation.z);
-        Matrix4x4 out{};
-        out.m[0][0] = (cy * cz) * scale.x;
-        out.m[0][1] = (cy * sz) * scale.y;
-        out.m[0][2] = -sy * scale.z;
-        out.m[1][0] = (sx * sy * cz - cx * sz) * scale.x;
-        out.m[1][1] = (sx * sy * sz + cx * cz) * scale.y;
-        out.m[1][2] = (sx * cy) * scale.z;
-        out.m[2][0] = (cx * sy * cz + sx * sz) * scale.x;
-        out.m[2][1] = (cx * sy * sz - sx * cz) * scale.y;
-        out.m[2][2] = (cx * cy) * scale.z;
-        out.m[3][0] = position.x;
-        out.m[3][1] = position.y;
-        out.m[3][2] = position.z;
-        out.m[3][3] = 1.0f;
-        return out;
-    }
-
     const Vector3 position{1.0f, 2.0f, 3.0f};
     const Vector3 rotation{0.1f, 0.2f, 0.3f};
     const Vector3 one{1.0f, 1.0f, 1.0f};
@@ -467,3 +468,7 @@ int main() {
     std::printf("=== ALL TESTS PASSED ===\n");
     return 0;
 }
+
+
+
+
