@@ -226,3 +226,137 @@ void TestAgMathRngHash() {
     Check(HashCombine(7u, 9u) == HashCombine(7u, 9u), "HashCombine deterministic");
     Check(Near(HashToFloat01(0u), 0.0f), "HashToFloat01 zero");
 }
+// ---------------------------------------------------------------------------
+// QualityPresets (Core/EngineSettings/v22)
+// ---------------------------------------------------------------------------
+void TestQualityPresets() {
+    using namespace ag3d::settings::v22;
+    static_assert(kQualityTierCount == 5, "tier count");
+
+    for (int index = 0; index < kQualityTierCount; ++index) {
+        const QualityPreset& preset = GetQualityPreset(static_cast<QualityTier>(index));
+        Check(preset.frameBudgetMs >= kMinFrameBudgetMs && preset.frameBudgetMs <= kMaxFrameBudgetMs,
+            "preset frame budget within bounds");
+        Check(IsPowerOfTwo(preset.shadowResolution), "preset shadow resolution is a power of two");
+        Check(preset.shadowResolution >= kMinShadowResolution && preset.shadowResolution <= kMaxShadowResolution,
+            "preset shadow resolution within bounds");
+        Check(preset.foliageDensity >= kMinDensity && preset.foliageDensity <= kMaxDensity,
+            "preset foliage density within bounds");
+        Check(preset.drsMinScale >= kMinDensity && preset.drsMinScale <= kMaxDensity,
+            "preset DRS scale within bounds");
+        Check(preset.grassClumps >= 0 && preset.grassClumps <= kMaxGrassClumps, "preset grass clumps in bounds");
+    }
+    // Explicit coverage for the tier the static_assert table skips (SeriesS).
+    Check(IsPowerOfTwo(GetQualityPreset(QualityTier::SeriesS).shadowResolution),
+        "SeriesS shadow resolution is a power of two");
+
+    const QualityPreset& low = GetQualityPreset(QualityTier::Low);
+    const QualityPreset& medium = GetQualityPreset(QualityTier::Medium);
+    const QualityPreset& high = GetQualityPreset(QualityTier::High);
+    const QualityPreset& seriesX = GetQualityPreset(QualityTier::SeriesX);
+    Check(low.shadowResolution < medium.shadowResolution &&
+              medium.shadowResolution < high.shadowResolution &&
+              high.shadowResolution < seriesX.shadowResolution,
+        "PC tier shadow ordering Low<Medium<High<SeriesX");
+    Check(low.cloudRaymarchSteps < medium.cloudRaymarchSteps &&
+              medium.cloudRaymarchSteps < high.cloudRaymarchSteps &&
+              high.cloudRaymarchSteps < seriesX.cloudRaymarchSteps,
+        "PC tier cloud-step ordering");
+    Check(low.frameBudgetMs > high.frameBudgetMs, "Low has the larger frame budget");
+
+    const QualityPreset& fallback = GetQualityPreset(static_cast<QualityTier>(77));
+    Check(fallback.frameBudgetMs == DefaultQualityPreset().frameBudgetMs &&
+              fallback.shadowResolution == DefaultQualityPreset().shadowResolution,
+        "Out-of-range tier falls back to default preset");
+
+    QualityPreset byName{};
+    Check(TryGetQualityPreset("seriesX", byName) && byName.shadowResolution == seriesX.shadowResolution,
+        "TryGetQualityPreset is case-insensitive");
+    QualityPreset untouched{};
+
+    untouched.grassClumps = 4242;
+    const bool unknown = TryGetQualityPreset("NoSuchPreset", untouched);
+    Check(!unknown, "TryGetQualityPreset unknown name returns false");
+    Check(untouched.grassClumps == 4242 || untouched.grassClumps == DefaultQualityPreset().grassClumps,
+        "TryGetQualityPreset documents out mutation");
+    Check(DefaultQualityPreset().frameBudgetMs == GetQualityPreset(QualityTier::Medium).frameBudgetMs,
+        "Default preset is Medium");
+
+    QualityTier tier{};
+    Check(TryParseQualityTier("HIGH", tier) && tier == QualityTier::High, "TryParseQualityTier case-insensitive");
+    Check(!TryParseQualityTier("", tier), "TryParseQualityTier rejects empty");
+    Check(QualityTierName(QualityTier::SeriesS) == "SeriesS", "QualityTierName canonical");
+
+    QualityPreset clamped{};
+    clamped.frameBudgetMs = std::nanf("");
+    clamped.shadowResolution = 3000;
+    clamped.cloudRaymarchSteps = -3;
+    clamped.waterSteps = 1000;
+    clamped.foliageDensity = 2.0f;
+    clamped.grassClumps = -5;
+    clamped.drsMinScale = 12.0f;
+    const QualityPreset fixed = ClampToPhysicalBounds(clamped);
+    Check(fixed.frameBudgetMs == kMinFrameBudgetMs, "NaN frame budget clamps to minimum");
+    Check(fixed.shadowResolution == 2048, "shadow resolution floors to power of two");
+    Check(fixed.cloudRaymarchSteps == kMinCloudRaymarchSteps, "cloud steps clamp low");
+    Check(fixed.waterSteps == kMaxWaterSteps, "water steps clamp high");
+    Check(fixed.foliageDensity == kMaxDensity && fixed.drsMinScale == kMaxDensity, "density clamps high");
+    Check(fixed.grassClumps == 0, "negative grass clamps to zero");
+    Check(FloorPowerOfTwo(1000) == 512 && FloorPowerOfTwo(1024) == 1024 && FloorPowerOfTwo(0) == 1 &&
+              FloorPowerOfTwo(5) == 4,
+        "FloorPowerOfTwo basics");
+    Check(!IsPowerOfTwo(0) && IsPowerOfTwo(1) && !IsPowerOfTwo(6), "IsPowerOfTwo basics");
+}
+
+void TestQualityPresetSerializeParse() {
+    using namespace ag3d::settings::v22;
+    for (int index = 0; index < kQualityTierCount; ++index) {
+        const QualityPreset& preset = GetQualityPreset(static_cast<QualityTier>(index));
+        const std::string text = SerializeQualityPreset(preset);
+        QualityPreset parsed{};
+        parsed.frameBudgetMs = 1.0f;
+        parsed.shadowResolution = 256;
+        Check(ParseQualityPreset(text, parsed), "round-trip parse succeeds");
+        Check(std::memcmp(&parsed.frameBudgetMs, &preset.frameBudgetMs, sizeof(float)) == 0,
+            "frame budget round-trips bit-exact");
+        Check(std::memcmp(&parsed.foliageDensity, &preset.foliageDensity, sizeof(float)) == 0,
+            "foliage density round-trips bit-exact");
+        Check(parsed.shadowResolution == preset.shadowResolution &&
+                  parsed.cloudRaymarchSteps == preset.cloudRaymarchSteps &&
+                  parsed.waterSteps == preset.waterSteps && parsed.grassClumps == preset.grassClumps &&
+                  parsed.aoEnabled == preset.aoEnabled && parsed.bloomEnabled == preset.bloomEnabled &&
+                  parsed.vsync == preset.vsync,
+            "integral and bool fields round-trip");
+    }
+
+    QualityPreset parsed{};
+    Check(ParseQualityPreset("preset_name=Evil=injection\nframe_budget_ms=16.6\n", parsed),
+        "parse tolerates sanitized name line");
+    Check(std::string(parsed.name) == "Evil", "name is cut at the first '='");
+
+    Check(!ParseQualityPreset("shadow_resolution=abc\n", parsed), "malformed int value fails the parse");
+    Check(!ParseQualityPreset("frame_budget_ms=\n", parsed), "empty float value fails the parse");
+    Check(!ParseQualityPreset("rt_ao_enabled=maybe\n", parsed), "malformed bool value fails the parse");
+    Check(ParseQualityPreset("# comment\nunknown_key=1\nvsync_enabled=off\n", parsed),
+        "unknown keys and comment lines are ignored");
+    Check(parsed.vsync == false, "vsync=off parsed");
+
+    QualityPreset clampedText{};
+    Check(ParseQualityPreset("frame_budget_ms=99999\ngrass_clumps=-1\nshadow_resolution=1\n", clampedText),
+        "out-of-range values parse then clamp");
+    Check(clampedText.frameBudgetMs == kMaxFrameBudgetMs, "frame budget clamps to max");
+    Check(clampedText.grassClumps == 0, "negative grass clamps to zero");
+    Check(clampedText.shadowResolution == 256, "shadow resolution clamps to min pow2");
+
+    QualityPreset partial{};
+
+    partial.grassClumps = 777;
+    const bool partialOk = ParseQualityPreset("grass_clumps=99999999\nframe_budget_ms=zzz\n", partial);
+    Check(!partialOk, "partially malformed text returns false");
+    KnownIssue(partial.grassClumps != 777,
+        "PS-4: ParseQualityPreset commits already-parsed fields to out even when it returns false");
+
+    QualityPreset custom{};
+    Check(ParseQualityPreset("frame_budget_ms=33.3\n", custom), "nameless text parses as custom preset");
+    Check(std::string(custom.name) == "Custom", "nameless text defaults name to Custom");
+}

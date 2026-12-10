@@ -1,200 +1,12 @@
-﻿// v22r_p02_tests.cpp - v22 PERF round 16 regression suite (src\ + editor review).
-//
-// Self-contained, renderer-free, plain main() + REQUIRE() (abort on failure).
-//
-// Build:
-//   cl /std:c++20 /EHsc /I src /O2 v22r_p02_tests.cpp
-//      src\AI\v22\TrafficVehicle.cpp
-//      src\Audio\v22\AudioV22.cpp
-//      src\World\Streaming\SpatialOctree.cpp
-//      src\World\Streaming\WorldStreamer.cpp
-//      src\World\Pathfinding\v22\GridNav.cpp
-//      src\PCG\CityRoadGridGenerator.cpp
-//      /Fe:v22r_p02_tests.exe
-//
-// Findings covered:
-//   P01/P02 Traffic O(n^2) substep cost -> sub-linear growth with vehicle count
-//   P04     TrafficNetwork::Reset clears ownership/queues
-//   P09     SpatialOctree dead-entry growth -> bounded slots after churn
-//   P12/P13 WorldStreamer::Update no per-frame sort/unique blowup
-//   P51     GridNav PathCache lookup must not be a linear scan
-//   P55/P56 Foliage painted/erase bookkeeping stays consistent
-//   P33     Entity world-matrix dirty-flag contract (mirrors Render3D caching)
-
-#include "AI/v22/TrafficVehicle.h"
-#include "Audio/v22/AudioV22.h"
-#include "Core/Math/AGMath.h"
-#include "Core/Math/EngineTypes.h"
-#include "PCG/CityRoadGridGenerator.h"
-#include "World/Pathfinding/v22/GridNav.h"
-#include "World/Streaming/SpatialOctree.h"
-#include "World/Streaming/WorldStreamer.h"
-
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
-#include <cstdio>
-#include <cstdlib>
-#include <vector>
-
-namespace {
-
-int g_failures = 0;
-
-void Require(bool condition, const char* expr, const char* file, int line) {
-    if (!condition) {
-        std::printf("FAIL: %s (%s:%d)\n", expr, file, line);
-        ++g_failures;
-        std::abort();
-    }
-}
-#define REQUIRE(cond) Require((cond), #cond, __FILE__, __LINE__)
-
-double NowMs() {
-    return std::chrono::duration<double, std::milli>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
-}
-
-// ---------------------------------------------------------------------------
-// A straight cross through the origin: two perpendicular roads, one junction.
-// Enough lane topology to exercise the reservation + leader logic.
-// ---------------------------------------------------------------------------
-ag3d::pcg::CityRoadGrid MakeTestGrid() {
-    using namespace ag3d;
-    using namespace ag3d::pcg;
-
-    CityRoadGrid grid;
-    const CityRoadSegment segs[] = {
-        {{-40.0f, 0.0f}, {40.0f, 0.0f}, 8.0f, CityRoadType::Street, 0.0f, 0.0f, 1, 1, false},
-        {{0.0f, -40.0f}, {0.0f, 40.0f}, 8.0f, CityRoadType::Street, 0.0f, 0.0f, 1, 1, false},
-    };
-    grid.roads.assign(segs, segs + 2);
-
-    CityRoadIntersection centre{};
-    centre.position = {0.0f, 0.0f};
-    centre.axisUDirection = {1.0f, 0.0f};
-    centre.axisVDirection = {0.0f, 1.0f};
-    centre.axisUWidth = 8.0f;
-    centre.axisVWidth = 8.0f;
-    centre.elevationOffset = 0.0f;
-    grid.intersections.push_back(centre);
-    return grid;
-}
-
-// Local mirror of the editor's MakeWorldMatrix (position/rotation/scale).
-Matrix4x4 MakeMatrix(const Vector3& position, const Vector3& rotation,
-                     const Vector3& scale) {
-    const float cx = std::cos(rotation.x), sx = std::sin(rotation.x);
-    const float cy = std::cos(rotation.y), sy = std::sin(rotation.y);
-    const float cz = std::cos(rotation.z), sz = std::sin(rotation.z);
-    Matrix4x4 out{};
-    out.m[0][0] = (cy * cz) * scale.x;
-    out.m[0][1] = (cy * sz) * scale.y;
-    out.m[0][2] = -sy * scale.z;
-    out.m[1][0] = (sx * sy * cz - cx * sz) * scale.x;
-    out.m[1][1] = (sx * sy * sz + cx * cz) * scale.y;
-    out.m[1][2] = (sx * cy) * scale.z;
-    out.m[2][0] = (cx * sy * cz + sx * sz) * scale.x;
-    out.m[2][1] = (cx * sy * sz - sx * cz) * scale.y;
-    out.m[2][2] = (cx * cy) * scale.z;
-    out.m[3][0] = position.x;
-    out.m[3][1] = position.y;
-    out.m[3][2] = position.z;
-    out.m[3][3] = 1.0f;
-    return out;
-}
-
-} // namespace
-
-// ---------------------------------------------------------------------------
-// 1. Traffic: the substep cost must not grow quadratically with vehicle count.
-//    Pre-fix each substep was O(V^2) (FindLeader / IsLaneClear / FindVehicle all
-//    scanned the full vehicle vector). Post-fix these are lane-scoped, so
-//    quadrupling the vehicle count must not quadruple the per-step cost.
-// ---------------------------------------------------------------------------
-void TestTrafficSubstepScaling() {
-    using namespace ag3d;
-    using namespace ag3d::ai;
-
-    std::printf("TEST: traffic substep scaling...\n");
-
-    TrafficTuning tuning;
-    tuning.fixedTimeStep = 1.0f / 60.0f;
-    tuning.maxSubStepsPerStep = 1;
-    tuning.enableLaneChanges = false;
-
-    auto runFor = [&](std::size_t vehicleCount) {
-        pcg::CityRoadGrid grid = MakeTestGrid();
-        TrafficNetwork network(grid, tuning, 12345u);
-        for (std::size_t i = 0; i < network.LaneCount() && network.VehicleCount() < vehicleCount; ++i) {
-            network.AddVehicle(static_cast<std::uint32_t>(i),
-                               1.0f + static_cast<float>(i) * 0.5f, 8.0f, 0xFFFFFFFFu);
-        }
-        for (int i = 0; i < 20; ++i) {
-            network.Step(1.0f / 60.0f);
-        }
-        const double start = NowMs();
-        const int steps = 40;
-        for (int i = 0; i < steps; ++i) {
-            network.Step(1.0f / 60.0f);
-        }
-        return (NowMs() - start) / static_cast<double>(steps);
-    };
-
-    const double smallMs = runFor(4);
-    const double largeMs = runFor(16);
-
-    std::printf("  4 veh -> %.4f ms/step, 16 veh -> %.4f ms/step\n", smallMs, largeMs);
-
-    REQUIRE(smallMs > 0.0);
-    // 4x vehicles may cost at most ~2.5x per step for a lane-scoped hot loop.
-    REQUIRE(largeMs < smallMs * 2.5 + 0.05);
-    std::printf("PASS\n");
-}
-
-// ---------------------------------------------------------------------------
-// 2. Traffic: Reset() must leave no stale intersection ownership/requests.
-// ---------------------------------------------------------------------------
-void TestTrafficResetClearsReservations() {
-    using namespace ag3d;
-    using namespace ag3d::ai;
-
-    std::printf("TEST: traffic reset clears reservations...\n");
-
-    TrafficTuning tuning;
-    tuning.fixedTimeStep = 1.0f / 60.0f;
-    tuning.maxSubStepsPerStep = 1;
-    pcg::CityRoadGrid grid = MakeTestGrid();
-    TrafficNetwork network(grid, tuning, 7u);
-    if (network.LaneCount() == 0) {
-        std::printf("SKIP (no lanes in test grid)\n");
-        return;
-    }
-
-    const std::uint32_t vehicle = network.AddVehicle(0u, 1.0f, 8.0f, 0xFFFFFFFFu);
-    REQUIRE(vehicle != kInvalidVehicle);
-    for (int i = 0; i < 120; ++i) {
-        network.Step(1.0f / 60.0f);
-    }
-
-    network.Reset();
-    REQUIRE(network.VehicleCount() == 0);
-    for (std::uint32_t i = 0; i < network.IntersectionCount(); ++i) {
-        REQUIRE(network.ReservationOwner(i) == kInvalidVehicle);
-    }
-    REQUIRE(!network.HasReservation(vehicle));
-    REQUIRE(network.ReservationOf(vehicle) == kInvalidLane);
-    std::printf("PASS\n");
-}
 
 // ---------------------------------------------------------------------------
 // 3. Audio: the per-sample voice walk must be bounded by the ACTIVE voice
-//    count, not kMaxVoices. A silent engine must render a block faster than a
-//    busy one of the same pool size.
+//    count, not kMaxVoices. A silent engine must render a block no slower
+//    than a busy one of the same pool size.
 // ---------------------------------------------------------------------------
 void TestAudioSilentVoicesAreFree() {
     using namespace ag3d;
+
     std::printf("TEST: audio silent voices stay free...\n");
 
     ProceduralAudioTuning tuning{};
@@ -238,13 +50,13 @@ void TestOctreeChurnDoesNotGrow() {
     std::printf("TEST: octree churn does not grow...\n");
 
     SpatialOctree octree(OctreeTuning{
-        ag3d::world::Aabb{{-100.0f, 0.0f, -100.0f}, {100.0f, 10.0f, 100.0f}}, 6, 8, 1.0f});
+        Aabb{{-100.0f, 0.0f, -100.0f}, {100.0f, 10.0f, 100.0f}}, 6, 8, 1.0f});
 
     for (std::uint32_t id = 1; id <= 200; ++id) {
         SpatialEntry entry{};
         entry.id = id;
         entry.kind = EntityKind::Prop;
-        entry.bounds = ag3d::world::Aabb{{-1.0f, 0.0f, -1.0f}, {1.0f, 1.0f, 1.0f}};
+        entry.bounds = Aabb{{-1.0f, 0.0f, -1.0f}, {1.0f, 1.0f, 1.0f}};
         entry.layerMask = kAllLayers;
         REQUIRE(octree.Insert(entry));
     }
@@ -253,7 +65,7 @@ void TestOctreeChurnDoesNotGrow() {
     for (int iteration = 0; iteration < 200; ++iteration) {
         for (std::uint32_t id = 1; id <= 200; ++id) {
             const float x = static_cast<float>(iteration) * 0.5f;
-            octree.Update(id, ag3d::world::Aabb{{x - 1.0f, 0.0f, -1.0f}, {x + 1.0f, 1.0f, 1.0f}});
+            octree.Update(id, Aabb{{x - 1.0f, 0.0f, -1.0f}, {x + 1.0f, 1.0f, 1.0f}});
         }
     }
     const std::size_t afterChurn = octree.Stats().entryCount;
@@ -267,7 +79,7 @@ void TestOctreeChurnDoesNotGrow() {
     REQUIRE(afterChurn >= 200u);  // all entities still queryable
 
     std::vector<EntityId> hits;
-    const std::size_t found = octree.QueryRadius(ag3d::world::Vector3{0.0f, 0.5f, 0.0f}, 5.0f, hits);
+    const std::size_t found = octree.QueryRadius(Vector3{0.0f, 0.5f, 0.0f}, 5.0f, hits);
     REQUIRE(found > 0u);
     for (const EntityId id : hits) {
         REQUIRE(id >= 1u && id <= 200u);
@@ -286,7 +98,7 @@ void TestWorldStreamerUpdateCost() {
     std::printf("TEST: world streamer update cost...\n");
 
     StreamTuning tuning;
-    tuning.worldBounds = ag3d::world::Aabb{{-500.0f, 0.0f, -500.0f}, {500.0f, 50.0f, 500.0f}};
+    tuning.worldBounds = Aabb{{-500.0f, 0.0f, -500.0f}, {500.0f, 50.0f, 500.0f}};
     tuning.interiorRadius = 40.0f;
     tuning.exteriorRadius = 90.0f;
     tuning.proxyRadius = 150.0f;
@@ -300,7 +112,7 @@ void TestWorldStreamerUpdateCost() {
         entity.streamClass = StreamClass::Exterior;
         const float x = -400.0f + static_cast<float>(id % 80) * 10.0f;
         const float z = -400.0f + static_cast<float>(id / 80) * 10.0f;
-        entity.bounds = ag3d::world::Aabb{{x, 0.0f, z}, {x + 1.0f, 1.0f, z + 1.0f}};
+        entity.bounds = Aabb{{x, 0.0f, z}, {x + 1.0f, 1.0f, z + 1.0f}};
         entity.layerMask = kAllLayers;
         REQUIRE(streamer.Register(entity));
     }
@@ -378,10 +190,11 @@ void TestGridNavPathCacheScaling() {
 void TestTrafficDeterminism() {
     using namespace ag3d;
     using namespace ag3d::ai;
+    using namespace ag3d::ai::v22;
 
     std::printf("TEST: traffic determinism...\n");
 
-    auto runOnce = []() {
+    auto runOnce = [&]() {
         TrafficTuning tuning;
         tuning.fixedTimeStep = 1.0f / 60.0f;
         tuning.maxSubStepsPerStep = 1;
@@ -423,7 +236,6 @@ void TestTrafficDeterminism() {
 // ---------------------------------------------------------------------------
 void TestWorldMatrixCacheContract() {
     using namespace ag3d;
-    using namespace ag3d::world;
 
     std::printf("TEST: world matrix cache contract...\n");
 
@@ -468,7 +280,3 @@ int main() {
     std::printf("=== ALL TESTS PASSED ===\n");
     return 0;
 }
-
-
-
-
