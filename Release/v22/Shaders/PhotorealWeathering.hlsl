@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------
 // PhotorealWeathering.hlsl — Physically-based weathering effects
-// Shader Model 6.0+
+// Shader Model 5.0 (engine contract; all entry points compile vs_5_0/ps_5_0)
 // Features:
 //   - Dust/mud accumulation on lower chassis based on off-road driving time
 //   - Roads/roofs smoothly transition to realistic wet roughness with puddles
