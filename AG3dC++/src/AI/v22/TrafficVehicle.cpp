@@ -1149,6 +1149,7 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         acceleration = m_tuning.acceleration * freeTerm;
     }
     if (mustYield) {
+        // Brake so that the vehicle comes to a stand on the stop line.
         const float stopSpeed =
             0.85f * std::sqrt(2.0f * m_tuning.emergencyDeceleration * stopDistance);
         if (stopSpeed < state.speed) {
