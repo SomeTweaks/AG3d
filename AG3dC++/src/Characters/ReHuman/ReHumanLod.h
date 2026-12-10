@@ -312,15 +312,9 @@ public:
     [[nodiscard]] std::uint32_t SubmittedThisFrame() const noexcept { return m_submittedThisFrame; }
     [[nodiscard]] std::uint32_t ReusedThisFrame() const noexcept { return m_reusedThisFrame; }
     [[nodiscard]] std::uint32_t SolvedThisFrame() const noexcept { return m_solvedThisFrame; }
-    // Evaluations per frame is bounded by the amortising budget, not by the
-    // crowd size: a 400-character crowd costs the same to schedule as a 40.
-    [[nodiscard]] std::uint32_t MaxEvaluationsPerFrame() const noexcept { return m_maxEvaluationsPerFrame; }
-    void SetMaxEvaluationsPerFrame(std::uint32_t count) noexcept {
-        m_maxEvaluationsPerFrame = count < 1u ? 1u : count;
-    }
+    [[nodiscard]] const std::vector<LodLevel>& Tiers() const noexcept { return m_tiers; }
 
 private:
-    LodLevel CachedOrSolve(std::uint32_t slot) noexcept;
     void Solve() noexcept;
 
     ReHumanPerformanceBudget m_budget{};
@@ -328,9 +322,9 @@ private:
     std::vector<Entry> m_entries;
     ReHumanCrowdPlan m_plan{};
     std::vector<float> m_lastDistance;
+    std::vector<LodLevel> m_tiers;
     float m_hysteresisMeters = 0.75f;
     int m_planIntervalFrames = 2;
-    std::uint32_t m_maxEvaluationsPerFrame = 64u;
     std::uint32_t m_frame = 0;
     std::uint32_t m_submittedThisFrame = 0;
     std::uint32_t m_reusedThisFrame = 0;

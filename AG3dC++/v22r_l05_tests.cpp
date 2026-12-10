@@ -60,6 +60,16 @@ void TestSpatialSplinePassesThroughControlPoints() {
           "Evaluate(1) should end at the last control point");
     Check(Near(spline.Evaluate(0.5f).z, 10.0f, 0.5f),
           "Evaluate(0.5) should pass through the intermediate control point");
+    // Continuity: parameterised traversal must be monotonic (no jumps).
+    float maxJump = 0.0f;
+    Vector3 previous = spline.Evaluate(0.0f);
+    for (int i = 1; i <= 64; ++i) {
+        const Vector3 p = spline.Evaluate(static_cast<float>(i) / 64.0f);
+        maxJump = std::max(maxJump, ag3d::Distance(previous, p));
+        previous = p;
+    }
+    Check(maxJump < 3.5f,
+          "spline traversal must not jump between segments (first segment skips p[1])");
 }
 
 // C3. SpatialSpline events: AddEvent(t) must not lose t and Events() must be
@@ -328,4 +338,5 @@ int main() {
               << g_failures << " failures\n";
     return g_failures == 0 ? 0 : 1;
 }
+
 

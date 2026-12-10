@@ -579,10 +579,8 @@ void ReHumanCrowdScheduler::BeginFrame(float deltaSeconds, float evaluationBudge
     // solve is not worth re-solving: distance/coverage are the only inputs.
     const bool solve = (m_frame % static_cast<std::uint32_t>(m_planIntervalFrames)) == 1;
     if (solve) {
-        SolveCrowdBudget(m_requests, m_budget);
-        m_lastSolveFrame = m_frame;
+        Solve();
     }
-    (void)m_lastSolveFrame;
 }
 
 LodLevel ReHumanCrowdScheduler::Submit(std::uint32_t slot, float distanceMeters,
@@ -627,6 +625,24 @@ void ReHumanCrowdScheduler::Invalidate() noexcept {
     }
     m_tiers.assign(m_tiers.size(), LodLevel::Proxy);
     m_lastDistance.assign(m_lastDistance.size(), 0.0f);
+}
+
+void ReHumanCrowdScheduler::Solve() noexcept {
+    m_plan = rehuman::SolveCrowdBudget(m_requests, m_budget);
+    // Write the plan back per slot so the steady-state query is one vector
+    // read. Requests that were dropped keep the tier they last held; the
+    // renderer culls them by distance anyway.
+    if (m_tiers.size() != m_entries.size()) {
+        m_tiers.assign(m_entries.size(), LodLevel::Proxy);
+    }
+    for (std::size_t i = 0; i < m_plan.assignments.size() && i < m_tiers.size(); ++i) {
+        if (!m_plan.assignments[i].dropped) {
+            m_tiers[m_plan.assignments[i].slot] = m_plan.assignments[i].lod;
+        }
+    }
+    for (Entry& entry : m_entries) {
+        entry.solved = true;
+    }
 }
 
 } // namespace ag3d::rehuman

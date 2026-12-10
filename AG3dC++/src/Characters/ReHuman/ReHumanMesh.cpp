@@ -1499,47 +1499,96 @@ void HideCoveredAnatomy(ReHumanOBJMesh& mesh,
     }
 }
 
+// Generates the two cheaper LODs from a full-detail mesh.
+//
+// The decimation keeps every Nth triangle, which preserves the skinning
+// weights, tangents and UVs untouched - no re-welding, no re-derivation of
+// normals. The important part is that it decimates *per submesh* and rewrites
+// the index ranges, so LOD1/LOD2 keep the same 15 material slots as the hero
+// mesh instead of collapsing to one 'body' submesh.
+//
+// The old implementation collapsed everything into a single submesh whose
+// material was `submeshes.front().material` (skin), so teeth, nails, hair,
+// eyes and both garments all rendered with skin parameters on the exported
+// LODs (REVIEW_v22_b13.md RH-06). Because `MeshBuilder` emits submeshes in
+// ascending material-slot order, every submesh of the source is contiguous and
+// non-overlapping, which makes the per-submesh walk exact rather than a
+// heuristic.
 void GenerateLODs(const ReHumanMesh& source, ReHumanMesh& outLod1, ReHumanMesh& outLod2) {
     outLod1 = source;
     outLod2 = source;
 
+    // Ranges are read through a local vector so the const input is never
+    // mutated, and a source without submeshes still decimates as one range
+    // instead of producing an index buffer nothing covers.
+    const auto rangesOf = [](const ReHumanMesh& in) {
+        std::vector<ReHumanSubmesh> ranges = in.submeshes;
+        if (ranges.empty()) {
+            ReHumanSubmesh whole;
+            whole.name = "body";
+            whole.indexStart = 0;
+            whole.indexCount = static_cast<std::uint32_t>(in.indices.size());
+            ranges.push_back(whole);
+        }
+        return ranges;
+    };
+
     // Decimate by keeping every Nth triangle; this preserves skinning data and
-    // is cheap enough to run at generation time.
-    const auto decimate = [](const ReHumanMesh& in, std::size_t stride) {
+    // is cheap enough to run at generation time. The walk is per submesh and
+    // the emitted ranges are stitched back in submesh order, so the LOD keeps
+    // the source's material slots.
+    const auto decimate = [&rangesOf](const ReHumanMesh& in, std::size_t stride) {
         ReHumanMesh out;
         if (in.indices.empty() || stride <= 1) {
             return in;
         }
+        const std::vector<ReHumanSubmesh> ranges = rangesOf(in);
+
         std::vector<std::uint32_t> remap(in.vertices.size(), 0xFFFFFFFFu);
-        for (std::size_t triangle = 0; triangle * 3 + 2 < in.indices.size(); triangle += stride) {
-            for (std::size_t corner = 0; corner < 3; ++corner) {
-                const std::uint32_t index = in.indices[triangle * 3 + corner];
-                if (remap[index] == 0xFFFFFFFFu) {
-                    remap[index] = static_cast<std::uint32_t>(out.vertices.size());
-                    out.vertices.push_back(in.vertices[index]);
+        std::vector<std::vector<std::uint32_t>> perSubmesh(ranges.size());
+
+        std::uint32_t triangleCursor = 0;
+        for (std::size_t submesh = 0; submesh < ranges.size(); ++submesh) {
+            const ReHumanSubmesh& range = ranges[submesh];
+            const std::uint32_t end = std::min(range.indexStart + range.indexCount,
+                                              static_cast<std::uint32_t>(in.indices.size()));
+            for (std::uint32_t first = range.indexStart; first + 2 < end; first += 3) {
+                if ((triangleCursor++ % stride) != 0) {
+                    continue;
                 }
-                out.indices.push_back(remap[index]);
+                for (std::size_t corner = 0; corner < 3; ++corner) {
+                    const std::uint32_t index = in.indices[first + corner];
+                    if (remap[index] == 0xFFFFFFFFu) {
+                        remap[index] = static_cast<std::uint32_t>(out.vertices.size());
+                        out.vertices.push_back(in.vertices[index]);
+                    }
+                    perSubmesh[submesh].push_back(remap[index]);
+                }
             }
         }
-        for (const auto& submesh : in.submeshes) {
-            ReHumanSubmesh copy = submesh;
-            copy.indexStart = 0;
-            copy.indexCount = static_cast<std::uint32_t>(out.indices.size());
+
+        // Stitch the per-submesh buffers into one index buffer, then rewrite
+        // the ranges. `ReHumanMesh::Validate` rejects a zero-length submesh
+        // range, so a submesh that decimated away entirely is dropped rather
+        // than emitted.
+        for (std::size_t submesh = 0; submesh < ranges.size(); ++submesh) {
+            if (perSubmesh[submesh].empty()) {
+                continue;
+            }
+            ReHumanSubmesh copy = ranges[submesh];
+            copy.indexStart = static_cast<std::uint32_t>(out.indices.size());
+            copy.indexCount = static_cast<std::uint32_t>(perSubmesh[submesh].size());
             out.submeshes.push_back(copy);
-        }
-        if (out.submeshes.size() > 1) {
-            out.submeshes.clear();
-            ReHumanSubmesh single;
-            single.name = "body";
-            single.material = in.submeshes.front().material;
-            single.indexStart = 0;
-            single.indexCount = static_cast<std::uint32_t>(out.indices.size());
-            out.submeshes.push_back(single);
+            out.indices.insert(out.indices.end(), perSubmesh[submesh].begin(),
+                               perSubmesh[submesh].end());
         }
         out.bounds = in.bounds;
         return out;
     };
 
+    // LOD1 halves the triangle count, LOD2 quarters it. The per-submesh walk
+    // above is the only correctness requirement: the emitted ranges must tile
+    // the index buffer exactly, which `ReHumanMesh::Validate` re-checks.
     outLod1 = decimate(source, 2);
     outLod2 = decimate(source, 4);
 }
