@@ -696,3 +696,544 @@ for the editor bootstrap (EditorMain) or `SpatialSpline`.
 # fixed. Everything else must pass today.
 #
 # ---------------------------------------------------------------------------
+```cpp
+// =============================================================================
+//  v22r_g02_tests.cpp
+//  AG3D v22 round-7 regression tests — src/ + editor surface.
+//
+//  Self-contained (own main(), no framework), following the repo test
+//  conventions (AI_tests.cpp / GameplayWeapons_tests.cpp style).
+//
+//  Build: add next to v22f_gameplay_tests in CMakeLists.txt (see the note
+//  above this block) and link the libraries that own
+//  src/Core/Spline, src/Gameplay/{Animation,Weapons}, src/Physics/Water/v22,
+//  src/Environment/Atmosphere and src/Core/Math (AGMath) — in the current
+//  tree these are Spline + the gameplay/water libraries already used by
+//  v22f_gameplay_tests and v22i_buoyancy_tests.
+//
+//  Tests tagged [RED] assert the intended contract and FAIL until the
+//  corresponding finding in docs/AUDIT_v22.md (round 7) is fixed:
+//     B2  double m_gait.timer accumulation
+//     B6  negative reserve ammunition
+//     B8  projectile ground impact ignores the projectile radius
+//  Everything else must pass on the current tree.
+// =============================================================================
+
+#include "src/Core/Spline/SpatialSpline.h"
+#include "src/Gameplay/Animation/ProceduralAnimator.h"
+#include "src/Gameplay/Weapons/Weapon.h"
+#include "src/Gameplay/Weapons/Projectile.h"
+#include "src/Environment/Atmosphere/TimeCycle.h"
+#include "src/Environment/Atmosphere/WeatherSystem.h"
+#include "src/Physics/Water/v22/BuoyancyV22.h"
+
+#include "LPPE.h"
+#include "OpenWorldProject.h"
+
+#include <cmath>
+#include <cstdio>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace {
+
+int g_failures = 0;
+int g_checks = 0;
+
+void Check(bool condition, const char* message) {
+    ++g_checks;
+    if (!condition) {
+        std::cerr << "FAIL: " << message << '\n';
+        ++g_failures;
+    }
+}
+
+[[nodiscard]] bool Near(float lhs, float rhs, float epsilon = 1.0e-3f) {
+    return std::abs(lhs - rhs) <= epsilon;
+}
+
+// -----------------------------------------------------------------------------
+// B1 / B2 — ProceduralAnimator: gait frequency selection + single timer step
+// -----------------------------------------------------------------------------
+void TestProceduralAnimatorGait() {
+    using namespace ag3d::gameplay::animation;
+
+    // Contract A: biped and quadruped must use their own gait frequency.
+    ProceduralAnimator biped(true);
+    ProceduralAnimator quad(false);
+
+    ProceduralAnimator::BipedParams bipedParams;
+    bipedParams.strideLength = 2.0f;
+    bipedParams.stepHeight = 0.1f;
+    bipedParams.gaitFrequency = 1.0f;          // 1 Hz
+    bipedParams.bodyBobAmplitude = 0.0f;
+    bipedParams.armSwing = 0.0f;
+    bipedParams.breathingAmplitude = 0.0f;
+    bipedParams.breathingFrequency = 1.0f;
+    biped.SetBipedParams(bipedParams);
+
+    ProceduralAnimator::QuadrupedParams quadParams;
+    quadParams.strideLength = 2.0f;
+    quadParams.stepHeight = 0.1f;
+    quadParams.gaitFrequency = 4.0f;           // 4 Hz
+    quadParams.spineWaveAmplitude = 0.0f;
+    quadParams.spineWaveFrequency = 0.0f;
+    quadParams.bobAmplitude = 0.0f;
+    quadParams.hipSway = 0.0f;
+    quad.SetQuadParams(quadParams);
+
+    const auto bipedOffsets = biped.Advance(0.25f);
+    const auto quadOffsets = quad.Advance(0.25f);
+
+    const float bipedPelvisX =
+        bipedOffsets[static_cast<std::size_t>(BoneIndex::Pelvis)].position.x;
+    const float quadPelvisX =
+        quadOffsets[static_cast<std::size_t>(BoneIndex::Pelvis)].position.x;
+
+    // 1 Hz * 0.25 s = 25% of the cycle -> pelvis travels 0.5 m.
+    Check(Near(bipedPelvisX, 0.5f, 0.02f),
+          "biped pelvis should use the biped gait frequency");
+    // 4 Hz * 0.25 s = exactly one cycle -> progress wraps to 0.
+    Check(Near(quadPelvisX, 0.0f, 0.02f),
+          "quadruped pelvis should use the quadruped gait frequency");
+    Check(!Near(bipedPelvisX, quadPelvisX, 0.02f),
+          "biped and quadruped must not share one gait frequency (B1)");
+
+    // Determinism: the same dt sequence must give the same offsets.
+    ProceduralAnimator a(true);
+    ProceduralAnimator b(true);
+    a.SetBipedParams(bipedParams);
+    b.SetBipedParams(bipedParams);
+    bool identical = true;
+    for (int frame = 0; frame < 64; ++frame) {
+        const auto fa = a.Advance(1.0f / 60.0f);
+        const auto fb = b.Advance(1.0f / 60.0f);
+        for (std::size_t i = 0; i < fa.size(); ++i) {
+            identical = identical && Near(fa[i].position.x, fb[i].position.x);
+            identical = identical && Near(fa[i].position.y, fb[i].position.y);
+            identical = identical && Near(fa[i].position.z, fb[i].position.z);
+        }
+    }
+    Check(identical, "procedural animator must be deterministic");
+}
+
+// [RED] B2 — Advance() must accumulate the gait timer exactly once per frame.
+void TestProceduralAnimatorSingleTimerStep() {
+    using namespace ag3d::gameplay::animation;
+
+    ProceduralAnimator biped(true);
+    ProceduralAnimator::BipedParams params;
+    params.strideLength = 2.0f;
+    params.stepHeight = 0.1f;
+    params.gaitFrequency = 1.0f;
+    params.bodyBobAmplitude = 0.0f;
+    params.armSwing = 0.0f;
+    params.breathingAmplitude = 1.0f;   // expose the timer through the head bob
+    params.breathingFrequency = 1.0f;   // 1 Hz
+    biped.SetBipedParams(params);
+
+    const auto offsets = biped.Advance(0.25f);
+
+    // Correct behaviour: timer == 0.25 s after one 0.25 s step, so
+    // sin(2*pi*0.25) == 1 and the head offset is +0.05 m.
+    // The double-accumulation bug makes the timer 0.5 s -> sin(pi) == 0.
+    const float headY =
+        offsets[static_cast<std::size_t>(BoneIndex::Head)].position.y;
+    Check(headY > 0.04f,
+          "gait timer must advance once per Advance() call (B2)");
+}
+
+// -----------------------------------------------------------------------------
+// B3 / B4 / B5 — SpatialSpline contracts
+// -----------------------------------------------------------------------------
+void TestSpatialSpline() {
+    using namespace ag3d::spline;
+
+    const std::vector<Vector3> points{
+        {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 20.0f}};
+    SpatialSpline spline(points);
+
+    Check(Near(spline.Evaluate(0.0f).z, 0.0f, 0.02f), "Evaluate(0) = first point");
+    Check(Near(spline.Evaluate(1.0f).z, 20.0f, 0.02f), "Evaluate(1) = last point");
+    Check(Near(spline.Evaluate(0.5f).z, 10.0f, 0.05f), "Evaluate(0.5) = middle");
+
+    // Clamped evaluation must never leave the parameter range.
+    Check(Near(spline.Evaluate(-3.0f).z, 0.0f, 0.02f), "Evaluate clamps below 0");
+    Check(Near(spline.Evaluate(9.0f).z, 20.0f, 0.02f), "Evaluate clamps above 1");
+
+    const Vector3 tangent = spline.Tangent(0.5f);
+    Check(tangent.z > 0.5f, "tangent on a +Z spline points along +Z");
+
+    // ClosestTime must return a usable parameter for a point on the spline.
+    float t = -1.0f;
+    Check(spline.ClosestTime({0.0f, 0.0f, 7.5f}, t), "ClosestTime succeeds");
+    Check(t >= 0.0f && t <= 1.0f, "ClosestTime stays in [0,1]");
+    Check(Near(t, 0.5f, 0.12f), "ClosestTime finds the middle of the spline");
+    Check(Near(spline.Evaluate(t).z, 7.5f, 0.6f),
+          "Evaluate(ClosestTime(p)) is close to p");
+
+    // QueryRadius: 5 samples per segment, 2 segments -> 10 samples total.
+    std::vector<Vector3> out(16, Vector3{});
+    const std::size_t count = spline.QueryRadius(1.0f, out, 1.0f);
+    Check(count == 10, "QueryRadius reports one entry per sampled point");
+    bool anyInside = false;
+    for (std::size_t i = 0; i < count && i < out.size(); ++i) {
+        if (LengthSquared(out[i] - Vector3{0.0f, 0.0f, 10.0f}) <= 4.0f)
+            anyInside = true;
+    }
+    Check(anyInside, "QueryRadius returns points near the query centre");
+
+    // Truncation must be observable: a small buffer still reports every match.
+    std::vector<Vector3> small(2, Vector3{});
+    const std::size_t truncated = spline.QueryRadius(50.0f, small, 1.0f);
+    Check(truncated == 10,
+          "QueryRadius must report the full match count even when truncated (B4)");
+
+    // GetSegment(0) must be the first polyline edge.
+    Vector3 a{}, b{};
+    spline.GetSegment(0, a, b);
+    Check(Near(a.z, 0.0f, 0.02f) && Near(b.z, 10.0f, 0.02f),
+          "GetSegment(0) returns the first point pair");
+    spline.GetSegment(1, a, b);
+    Check(Near(a.z, 10.0f, 0.02f) && Near(b.z, 20.0f, 0.02f),
+          "GetSegment(1) returns the second point pair (B5)");
+}
+
+// -----------------------------------------------------------------------------
+// Weapon: fire rate, catch-up bound, semi-auto latch, reload upkeep
+// -----------------------------------------------------------------------------
+[[nodiscard]] ag3d::gameplay::WeaponTuning MakeWeaponTuning() {
+    using namespace ag3d::gameplay;
+    WeaponTuning tuning;
+    tuning.roundsPerMinute = 600.0f;
+    tuning.magazineCapacity = 30;
+    tuning.startingReserveAmmo = 60;
+    tuning.automatic = true;
+    tuning.spread.hipDegrees = 2.0f;
+    tuning.spread.aimDegrees = 2.0f;
+    tuning.spread.maxDegrees = 6.0f;
+    tuning.spread.perShotDegrees = 0.0f;
+    tuning.spread.recoveryDegreesPerSecond = 0.0f;
+    tuning.recoil.points = {{2.0f, 1.0f}};
+    tuning.recoil.recoveryDegreesPerSecond = 0.0f;
+    tuning.reloadSeconds = 1.0f;
+    tuning.emptyReloadSeconds = 1.0f;
+    tuning.autoReloadOnEmpty = true;
+    return tuning;
+}
+
+void TestWeaponFireRateAndLatch() {
+    using namespace ag3d::gameplay;
+
+    WeaponInput input;
+    input.triggerHeld = true;
+    input.triggerPressed = true;
+
+    // 600 RPM over one simulated second.
+    Weapon rateWeapon(MakeWeaponTuning());
+    int shots = 0;
+    for (int tick = 0; tick < 60; ++tick)
+        shots += rateWeapon.Update(1.0f / 60.0f, input, {}, {0.0f, 0.0f, 1.0f},
+                                   static_cast<std::uint32_t>(tick)).shotsFired;
+    Check(shots >= 9 && shots <= 11, "600 RPM fires about ten rounds per second");
+
+    // A single huge dt must not empty the magazine in one frame (B7).
+    Weapon stallWeapon(MakeWeaponTuning());
+    const WeaponTickResult stalled = stallWeapon.Update(
+        30.0f, input, {}, {0.0f, 0.0f, 1.0f}, 1u);
+    Check(stalled.shotsFired <= 16,
+          "one Update() must never fire more than the catch-up cap (B7)");
+    Check(stalled.shotsFired >= 1, "a huge dt still fires at least one round");
+
+    // Semi-auto latch.
+    WeaponTuning semi = MakeWeaponTuning();
+    semi.automatic = false;
+    Weapon semiWeapon(semi);
+    WeaponInput press;
+    press.triggerHeld = true;
+    press.triggerPressed = true;
+    Check(semiWeapon.Update(1.0f / 60.0f, press, {}, {0.0f, 0.0f, 1.0f}, 1u)
+              .shotsFired == 1,
+          "semi-auto fires on the press");
+    Check(semiWeapon.Update(1.0f / 60.0f, press, {}, {0.0f, 0.0f, 1.0f}, 2u)
+              .shotsFired == 0,
+          "semi-auto does not repeat while held");
+    WeaponInput release;
+    Check(semiWeapon.Update(1.0f / 60.0f, release, {}, {0.0f, 0.0f, 1.0f}, 3u)
+              .shotsFired == 0,
+          "semi-auto does not fire on release");
+    release.triggerPressed = true;
+    release.triggerHeld = true;
+    Check(semiWeapon.Update(1.0f / 60.0f, release, {}, {0.0f, 0.0f, 1.0f}, 4u)
+              .shotsFired == 1,
+          "semi-auto fires again on the next press");
+}
+
+// [RED] B6 — reserve ammunition must never become negative.
+void TestWeaponReserveNeverNegative() {
+    using namespace ag3d::gameplay;
+
+    WeaponTuning tuning = MakeWeaponTuning();
+    tuning.magazineCapacity = 5;
+    tuning.startingReserveAmmo = -5;   // invalid tuning, must be clamped
+    Weapon weapon(tuning);
+
+    WeaponInput press;
+    press.triggerHeld = true;
+    press.triggerPressed = true;
+    for (int i = 0; i < 6; ++i)
+        static_cast<void>(weapon.Update(1.0f / 30.0f, press, {},
+                                       {0.0f, 0.0f, 1.0f},
+                                       static_cast<std::uint32_t>(i)));
+
+    WeaponInput idle;
+    const WeaponTickResult reloaded = weapon.Update(1.1f, idle, {},
+                                                   {0.0f, 0.0f, 1.0f}, 99u);
+    Check(reloaded.reserveAmmo >= 0,
+          "reserve ammunition must never be negative (B6)");
+    Check(reloaded.roundsInMagazine <= 5,
+          "magazine must never exceed its capacity");
+}
+
+// -----------------------------------------------------------------------------
+// Projectile: determinism, ground impact surface (radius aware)
+// -----------------------------------------------------------------------------
+void TestProjectileDeterminism() {
+    using namespace ag3d::gameplay;
+
+    ProjectileTuning tuning;
+    tuning.type = ProjectileType::HomingMissile;
+    tuning.gravityScale = 0.0f;
+    tuning.maxRange = 1000.0f;
+    tuning.maxLifetimeSeconds = 6.0f;
+    tuning.homingTurnRateDegreesPerSecond = 720.0f;
+    tuning.homingAcceleration = 200.0f;
+    tuning.homingMaxSpeed = 200.0f;
+    tuning.homingLeadSeconds = 0.0f;
+
+    ProjectileUpdateContext context;
+    context.gravity = {};
+    context.collideWithGround = false;
+    context.hasHomingTarget = true;
+    context.homingTarget = {100.0f, 0.0f, 100.0f};
+
+    const auto run = [&]() {
+        Projectile missile(tuning, {0.0f, 0.0f, 0.0f}, {100.0f, 0.0f, 0.0f});
+        ProjectileUpdate state;
+        for (int step = 0; step < 100; ++step)
+            state = missile.Update(0.01f, context);
+        return state;
+    };
+
+    const ProjectileUpdate first = run();
+    const ProjectileUpdate second = run();
+    Check(Near(first.position.x, second.position.x) &&
+              Near(first.position.y, second.position.y) &&
+              Near(first.position.z, second.position.z),
+          "homing missile trajectory must be deterministic");
+    Check(first.active && first.velocity.z > 1.0f,
+          "homing missile should still guide toward its target");
+}
+
+// [RED] B8 — the impact surface must include the projectile radius.
+void TestProjectileGroundImpactRadius() {
+    using namespace ag3d::gameplay;
+
+    ProjectileTuning tuning;
+    tuning.type = ProjectileType::Bullet;
+    tuning.gravityScale = 1.0f;
+    tuning.maxRange = 10000.0f;
+    tuning.maxLifetimeSeconds = 30.0f;
+    tuning.dragCoefficient = 0.0f;
+    tuning.projectileRadius = 0.5f;
+
+    Projectile bullet(tuning, {0.0f, 1.0f, 0.0f}, {0.0f, -10.0f, 0.0f});
+    ProjectileUpdateContext context;   // groundHeight defaults to 0
+    ProjectileUpdate state;
+    for (int step = 0; step < 400 && bullet.IsActive(); ++step)
+        state = bullet.Update(0.01f, context);
+
+    Check(!state.active, "a falling bullet must deactivate on ground contact");
+    Check(state.impacted, "ground contact must be reported as an impact");
+    // Radius-aware impact: the centre stops at ground + radius = 0.5 m.
+    // The current code resolves the centre against y = 0 (0.0 m).
+    Check(state.position.y >= 0.49f,
+          "ground impact must account for the projectile radius (B8)");
+}
+
+// -----------------------------------------------------------------------------
+// Atmosphere: determinism smoke tests (mirrors Atmosphere_tests.cpp)
+// -----------------------------------------------------------------------------
+void TestAtmosphereDeterminism() {
+    using namespace ag3d::environment;
+
+    TimeCycleTuning timeTuning;
+    timeTuning.hoursPerSecond = 0.0f;
+    timeTuning.startHour = 12.0f;
+    TimeCycle cycle(timeTuning);
+    const TimeCycleState noon = cycle.Evaluate(12.0f);
+    const TimeCycleState again = cycle.Evaluate(12.0f);
+    Check(Near(noon.sunElevationDegrees, again.sunElevationDegrees),
+          "sun elevation is deterministic");
+    Check(Near(Length(noon.sunDirection), 1.0f, 0.01f),
+          "sun direction is a unit vector");
+    Check(noon.fogEnd > noon.fogStart, "fog end follows fog start");
+
+    WeatherSystemTuning weatherTuning;
+    weatherTuning.transitionSeconds = 0.0f;
+    WeatherSystem a(weatherTuning, WeatherPreset::Clear);
+    WeatherSystem b(weatherTuning, WeatherPreset::Clear);
+    a.SnapToPreset(WeatherPreset::TropicalStorm);
+    b.SnapToPreset(WeatherPreset::TropicalStorm);
+    for (int tick = 0; tick < 240; ++tick) {
+        static_cast<void>(a.Update(1.0f / 60.0f));
+        static_cast<void>(b.Update(1.0f / 60.0f));
+    }
+    Check(Near(a.State().wetness, b.State().wetness),
+          "wetness accumulation is deterministic");
+    Check(Near(a.State().windSpeed, b.State().windSpeed),
+          "wind simulation is deterministic");
+}
+
+// -----------------------------------------------------------------------------
+// BuoyancyV22: determinism, finiteness, settled depth
+// -----------------------------------------------------------------------------
+[[nodiscard]] ag3d::water::v22::Hull MakeSingleSampleHull() {
+    using namespace ag3d::water::v22;
+    Hull hull;
+    hull.halfExtents = {0.5f, 0.25f, 0.5f};
+    BuoyancySample sample;
+    sample.localPoint = {0.0f, -0.2f, 0.0f};
+    sample.area = 1.0f;
+    sample.columnHeight = 0.4f;
+    hull.samples.push_back(sample);
+    return hull;
+}
+
+void TestBuoyancyDeterminismAndStability() {
+    using namespace ag3d::water::v22;
+
+    BuoyancyTuning tuning;
+    tuning.waterDensity = 1000.0f;
+    tuning.gravity = 9.81f;
+    tuning.linearDrag = 20.0f;
+    tuning.quadraticDrag = 100.0f;
+    tuning.angularDamping = 10.0f;
+    tuning.rotationalDrag = 6.0f;
+    tuning.maxSubsteps = 4;
+    tuning.maxSubstepDt = 1.0f / 60.0f;
+
+    WaveSpectrum spectrum;
+    spectrum.baseHeight = 0.0f;
+
+    const auto run = [&](float dt, int steps) {
+        BuoyancyV22 sim(tuning, MakeSingleSampleHull(), spectrum);
+        BodyState state;
+        state.position = {0.0f, 0.05f, 0.0f};
+        state.mass = 40.0f;
+        sim.Reset(state);
+        for (int i = 0; i < steps; ++i)
+            sim.Step(dt);
+        return sim;
+    };
+
+    const StabilityMetrics a = run(1.0f / 60.0f, 600).GetMetrics();
+    const StabilityMetrics b = run(1.0f / 60.0f, 600).GetMetrics();
+    Check(Near(a.totalEnergy, b.totalEnergy, 1.0e-4f),
+          "buoyancy must be bit-stable across two runs");
+    Check(a.finite, "buoyancy must stay finite over 600 steps");
+    Check(a.settledDepth > 0.0f, "a submerged hull settles below the waterline");
+
+    // A huge dt must not produce NaN (the documented 100k-step guarantee).
+    const StabilityMetrics huge = run(1.0f, 240).GetMetrics();
+    Check(huge.finite, "a 1 s step must keep the simulation finite (B9)");
+}
+
+// -----------------------------------------------------------------------------
+// LPPE build threshold
+// -----------------------------------------------------------------------------
+void TestLppeThreshold() {
+    Check(!ShouldBuildLPPE(499), "499 triangles stays below the LPPE threshold");
+    Check(ShouldBuildLPPE(500), "500 triangles triggers the LPPE path");
+}
+
+// -----------------------------------------------------------------------------
+// OpenWorldProject: validation round-trip
+// -----------------------------------------------------------------------------
+void TestOpenWorldProjectRoundTrip() {
+    OpenWorldProjectData project;
+    project.hasTerrain = true;
+    project.terrainGridCells = 2;
+    project.terrainCellSize = 100.0f;
+    project.camera.position = {1.0f, 2.0f, 3.0f};
+    project.camera.yaw = 0.25f;
+    project.camera.pitch = -0.1f;
+    project.camera.moveSpeed = 12.0f;
+    project.camera.lookSensitivity = 0.006f;
+    project.modelPath = "Models/oak.obj";
+    project.terrainTexturePath = "Textures/grass.bmp";
+    project.terrainPaintTexturePath = "";
+    project.terrainTextureTiling = 4.0f;
+    project.terrainVertices.assign(
+        static_cast<std::size_t>(project.terrainGridCells + 1) *
+            (project.terrainGridCells + 1),
+        OpenWorldTerrainVertex{});
+    for (auto& vertex : project.terrainVertices) {
+        vertex.height = 0.0f;
+        vertex.color = {1.0f, 1.0f, 1.0f, 1.0f};
+    }
+    OpenWorldPlacedModel model;
+    model.path = "Models/oak.obj";
+    model.position = {5.0f, 0.0f, 5.0f};
+    model.yawDegrees = 90.0f;
+    model.uniformScale = 1.0f;
+    model.visible = true;
+    model.useLPPE = false;
+    model.textureTiling = 1.0f;
+    project.placedModels.push_back(model);
+
+    const std::string path = "ag3d_v22r_g02_roundtrip.world";
+    std::string error;
+    Check(SaveOpenWorldProject(path, project, error),
+          "a valid world file must save");
+    OpenWorldProjectData loaded;
+    Check(LoadOpenWorldProject(path, loaded, error),
+          "a saved world file must load");
+    if (LoadOpenWorldProject(path, loaded, error)) {
+        Check(loaded.terrainGridCells == project.terrainGridCells,
+              "grid size survives the round-trip");
+        Check(loaded.placedModels.size() == project.placedModels.size(),
+              "placed models survive the round-trip");
+        Check(Near(loaded.placedModels[0].position.x, 5.0f),
+              "placed-model position survives the round-trip");
+        Check(loaded.terrainVertices.size() == project.terrainVertices.size(),
+              "terrain vertices survive the round-trip");
+    }
+    std::remove(path.c_str());
+}
+
+} // namespace
+
+int main() {
+    TestProceduralAnimatorGait();
+    TestProceduralAnimatorSingleTimerStep();   // [RED] B2
+    TestSpatialSpline();                       // B4/B5 are [RED]
+    TestWeaponFireRateAndLatch();
+    TestWeaponReserveNeverNegative();          // [RED] B6
+    TestProjectileDeterminism();
+    TestProjectileGroundImpactRadius();        // [RED] B8
+    TestAtmosphereDeterminism();
+    TestBuoyancyDeterminismAndStability();
+    TestLppeThreshold();
+    TestOpenWorldProjectRoundTrip();
+
+    std::cout << g_checks << " checks, " << g_failures << " failure(s)\n";
+    if (g_failures == 0) {
+        std::cout << "All v22r_g02 tests passed.\n";
+        return 0;
+    }
+    std::cerr << g_failures << " v22r_g02 test(s) failed.\n";
+    return 1;
+}
+```

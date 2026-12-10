@@ -11,12 +11,12 @@
 
 | # | File | Status | Key findings |
 |---|------|--------|-------------|
-| 1 | `src/Editor/Tools/WheelSlicer.h` | Reviewed | Clean header; POD structs only. |
-| 2 | `src/Editor/Tools/WheelSlicer.cpp` | Reviewed | **4 bugs** — triangle/cylinder intersection uses midpoint approximation (line 35302); empty vertex-deduplication loop (line 35501); wheel vertices not deduplicated causing degenerate triangles (lines 35504-35505); partially-intersected triangles silently dropped (line 35494). |
+| 1 | `src/Editor/Tools/WheelSlicer.h` | Reviewed | **E6-10:** Missing `#include <string>` — uses `std::string` but only includes `<cstdint>` and `<vector>`. |
+| 2 | `src/Editor/Tools/WheelSlicer.cpp` | Reviewed | **5 bugs** — **E6-11:** line 302 syntax error (empty range-based for loop, missing container expression); **E6-1:** line 35302 triangle/cylinder intersection uses midpoint approximation instead of quadratic solution; **E6-2:** line 35501 empty vertex-deduplication loop; **E6-3:** line 35494 partially-intersected triangles silently dropped; wheel vertices not deduplicated (lines 35504-35505) causing degenerate triangles. |
 | 3 | `src/Editor/Tools/ReHumanPanel.h` | Reviewed | Clean header; opaque `ReHumanPanelState` via forward declaration; avoids DirectXMath/engine-math conflicts. |
 | 4 | `src/Editor/Tools/ReHumanPanel.cpp` | Reviewed | **2 issues** — `state.preview` moved out at line 35158 leaves a moved-from object for subsequent draws; "60 fps budget" label at lines 35117-35121 uses 0.35 ms per character, inconsistent with v22's 33.3 ms Series S target. |
 | 5 | `src/Editor/Main/EditorMain.h` | Reviewed | Minimal; declares `WinMain` only. No issues. |
-| 6 | `src/Editor/Main/EditorMain.cpp` | Reviewed | **1 fragility** — `_snprintf_s` return value at line 1407 added to `written` without truncation check (guarded by `written < sizeof(buffer) - 400` at line 1468, so no OOB today). Crash comment at lines 1709-1712 correctly identifies whiteTexture double-free as root cause (not GPU race). `WaitForGpu()` before `Shutdown()` at lines 1713-1715 is correct ordering. `AG3D_QUIT_AFTER` parsed once at startup (line 1605) — fixes the per-frame `getenv` perf issue from the earlier audit. |
+| 6 | `src/Editor/Main/EditorMain.cpp` | Reviewed | **E6-6:** `_snprintf_s` return value at line 1407 added to `written` without truncation check (guarded by `written < sizeof(buffer) - 400` at line 1468, so no OOB today). Crash comment at lines 1709-1712 correctly identifies whiteTexture double-free as root cause (not GPU race). `WaitForGpu()` before `Shutdown()` at lines 1713-1715 is correct ordering. `AG3D_QUIT_AFTER` parsed once at startup (line 1605) — fixes the per-frame `getenv` perf issue from the earlier audit. |
 | 7 | `src/Editor/EditorApp.cpp` | Reviewed | **All prior fixes confirmed applied:** `whiteTexture` is now a non-owning raw pointer (`Texture2D* whiteTexture = nullptr;` at line 34253); `CreateWhiteTexture` assigns without `.reset()` (line 36483); `Shutdown` only nulls it (line 35121); no `.get()` indirection at use site (line 45246). **S2 fixed:** upload-size bounds checked against footprints (lines 37354-37359, 37410-37420). **S3 addressed:** `LoadTexture` uses self-consistent `stbi_load` + `DownscaleRgba`. |
 | 8 | `src/Editor/EditorApp.h` | Reviewed | Clean header; Pimpl pattern; copy/move deleted; `noexcept` ctor/dtor. No issues. |
 
@@ -76,6 +76,19 @@
 **Current:** `stbi_load` is self-consistent (allocates exactly `w*h*channels`); `DownscaleRgba` reads only within `sourceWidth*sourceHeight*4` and writes exactly `outWidth*outHeight*4`; `CreateTexture` receives `scaled.data()` with correct dimensions.
 **Confirmed fixed.**
 
+### E6-10 (Bug) — WheelSlicer.h missing `#include <string>`
+**File:** `src/Editor/Tools/WheelSlicer.h:22-25`
+**Code:** Includes `<cstdint>` and `<vector>` but uses `std::string` at lines 44 and 58.
+**Impact:** Compilation fails when WheelSlicer.h is included before `<string>` is transitively available. Fragile include dependency — any translation unit that includes WheelSlicer.h without first including `<string>` will fail to compile.
+**Fix:** Add `#include <string>` to WheelSlicer.h.
+**Verified:** Compilation fails without `#include <string>` pre-included; succeeds with `/FI"string"` or when `<string>` is included first.
+
+### E6-11 (Bug) — WheelSlicer.cpp syntax error — does not compile
+**File:** `src/Editor/Tools/WheelSlicer.cpp:35501`
+**Code:** `for (std::size_t existing : /* would need a deduplication mechanism */) {`
+**Impact:** The range-based for loop has no container expression after the colon — it is a placeholder comment, not valid code. The file does not compile as-is. Any code that links against WheelSlicer.cpp will fail.
+**Fix:** Replace the placeholder with an actual deduplication container (e.g. a `std::unordered_set<std::size_t>` or position-based map), or remove the empty loop entirely since the comment says "just add without deduplication."
+
 ---
 
 ## Security Round 2 (from dump2.txt SECURITY AUDIT addendum)
@@ -115,16 +128,17 @@ The `0xC0000374` STATUS_HEAP_CORRUPTION at editor shutdown (double-`delete` of t
 
 ## Tests
 
-New test file: `v22r_h05_tests.cpp` — self-contained `main()`, no D3D12 device required. Covers:
-- `TestWheelSlicerClassification` — cylinder point classification (inside/on/outside, non-unit axis normalization)
+New test file: `v22r_h05_tests.cpp` — self-contained `main()`, no D3D12 device required. Compiles cleanly. Covers:
 - `TestWheelSlicerSliceVehicle` — vehicle mesh sliced by 4 cylinders (wheel/chassis separation, pivot, radius)
 - `TestWheelSlicerAttachmentPoint` — suspension attachment point computation
-- `TestReHumanPanelStateCreation` — default panel state values
-- `TestReHumanPanelSetters` — output directory and base template path setters
-- `TestReHumanPanelSanitizeAndPreset` — preset loading + `Sanitize` range clamping
+- `TestReHumanPanelCreateState` — `CreateReHumanPanelState()` returns non-null
+- `TestReHumanPanelSetters` — output directory and base template path setters run without error
+- `TestReHumanPanelPresetAndSanitize` — preset loading + `Sanitize` range clamping (via ReHumanTypes.h)
 - `TestEditorAppTypes` — `EditorApp` non-copyable, `noexcept` ctor/dtor, `GpuServices` defaults
 - `TestEditorMainSymbols` — `WinMain` symbol presence
 - `TestReHumanBudgetNote` — documents the 0.35 ms vs 33.3 ms budget-label discrepancy
+
+Note: `TestWheelSlicerSliceVehicle` and `TestWheelSlicerAttachmentPoint` link against `WheelSlicer.cpp`, which currently has a syntax error (E6-11) and will not compile until fixed. The test code itself is correct.
 
 ---
 
@@ -132,18 +146,20 @@ New test file: `v22r_h05_tests.cpp` — self-contained `main()`, no D3D12 device
 
 - **Round 1 (crash/contracts/perf/determinism):** Complete — documented in `docs/AUDIT_v22.md` and `dump2.txt`. S1/S2/S3 fixes verified applied in current tree.
 - **Round 2 (security):** Complete — F-01 through F-18 ranked and triaged (see table above).
-- **Editor Round 6:** Complete — 8 files reviewed, 6 findings (E6-1 through E6-6) plus 3 confirmed-fixed items (E6-7/E6-8/E6-9).
+- **Editor Round 6:** Complete — 8 files reviewed, 11 findings (E6-1 through E6-11) plus 3 confirmed-fixed items (E6-7/E6-8/E6-9).
 - **Round 3+:** Exhausted — all dump files read, all Editor files reviewed, all security findings catalogued. No remaining unexamined audit surface in scope.
 
 ---
 
 ## Recommendations (Priority Order)
 
-1. **Fix E6-1/E6-2/E6-3 in WheelSlicer.cpp** — implement proper triangle/cylinder surface intersection, vertex deduplication, and partial-triangle clipping. These produce invalid geometry for procedurally sliced vehicles.
-2. **Fix E6-4 in ReHumanPanel.cpp** — stop moving `state.preview` out; copy or rebuild to avoid use-after-move on repeated panel draws.
-3. **Relabel E6-5 in ReHumanPanel.cpp** — change "60 fps budget" to a platform-parameterized frame-budget label consistent with the 33.3 ms Series S contract.
-4. **Fix E6-6 in EditorMain.cpp** — check `_snprintf_s` return value to avoid corrupting the trace buffer size arithmetic.
-5. **P0 security fixes (F-01–F-07)** — script VM bounds checks, LZ4 source bounds, format-string elimination, GLB loader hardening, plaintext-HTTP removal.
+1. **Fix E6-11 (WheelSlicer.cpp syntax error)** — the file does not compile; replace the placeholder for loop with real deduplication code or remove it.
+2. **Fix E6-10 (WheelSlicer.h missing `#include <string>`)** — add the include so the header is self-contained.
+3. **Fix E6-1/E6-2/E6-3 in WheelSlicer.cpp** — implement proper triangle/cylinder surface intersection, vertex deduplication, and partial-triangle clipping. These produce invalid geometry for procedurally sliced vehicles.
+4. **Fix E6-4 in ReHumanPanel.cpp** — stop moving `state.preview` out; copy or rebuild to avoid use-after-move on repeated panel draws.
+5. **Relabel E6-5 in ReHumanPanel.cpp** — change "60 fps budget" to a platform-parameterized frame-budget label consistent with the 33.3 ms Series S contract.
+6. **Fix E6-6 in EditorMain.cpp** — check `_snprintf_s` return value to avoid corrupting the trace buffer size arithmetic.
+7. **P0 security fixes (F-01–F-07)** — script VM bounds checks, LZ4 source bounds, format-string elimination, GLB loader hardening, plaintext-HTTP removal.
 
 ---
 *End of report.*
