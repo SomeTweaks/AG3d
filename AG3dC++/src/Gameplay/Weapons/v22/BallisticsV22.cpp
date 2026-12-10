@@ -254,6 +254,7 @@ void BallisticSim::Integrate(std::uint32_t id, BallisticProjectile& projectile, 
         const int marchSteps = std::max(
             1, static_cast<int>(std::ceil(segLen / std::max(0.05f, tuning.maxSubstepMeters))));
         Vector3 low = projectile.previousPosition;
+        Vector3 high = end;
         ImpactSample hitSample{};
         bool found = false;
         for (int s = 1; s <= marchSteps; ++s) {
@@ -264,40 +265,23 @@ void BallisticSim::Integrate(std::uint32_t id, BallisticProjectile& projectile, 
             if (sample.hit) {
                 hitSample = sample;
                 found = true;
-                // Bisect between the last clear point and this hit.
-                Vector3 hi = p;
-                for (int i = 0; i < kImpactBisectionSteps; ++i) {
-                    const Vector3 mid = (low + hi) * 0.5f;
-                    if (m_probe(mid, m_probeUserData).hit) {
-                        hi = mid;
-                    } else {
-                        low = mid;
-                    }
-                }
+                high = p;  // first hit: bracket [low (clear), high (inside)]
                 break;
             }
             low = p;
         }
         if (found) {
-            // Bracketed "high" end is always inside the region by construction,
-            // so it doubles as the entry point: using it keeps the region state
-            // consistent between ticks (a bracket midpoint could land a
-            // sub-millimetre outside and immediately re-arm the region).
-            Vector3 high = low;  // replaced below by bisect result
-            // (re-run bisection with the stored hit point)
-            {
-                Vector3 lo2 = projectile.previousPosition;
-                Vector3 hi2 = low;
-                // low currently holds the last clear march point; bisect to entry
-                for (int i = 0; i < kImpactBisectionSteps; ++i) {
-                    const Vector3 mid = (lo2 + hi2) * 0.5f;
-                    if (m_probe(mid, m_probeUserData).hit) {
-                        hi2 = mid;
-                    } else {
-                        lo2 = mid;
-                    }
+            // Bisect once between the last clear point and the first hit.
+            // The bracketed "high" end is always inside the region, so it
+            // doubles as the entry point: keeps region state consistent between
+            // ticks (a midpoint could land a sub-millimetre outside and re-arm).
+            for (int i = 0; i < kImpactBisectionSteps; ++i) {
+                const Vector3 mid = (low + high) * 0.5f;
+                if (m_probe(mid, m_probeUserData).hit) {
+                    high = mid;
+                } else {
+                    low = mid;
                 }
-                high = hi2;
             }
             const Vector3 entryPoint = high;
 

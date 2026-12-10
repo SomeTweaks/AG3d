@@ -18,7 +18,7 @@ no ImGui.
 | v22 changelog claim | Status | Verified at |
 |---|---|---|
 | Cached grass texture path (was per-frame `fs::path` + `std::string`) | **FIXED** | `EditorApp.cpp:12051` reuses `grassTexturePath`; assigned once at `:4905` / `:37882` region of `EnsureAssetLibrary` |
-| Per-entity albedo handles cached | **FIXED** | `EditorApp.cpp:45897-45902` (re-load only when `albedoTexturePath != albedoPath`) |
+| Per-entity albedo handles cached | **FIXED** | `EditorApp.cpp:12840-12848` (re-load only when `albedoTexturePath != albedoPath`; cache at `:259`) |
 | Overlay scratch vectors hoisted to reusable members | **FIXED** | members `:1181-1183` (`overlayLines`, `overlayVisibleNodes`, `visibleBuildingsScratch`); used as `clear()`-reuse at `:13600`, `:12937`, `:13664` |
 | `whiteTexture` double ownership / shutdown heap corruption | **FIXED** | `EditorApp.cpp:1187` (`Texture2D* whiteTexture = nullptr;`, non-owning), `:2066` (`whiteTexture = nullptr;`), `:3428` (`whiteTexture = CreateTexture(...)` — raw alias), `:12191` (`Texture2D* white = whiteTexture;`) |
 | `AG3D_QUIT_AFTER` parsed once at startup | **FIXED** | `EditorMain.cpp:1605` |
@@ -217,12 +217,12 @@ bounded output range, and that 512 concurrent one-shots do not grow the voice
 list. No action.
 
 ### PERF-16 (INFO) · ReHuman secondary motion is deterministic and bounded
-`src\Characters\ReHuman\ReHumanPhysics.cpp:70-127` (`ReHumanHairDynamics::Step`)
+`src\Characters\ReHuman\ReHumanPhysics.cpp:70-128` (`ReHumanHairDynamics::Step`)
 is pure Verlet over pre-allocated `m_points` / `m_previous` / `m_guides` — no
 allocation in the loop, an `IsFinite` guard, and `dt` clamped to `[0, 0.033]`.
 Covered by `v22r_d02_tests.cpp` (`TestReHumanSecondaryMotionDeterministic`,
 `...Converges`).
-One note: the sphere-collision pass is O(points × colliders) (`:105-113`); the
+One note: the sphere-collision pass is O(points × colliders) (`:105-114`); the
 caller passes a default-constructed empty vector, so today it costs nothing.
 
 ---
