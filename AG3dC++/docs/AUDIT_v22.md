@@ -1078,3 +1078,228 @@ missing `break`, `LPPE::AppendClusters`' recursion depth, `EditorMain`'s
 ### 8.1.32 src\Shaders\SkyShaderSource.h (656 lines) - GENERATED copy of AtmosphereSky.hlsl - FINDINGS
 - LOW `src\Shaders\SkyShaderSource.h:9` `kSkyShaderSource` is a generated copy of `AtmosphereSky.hlsl` (`tools\sync_sky_shader.py`), but `src\Editor\EditorApp.cpp:51` only **includes** it - the editor compiles the shader from the file on disk (`CreateShaderFromFile("AtmosphereSky.hlsl", ...)` at L2604-2608), and `kSkyShaderSource` has **no consumer**. The generated copy is 656 lines of maintenance surface with no reader; the header comment at `EditorApp.cpp:2600-2602` explains that it was the *old* mechanism. Either delete the header (and the include) or restore it as the single source of truth.
 - INFO the generated copy is byte-identical to the shader as of the last sync (the embedded header block still shows the **stale** feature list "56-step ... Six sunward extinction samples" and "ACES filmic tonemapping", i.e. the file it mirrors is itself stale - see 8.1.9).
+## 8.2 Mechanical censuses over `src\Shaders` (whole-set, not per file)
+
+### 8.2.1 Reversed-edge `smoothstep(edge0 >= edge1, ...)` - undefined per the HLSL spec
+Every occurrence found by a literal-edge scan plus a manual pass over computed edges:
+
+| File | Lines | Note |
+|---|---|---|
+| `src\Shaders\BuildingPBR.hlsl` | 340, 372, 380, 508, 510, 532 | curtain/corner-AO/blind-mask/**brick coursing**/panel seam |
+| `src\Shaders\v22\BuildingV2.hlsl` | 189, 221, 229, 373, 375, 394 | same six, copied |
+| `src\Shaders\v22fx\ParticleV2.hlsl` | 102, 202 | spark core / age fade |
+| `src\Shaders\AtmosphereSky.hlsl` | 195 | star size (`0.055f - h*0.025f` -> `0.0f`) |
+| `src\Shaders\v22\AtmosphereSkyV2.hlsl` | 261 | same |
+| `src\Shaders\v22\AG3DV22Common.hlsli` | 114 | same (`0.060f - h*0.030f` -> `0.0f`) |
+
+Total **17 sites**. Both DXC and FXC currently evaluate a decreasing edge pair as a
+decreasing ramp, so the bug is invisible today; it is undefined behaviour and a
+future compiler may fold it differently. Fix: `1.0f - smoothstep(lo, hi, x)`.
+
+### 8.2.2 `normalize(cross(...))` before the degeneracy test - NaN vertices
+14 sites; the 8 in `v22fx` are the dangerous ones (the fallback is unreachable
+because the NaN is already in the variable): `ParticleV2.hlsl:146/149`,
+`ExplosionV2.hlsl:139/141`, `MuzzleFlashV2.hlsl:155/157/184-185`, `RainV2.hlsl:140/142`.
+The remaining sites (`PostProcess.hlsl:312`, `PostV2.hlsl:219`,
+`ReHumanHair.hlsl:116`, `v22rh\HairV2.hlsl:252`) have the same shape but are
+less exposed. **CARRIRED (prior N-06)** for the v22fx set.
+
+### 8.2.3 Unclamped constant-buffer array indexing (out-of-range read)
+`BoneMatrices[input.blendIndices.*]` in **6 files / 24 index sites**:
+`ReHumanSkin.hlsl:77-80`, `ReHumanCloth.hlsl:76-79`,
+`v22rh\SkinV2.hlsl:109-112`, `v22rh\ClothV2.hlsl:111-114`,
+`v22rh\HairV2.hlsl:117-120`, `v22rh\EyeV2.hlsl:120-123` (array size 64).
+**CARRIED (prior M3)**.
+
+### 8.2.4 Loop bounds taken from an uploaded float (unbounded dynamic loop)
+`Terrain.hlsl:93` (foliage colliders, 64 entries) and `ProceduralWater.hlsl:352` /
+`v22\WaterV2.hlsl:369` (water interactions, 64 entries). The two simulation
+shaders do clamp (`WaterSimulation.hlsl:78`, `TerrainSandSimulation.hlsl:78`) -
+the rendering shaders do not. **CARRIED (prior M1/M2)**.
+
+### 8.2.5 `pow()` with a possibly negative base (undefined -> NaN)
+`RoadPBR.hlsl:242-249` (4 sites, tire wear) and `WaterSimulation.hlsl:93` (splash
+ring). Every other `pow` in the tree is fed by `saturate()`/`abs()` and is safe.
+**CARRIRED (prior N-05)**.
+
+### 8.2.6 Shader families that are byte-level forks of each other
+`PostProcess.hlsl` vs `v22\PostV2.hlsl` - 471 differing lines (907 vs 674);
+`ProceduralWater.hlsl` vs `v22\WaterV2.hlsl` - 285 (561 vs 526);
+`BuildingPBR.hlsl` vs `v22\BuildingV2.hlsl` - 276 (801 vs 735);
+`AtmosphereSky.hlsl` vs `v22\AtmosphereSkyV2.hlsl` - 340 (649 vs 705);
+`ReHumanSkin/Hair/Eye/Cloth.hlsl` vs `v22rh\SkinV2/HairV2/EyeV2/ClothV2.hlsl` -
+459 / 355 / 394 / 382 differing lines. Every bug fix now has to be applied twice,
+and the forks already diverge in behaviour (8.1.22, 8.1.28).
+
+## 8.3 The v22 shader family and `src\Renderer` are DEAD CODE at runtime
+
+### 8.3.1 Evidence (exhaustive, mechanical)
+`src\Editor\EditorApp.cpp:2568-2655` is the only place where shaders are created
+(`CreateShaderFromFile`). The complete list of shader files it loads:
+`Terrain.hlsl`, `PropPBR.hlsl`, `BuildingPBR.hlsl`, `TreeFoliage.hlsl`,
+`RoadPBR.hlsl`, `ProceduralWater.hlsl`, `WaterSimulation.hlsl`,
+`TerrainSandSimulation.hlsl`, `AtmosphereSky.hlsl`, `CloudComposite.hlsl`,
+`Overlay.hlsl` (+ the `OVERLAY_DISPLAY_SPACE` variant at L2999-3001),
+`PostProcess.hlsl`, `ReHumanSkin.hlsl`, `ReHumanEye.hlsl`, `ReHumanHair.hlsl`,
+`ReHumanCloth.hlsl` (each with and without `REHUMAN_SKINNED`).
+A grep for `AtmosphereSkyV2|BuildingV2|PostV2|WaterV2|SkinV2|HairV2|EyeV2|ClothV2|OverlayV2|ExplosionV2|MuzzleFlashV2|ParticleV2|RainV2` over **every** `.cpp` in the repository returns **zero hits**.
+
+**Consequence:** 14 shader files - `v22\{AtmosphereSkyV2,BuildingV2,PostV2,WaterV2,AG3DV22Common}.hlsli`,
+`v22fx\{ExplosionV2,MuzzleFlashV2,ParticleV2,RainV2}.hlsl`,
+`v22rh\{ClothV2,EyeV2,HairV2,SkinV2}.hlsl`, `v22ui\OverlayV2.hlsl` - compile in the
+dxc matrix but are **never loaded by the editor**. Every defect they contain
+(N-01 double sky, N-02 god-ray tap, N-03 shadow shear, M1 water loop, the
+`SkyParams` contract break in RainV2, the missing depth binding in ParticleV2)
+is **latent, not visible** - and, worse, the documentation
+(`docs\INTEGRATION_v22.md`, `docs\SHADERS_v22*.md`) describes them as integrated
+drop-in replacements. The integration checklists were never executed.
+Fix: either wire them (one filename per family, with the contract fixes above
+applied first) or delete them and the docs.
+
+### 8.3.2 `src\Renderer` is also dead (and does not even compile as a module)
+- `Renderer_Init/Renderer_BeginFrame/Renderer_EndFrame/Renderer_GetDevice/Renderer_GetCmdList`
+  have **no callers** anywhere in the tree - the editor uses its own D3D12 code
+  inside `EditorApp.cpp`.
+- `src\Renderer\Renderer.cpp` is nevertheless compiled **twice**: into the static
+  library `Renderer` (`CMakeLists.txt:193-195`) and again into `ag3d_editor`
+  (`CMakeLists.txt:442`) - two independent copies of `g_d3d12`/`g_device`/`g_cmd_list`.
+- `src\Renderer\DebugLineBatcher.cpp` is **not** in the build at all, and
+  `src\Renderer\D3D12Device.h` cannot compile: it includes
+  `"../../Core/Math/AGMath.h"`, which resolves to `AG3dC++\Core\Math\AGMath.h`
+  (the real file is `AG3dC++\src\Core\Math\AGMath.h`), and the `float3`/`float4`
+  types it uses do not exist in `AGMath.h` (that header is `namespace ag3d` and
+  defines `Vector3`/`Vec3`, not `float3`). `DebugLineBatcher.cpp:45435` even
+  comments "for float3, float4" - the types are not there.
+- `D3D12Device.h:37-70` declares `CompileHLSL`, `CompileComputeShader`,
+  `CreateRootSignature`, `CreateGraphicsPSO` - **none of them is defined anywhere**
+  (latent LNK2019 landmines).
+
+### 8.3.3 Severity correction for the prior round
+Because `src\Renderer` is never called and never built, the previously reported
+`C1` (OOB write on `back_buffers`), `C2` (byte offset used as a vertex index),
+`H1` (swap chain without `OutputWindow`), `H2` (`g_cmd_list` exported before the
+command list exists) and `M7` (two `D3D12DeviceResources` definitions) are
+**correct as code defects but cannot corrupt the running editor**. They remain
+real bugs in shipped source and must not be closed as "not exploitable" - the
+module simply needs to be deleted or made to build.
+## 8.4 C++ <-> HLSL contract verification (the questions this round had to close)
+
+### 8.4.1 Constant-buffer layouts - VERIFIED CONSISTENT
+| Block | C++ (`src\Editor\EditorApp.cpp`) | Size | Shaders | Verdict |
+|---|---|---|---|---|
+| `FrameCB` | L132-146: 3x `XMFLOAT4X4` + 10x `XMFLOAT4` | 352 B | 320 B (no `viewportRect`: `Terrain/BuildingPBR/PropPBR/RoadPBR/TreeFoliage/AtmosphereSky/PostV2/Overlay`) and 352 B (`PostProcess`, `CloudComposite`, `ProceduralWater`, `AtmosphereSkyV2`, `PostV2`) | **OK** - the 320-byte declarations are a strict prefix of the 352-byte upload, `viewportRect` is last in both. |
+| `ObjectCB` | L148-154: `world` + `tint` + `extra..extra3` | 80 B | 80 B (materials) / 64 B (`Overlay.hlsl`, no `Extra3`) | **OK** (prefix). |
+| `WaterInteractionCB` | L158-163 | 2064 B | `ProceduralWater.hlsl:41-46`, `WaterSimulation.hlsl:13-18`, `TerrainSandSimulation.hlsl:14-19` | layout matches; the **count is not clamped in the rendering shaders** (8.2.4). |
+
+### 8.4.2 FrameCB semantics - the upload is the ground truth
+`src\Editor\EditorApp.cpp:12146-12163`:
+`misc = {time, width, height, exposure}`; `fogParams = {waterLevel, density, heightFalloff, amount}`;
+`skyParams = {1.0, underwater, waterExists, environmentCloudCoverage}`;
+`shadowParams = {1/shadowMapSize, 0.0012, 0.92, 1.0}`; `viewportRect = {viewport origin, size}`.
+Only **`v22fx\RainV2.hlsl:25`** documents a different `SkyParams` layout
+(`y=rain intensity, z=wind.x, w=wind.z`) - see 8.1.23. All other shaders agree,
+including the four `v22rh` files which spell the real layout out.
+The C++ comment at L143 (`skyParams // x=intensity`) is itself incomplete - the
+shaders use y/z/w as well. Fix the comment.
+
+### 8.4.3 Depth convention - VERIFIED forward-Z
+`EditorApp.cpp:2823/3051/3123/3167` use `D3D12_COMPARISON_FUNC_LESS_EQUAL` and the
+viewports are created with `MinDepth = 0.0f, MaxDepth = 1.0f` (L12106-12107).
+`CloudComposite.hlsl:161-164` states the same contract in a comment. Therefore:
+- `PostProcess.hlsl:262-271 DepthSkyFactor` (depth ~1 = sky) is **correct**;
+- `ProceduralWater.hlsl:295` (`sceneDepth < 0.999f` = geometry) is **correct**;
+- the sky pass writing `sv.z = sv.w` (1.0 = far) is **correct**;
+- `v22ui\OverlayV2.hlsl:69 OVERLAY_V2_FLAG_DEPTH_REVERSED` must stay **0**.
+-> The depth-direction worry raised in 8.1.2 is **withdrawn**; the residual issue is
+only that the convention is duplicated in 20+ places instead of being asserted once
+(8.2.1 / `AG3DV22Common.hlsli:26-36` already defines the sentinels but nobody uses them).
+
+### 8.4.4 Post-processing constants - VERIFIED, except the bloom registration
+`postC` = the **scissor rect** (L13429-13432) and the 3D viewport is derived from
+exactly that rect (L12101-12107), so "postC = the 3D viewport rectangle" is accurate.
+`postE` = the full target size (L13438-13439). `postA.zw` = `1/sourceSize` and is
+**re-uploaded per pass** (L13466-13467), so the bloom kernels do scale with the
+pyramid level - the concern raised in 8.1.2 is **withdrawn**.
+The cloud target is `width/2 x height/2` (L4227-4238) and the cloud pass renders
+the viewport rect scaled by 0.5 into it (L13282-13291), so
+`CloudComposite.hlsl:123 cloudUV = pixel/fullSize` is **correct** - the concern
+raised in 8.1.10 is **withdrawn**.
+
+**However - a real registration bug remains:**
+
+> **MEDIUM (live) - the bloom is stretched while the composite assumes it is in place.**
+> `src\Shaders\PostProcess.hlsl:116-123` (`PSBright`) maps the destination UV
+> `input.uv` (0..1 over the **whole** bloom level) onto the scene's viewport rect:
+> `sceneUV = (viewportMin + input.uv * viewportSize) / sceneSize`. The bloom level
+> is allocated at `width/2 x height/2` of the **full** target
+> (`EditorApp.cpp:4208-4215`), so the bright pass **stretches the viewport content
+> across the entire level**. `src\Shaders\PostProcess.hlsl:756` then samples that
+> level with `sceneUV = pixel / postE.xy` - the **full-target** UV - i.e. it expects
+> the bloom to sit *in place* inside the level. The two assumptions are mutually
+> exclusive: with a 3D viewport that is a sub-rectangle of the window (the normal
+> editor layout with docked panels) the bloom halo is scaled and displaced relative
+> to the scene it belongs to.
+> The C++ comment at `EditorApp.cpp:13379-13381` states the intended contract
+> ("Every bloom level holds the 3D viewport rectangle of the scene, so the composite
+> looks the bloom up with the same screen-space mapping it uses for the scene") -
+> the shader does not implement it.
+> Fix (either side): in `PSBright` write the viewport content at its own position
+> (`sceneUV = pixel*2 / sceneSize`, leaving the rest of the level black), or in
+> `PSComposite` sample the bloom with the viewport-relative UV
+> `(pixel - viewportMin) / viewportSize`.
+
+### 8.4.5 Root-parameter reuse across post passes - fragile but currently correct
+`runPostPass` binds t0/t1/t2 from the three source tables (L13469-13471) and the
+composite additionally binds t3 = depth (L13560). In the composite pass t2 is
+bound to the **depth** SRV while `PostProcess.hlsl:68` declares `LdrColor : t2` -
+harmless only because `PSComposite` never reads t2. Any future use of `LdrColor`
+inside `PSComposite` would silently sample the depth buffer. Fix: bind the real
+LDR texture (or a 1x1 dummy) in t2 for the composite pass, or document the slot
+map per pass.
+
+## 8.5 Dump vs. working tree - the dumps are stale (and one prior finding is void)
+
+| Prior ID | Claim in the dump | Working tree (verified this round) | Status |
+|---|---|---|---|
+| **N-04** (HIGH) | "the whole ReHuman shader family (8 files) inverts the sun: `normalize(-SunDir.xyz)`" | all 8 files now use `normalize(SunDir.xyz)`; the 8 `normalize(-SunDir.xyz)` hits still exist **in the dumps** (`dump1:39393,39735,42514,42917`, `dump2:48528`, `dump3:47862,48031,51252`) | **RESOLVED on disk - do not re-fix.** The dump snapshot predates the fix. |
+| M1/M2/N-01/N-02/N-03/N-05/N-06 | water loops, sky double-add, god-ray tap, shadow shear, negative `pow`, billboard NaN | all still present on disk (8.2.4, 8.1.19, 8.1.21, 8.2.3, 8.2.5, 8.2.2) | still open |
+| SH-3 | "verify the EditorApp hair `Extra2.z` upload is microns, not alpha" | **the upload IS microns (70.0f by default) and the bound shader treats it as an alpha cutoff** - see 8.6.1 | **now a confirmed HIGH bug** |
+
+## 8.6 Corrections and the one confirmed live HIGH bug
+
+### 8.6.1 HIGH (LIVE, user-visible) - the character hair is completely invisible
+Chain (every step verified in the working tree):
+1. `src\Characters\ReHuman\ReHumanTypes.h:191` - `float hairStrandThicknessMicrons = 70.0f;`
+   (clamped to 35..140 in `ReHumanTypes.cpp:150`; the editor slider is
+   `ReHumanPanel.cpp:293`).
+2. `src\Editor\EditorApp.cpp:4632-4633` uploads it into the hair object's
+   `Extra2.z`: `subData.extra2 = {grey, density, strandThicknessMicrons, 0.0f};`.
+3. The shader the editor actually binds is the **legacy** `ReHumanHair.hlsl`
+   (`EditorApp.cpp:2638-2639`), where `Extra2.z` is the **alpha cutoff**
+   (`ReHumanHair.hlsl:29`, `106-110`):
+   `const float alpha = CardAlpha.Sample(...).r * input.color.a;`
+   `if (alpha < Extra2.z) return float4(0,0,0,0);`
+   `clip(alpha - Extra2.z);`
+   With `Extra2.z = 70` and `alpha in [0,1]`, **every** hair fragment takes the
+   early-out: the hair is invisible - and because the early-out is a `return`
+   instead of a `clip`, the discarded fragment still **writes depth**, so the
+   invisible hair cards can punch holes in the depth buffer in front of the head.
+4. The shader that implements the *documented* semantics is
+   `v22rh\HairV2.hlsl:23,70,234-237` ("`Extra2.z strand thickness in microns`",
+   "`EditorApp uploads the strand thickness in microns`") - and it is **never
+   loaded** (8.3.1).
+Fix (pick one, do not mix):
+- (a) bind `v22rh\HairV2.hlsl` in `EditorApp.cpp` (it is a documented drop-in with
+  the same register layout) **and** keep the microns upload - then also fix the
+  unclamped `BoneMatrices` index there (8.2.3); or
+- (b) keep `ReHumanHair.hlsl` and upload the **alpha cutoff** in `Extra2.z`
+  (and move the microns to a spare slot such as `Extra3.x`), and replace the
+  `return` at L109 with `clip(alpha - Extra2.z)` so no depth is written.
+Regression test: see the test plan, T-11.
+
+### 8.6.2 Withdrawn / downgraded findings from this round
+- "depth direction may be reversed" (8.1.2) - **withdrawn**, forward-Z confirmed (8.4.3).
+- "the bloom kernel uses a constant texel size across the pyramid" (8.1.2) - **withdrawn**, `postA.zw` is re-uploaded per pass (8.4.4).
+- "the cloud resolve mixes two UV spaces" (8.1.10) - **withdrawn**, the mapping is correct (8.4.4).
+- "the `Frame` cbuffer sizes differ between shaders" (8.1.3) - **downgraded to INFO**, the declarations are strict prefixes of the 352-byte upload (8.4.1).
+- "N-04 sun inversion in the ReHuman family" - **void**, fixed on disk; the dumps are stale (8.5).

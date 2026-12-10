@@ -305,7 +305,7 @@ void TestBallisticSweepProbeBudget() {
     // 7.5 m of travel per tick / 0.05 m = 150 march probes per tick. There is no
     // upper bound on marchSteps, so a fine maxSubstepMeters plus a fast round
     // multiplies host-side probe calls without limit.
-    const int documentedBound = 64 * tuning.maxSubstepsPerFrame + 8;
+    const int documentedBound = 256;   // hard cap required by the sweep contract
     CheckKnown(g_probeCalls <= documentedBound,
                "BallisticSim::Integrate marches the sweep without an upper bound "
                "on marchSteps (host-side probe cost is unbounded)");
@@ -654,59 +654,63 @@ void TestWorldMapHostileFiles() {
         for (int i = 0; i < 4; ++i)
             v.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
     };
+    // A loader must report failure through its bool return value. An exception
+    // escaping LoadMap() is itself the defect, so it is tracked separately.
+    auto tryLoad = [&](InteractiveWorldMap& target, bool& threw) {
+        threw = false;
+        try {
+            return target.LoadMap(path.string());
+        } catch (const std::exception&) {
+            threw = true;
+            return false;
+        }
+    };
 
-    // A hostile icon count must be rejected, not allocated.
+    // (1) A hostile icon count must be rejected, not allocated.
     {
         std::vector<std::uint8_t> bytes;
         u32(bytes, 0xFFFFFFFFu);
         writeRaw(bytes);
         InteractiveWorldMap hostile;
-        bool rejected = false;
-        try {
-            rejected = hostile.LoadMap(path.string());
-        } catch (const std::exception&) {
-            rejected = false;   // an exception escaping the loader is the bug
-        }
-        CheckKnown(rejected == false,
+        bool threw = false;
+        const bool accepted = tryLoad(hostile, threw);
+        CheckKnown(!accepted && !threw,
                    "InteractiveWorldMap::LoadMap resizes to the file's icon count "
-                   "without a bound (hostile count -> huge allocation / throw)");
+                   "with no bound (a hostile count throws out of the loader)");
     }
-    // A hostile label length must be rejected too.
+    // (2) A hostile label length must be bounded like the id length is.
     {
         std::vector<std::uint8_t> bytes;
         u32(bytes, 1u);                 // one icon
-        u32(bytes, 0x7FFFFFFFu);        // label length
+        u32(bytes, 0x7FFFFFFFu);        // label length, never validated
         writeRaw(bytes);
         InteractiveWorldMap hostile;
-        bool rejected = false;
-        try {
-            rejected = hostile.LoadMap(path.string());
-        } catch (const std::exception&) {
-            rejected = false;
-        }
-        CheckKnown(rejected == false,
+        bool threw = false;
+        const bool accepted = tryLoad(hostile, threw);
+        CheckKnown(!accepted && !threw,
                    "InteractiveWorldMap::LoadMap does not bound the label length "
                    "read from the file (the id length is bounded, the label is not)");
     }
-    // A truncated file must be rejected instead of silently yielding garbage.
+    // (3) A truncated file must be rejected instead of yielding garbage.
     {
         std::vector<std::uint8_t> bytes;
         u32(bytes, 2u);                 // claims two icons
         u32(bytes, 4u);                 // label length
         const char label[4] = {'a', 'b', 'c', 'd'};
         bytes.insert(bytes.end(), label, label + 4);
-        // type + id length + ... all missing
+        // type + id length + position + rotation are all missing
         writeRaw(bytes);
         InteractiveWorldMap truncated;
-        CheckKnown(!truncated.LoadMap(path.string()),
-                   "InteractiveWorldMap::LoadMap must fail on a truncated file "
-                   "instead of returning partially-read icons");
+        bool threw = false;
+        const bool accepted = tryLoad(truncated, threw);
+        CheckKnown(!accepted && !threw,
+                   "InteractiveWorldMap::LoadMap accepts a truncated file and "
+                   "returns partially-read icons");
     }
 
     std::error_code ec;
     std::filesystem::remove(path, ec);
 }
-
 // =============================================================================
 // J. EngineSettings INI  (finding B12: unguarded stoi/stof, val.front() on empty)
 // =============================================================================
@@ -852,6 +856,10 @@ int main() {
     std::fprintf(stderr, "RESULT: %d TEST(S) FAILED\n", g_failures);
     return 1;
 }
+
+
+
+
 
 
 
