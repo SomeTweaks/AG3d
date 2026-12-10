@@ -291,7 +291,6 @@ void TestRagdollStability() {
 // ---------------------------------------------------------------------------
 void TestEngineSettingsPayloadCapacity() {
     std::printf("E1: sizeof(EngineSettings) = %zu (BuildArchive scratch buffer = 256)\n", sizeof(EngineSettings));
-", sizeof(EngineSettings));
     static_assert(sizeof(EngineSettings) <= 256,
                   "E1: sizeof(EngineSettings) must stay within the 256-byte "
                   "BuildArchive scratch buffer");

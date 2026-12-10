@@ -1108,7 +1108,7 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         state.mode = TrafficVehicleMode::FollowGap;
     } else if (mustYield) {
         state.mode = TrafficVehicleMode::YieldIntersection;
-    } } else if (state.laneChanging) {
+    } else if (state.laneChanging) {
         state.mode = TrafficVehicleMode::LaneChange;
     } else if (state.speed < 0.05f) {
         state.mode = TrafficVehicleMode::Stopped;
