@@ -1182,7 +1182,10 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         }
     }
     if (mustYield) {
-        const float maxAdvance = distanceToEnd - m_tuning.intersectionStopOffset;
+        // The vehicle must not cross the stop line of the junction it does not
+        // own yet. The clamp is relative to the current arc position so that a
+        // vehicle that already stands on the stop line simply waits.
+        const float maxAdvance = distanceToEnd - stopDistance;
         if (maxAdvance < advance) {
             advance = std::max(0.0f, maxAdvance);
             state.speed = std::min(state.speed, advance / std::max(deltaSeconds, 1.0e-4f));
