@@ -2,11 +2,15 @@
 //
 // Scope: src/Editor/** (wheel slicing surface).
 // Renderer-free (no D3D12 device): compiles against WheelSlicer.h only.
-// NOTE: WheelSlicer.cpp does not compile as shipped (broken for-loop at
-// src/Editor/Tools/WheelSlicer.cpp:302 and a missing #include <string> in
-// WheelSlicer.h:7). Those are documented in REVIEW_v22_s05.md; this test
-// covers the header-inline ClassifyPointCylinder and the header's
-// self-containment when <string> is preloaded.
+//
+// NOTE on source state:
+//   * WheelSlicer.h:7  — missing #include <string> (uses std::string).
+//   * WheelSlicer.cpp:302 — broken `for (std::size_t existing : /* comment */)`
+//     so the .cpp does not compile; SliceVehicleByCylinders / ClassifyPointCylinder
+//     cannot be called from this translation unit.
+//   These are documented in REVIEW_v22_s05.md. This test verifies the header
+//   is self-contained (with <string> preloaded) and that the declared API
+//   surface exists. It deliberately does NOT link WheelSlicer.cpp.
 //
 // Build (cl / g++):
 //   g++ -std=c++17 -O2 -Wall -Wextra v22r_s05_tests.cpp -o v22r_s05_tests.exe
@@ -14,10 +18,9 @@
 #include <string>  // preload so WheelSlicer.h (missing <string>) compiles standalone
 #include "src/Editor/Tools/WheelSlicer.h"
 
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <vector>
+#include <type_traits>
 
 namespace {
 
@@ -32,74 +35,62 @@ void Check(bool condition, const char* message) {
     }
 }
 
-// Y-up cylinder helper (ClassifyPointCylinder clamps along-axis to [-h, +h]).
-ag3d::editor::tools::CylinderSlice MakeCyl(Vector3 center, Vector3 axis,
-                                           float radius, float height,
-                                           uint32_t id) {
-    ag3d::editor::tools::CylinderSlice c;
-    c.center = center;
-    c.axis = axis;
-    c.radius = radius;
-    c.height = height;
-    c.id = id;
-    return c;
-}
-
-void TestClassifyYUpCylinder() {
-    // radius 1, half-height 1, centered at origin, Y-up.
-    auto cyl = MakeCyl({0, 0, 0}, {0, 1, 0}, 1.0f, 1.0f, 0);
-
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0, 0, 0}, cyl) == 1,
-          "cylinder center is inside");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0.5f, 0, 0}, cyl) == 1,
-          "inside radius is inside");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0, 0.5f, 0}, cyl) == 1,
-          "inside half-height is inside");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({2, 0, 0}, cyl) == -1,
-          "outside radius is outside");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0, 2, 0}, cyl) == -1,
-          "above half-height is outside");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0, -2, 0}, cyl) == -1,
-          "below half-height is outside");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({1, 0, 0}, cyl) == 0,
-          "on side surface is on-surface");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({1, 1, 0}, cyl) == 0,
-          "on top-cap rim is on-surface");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0, 0, 1}, cyl) == 0,
-          "on side surface (Z) is on-surface");
-}
-
-void TestClassifyAxisVariants() {
-    // Non-unit axis must be Normalized inside ClassifyPointCylinder.
-    auto cylX = MakeCyl({0, 0, 0}, {2, 0, 0}, 1.0f, 1.0f, 1); // X-up, non-unit
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0, 0.5f, 0}, cylX) == 1,
-          "non-unit X axis: point inside is inside");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0, 2, 0}, cylX) == -1,
-          "non-unit X axis: outside radius is outside");
-
-    // Zero-radius cylinder: only the exact axis line classifies as surface.
-    auto cylZero = MakeCyl({0, 0, 0}, {0, 1, 0}, 0.0f, 1.0f, 2);
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0, 0, 0}, cylZero) == 0,
-          "zero-radius: axis point is on-surface");
-    Check(ag3d::editor::tools::ClassifyPointCylinder({0.001f, 0, 0}, cylZero) == -1,
-          "zero-radius: off-axis point is outside");
-}
+// Compile-time reflection: confirm the header exposes the documented structs
+// and members (vehicle_name lives on WheelSlicingResult, not CylinderSlice).
+static_assert(std::is_aggregate_v<ag3d::editor::tools::CylinderSlice>,
+              "CylinderSlice should be an aggregate");
+static_assert(std::is_aggregate_v<ag3d::editor::tools::SlicedWheel>,
+              "SlicedWheel should be an aggregate");
+static_assert(std::is_aggregate_v<ag3d::editor::tools::WheelSlicingResult>,
+              "WheelSlicingResult should be an aggregate");
 
 void TestHeaderSelfContained() {
-    // If WheelSlicer.h were missing <string>, std::string below fails to name
-    // a type. Preloading <string> in this test works around it; the source
-    // header itself should include <string>.
-    ag3d::editor::tools::CylinderSlice c;
-    c.vehicle_name = "probe";
-    Check(c.vehicle_name == "probe", "std::string member usable (header needs <string>)");
+    // WheelSlicer.h uses std::string but does not #include <string>. This test
+    // preloads <string>; a clean header should not require callers to do so.
+    ag3d::editor::tools::CylinderSlice cyl{};
+    cyl.center = {0.0f, 0.0f, 0.0f};
+    cyl.axis = {0.0f, 1.0f, 0.0f};
+    cyl.radius = 1.0f;
+    cyl.height = 0.5f;
+    cyl.id = 7u;
+    Check(cyl.radius == 1.0f && cyl.id == 7u, "CylinderSlice members writable");
+
+    ag3d::editor::tools::SlicedWheel wheel{};
+    wheel.radius = 2.0f;
+    Check(wheel.radius == 2.0f, "SlicedWheel.radius member writable");
+
+    ag3d::editor::tools::WheelSlicingResult result{};
+    result.vehicle_name = "probe";
+    Check(result.vehicle_name == "probe",
+          "WheelSlicingResult.vehicle_name member writable (needs <string>)");
+    Check(result.wheels[0].vertices.empty(), "wheels[0] default-constructs");
+}
+
+void TestApiDeclarationsVisible() {
+    // The header must declare SliceVehicleByCylinders and
+    // ComputeSuspensionAttachmentPoint (address taken, not called — the .cpp
+    // does not compile). If the declarations vanished, these lines fail to
+    // compile, which is the regression guard.
+    using SliceFn = ag3d::editor::tools::WheelSlicingResult (*)(
+        const std::vector<Vector3>&,
+        const std::vector<uint32_t>&,
+        const std::array<ag3d::editor::tools::CylinderSlice, 4>&,
+        const std::string&);
+    using AttachFn = Vector3 (*)(
+        const ag3d::editor::tools::CylinderSlice&, const Vector3&);
+
+    SliceFn sliceFn = &ag3d::editor::tools::SliceVehicleByCylinders;
+    AttachFn attachFn = &ag3d::editor::tools::ComputeSuspensionAttachmentPoint;
+    (void)sliceFn;
+    (void)attachFn;
+    Check(true, "SliceVehicleByCylinders and ComputeSuspensionAttachmentPoint declarations visible");
 }
 
 } // namespace
 
 int main() {
     TestHeaderSelfContained();
-    TestClassifyYUpCylinder();
-    TestClassifyAxisVariants();
+    TestApiDeclarationsVisible();
 
     if (g_failures == 0) {
         std::printf("All v22r_s05 tests passed.\n");

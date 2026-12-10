@@ -300,3 +300,44 @@ formatf(dst, sizeof(dst), '%s', attacker_string);
 
 ---
 
+## VERIFICATION RECOMMENDATIONS
+
+### Fuzz Targets (Add to CI)
+
+1. **Script VM**: AFL++ on .sco bytecode -- mutate opcodes, immediates, jump targets
+2. **LZ4/Zlib**: Decompress fuzzer with truncated/corrupted/oversized inputs
+3. **GLTF/OBJ**: Malformed model fuzzer -- huge indices, negative indices, truncated buffers
+4. **JSON**: Deep nesting (10k+), huge numbers, duplicate keys, Unicode edge cases
+5. **BitBuffer**: ReadBits/WriteBits with count=0,32,33, large bitPos
+6. **Format strings**: %n, %s, %p, %.*s with attacker-controlled format
+
+### Static Analysis
+
+- Run Clang Static Analyzer / Coverity on all P0/P1 files
+- Enable /analyze (MSVC) or -fanalyzer (Clang) in CI
+- Check for: unchecked array access, format string warnings, integer overflow
+
+### Runtime Hardening (Deploy Config)
+
+- Compile with /GS (buffer security), /guard:cf (Control Flow Guard)
+- Enable /DYNAMICBASE (ASLR), /NXCOMPAT (DEP)
+- Set HeapEnableTerminationOnCorruption
+- Use /sdl (Security Development Lifecycle) flags
+
+### Regression Tests (Add to v22r_a04_tests.cpp)
+
+- TestScriptVM_BoundsCheck: crafted .sco with OOB pc, invalid native index
+- TestLZ4_SafeDecompress: truncated input, oversized output, trailing garbage
+- TestFormatString_Injection: %n, %s, %p in UGC names, gamer tags
+- TestGLTF_OBJ_Bounds: accessor/face indices at/above array bounds
+- TestPathTraversal: ../ sequences, absolute paths, long paths
+- TestJSON_DepthLimit: 200-level nesting -> reject
+- TestBitBuffer_ShiftUB: ReadBits(32), WriteBits(val, 32)
+- TestAssertVerify_Release: verify critical checks remain in release build
+- TestRNG_Determinism: fixed seed produces identical sequence
+- TestCRC32_Malleability: forge CRC32 collision
+- TestDeterminism_UnorderedMap: same input -> same iteration order
+
+---
+
+*End of Report*

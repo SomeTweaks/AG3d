@@ -307,4 +307,27 @@ cl /nologo /std:c++20 /EHsc /W3 /I src v22r_q02_tests.cpp ^
    root `.obj` detritus.
 
 No source file was modified by this review; the only files written are
-`AG3dC++\v22r_q02_tests.cpp` and this report.
+AG3dC++\v22r_q02_tests.cpp and this report.
+---
+
+## 6. Round 4 — coverage of the remaining `src\` tree (swept)
+
+Files read this round and found clean (no new finding):
+
+| File | Result |
+|---|---|
+| `src\World\Terrain\TerrainSystem.cpp` | allocations only at cell build (`:11`, `:31`, `:95`); sqrt only in distance helpers — fine |
+| `src\World\Foliage\ProceduralFoliageSystem.cpp` | trig per blade/card is generation-time only (patch build), not per-frame |
+| `src\World\Map\InteractiveWorldMap.cpp` | icon list push_back only (`:10`); the stray `.cpp.new` backup is gone from the tree |
+| `src\Audio\SoundManager.cpp` | acknowledged miniaudio stub (`:24` `m_engineInitialized = true`). Minor: `LoadSound` `:36-38` grows `m_slots` with `resize(capacity + 16)`, which value-initialises 16 default slots and makes the returned index space sparse |
+| `src\Gameplay\Animation\ProceduralAnimator.cpp` | pure data-driven pose tables; no per-frame allocation |
+| `src\Physics\Water\Buoyancy.cpp`, `src\Core\RockstarCamera\RockstarCamera.cpp` | no dynamic allocation / no transcendentals in the step path |
+| `src\World\Streaming\WorldStreamer.cpp` | member scratch + id sort; deterministic across registration order (pinned by `Streaming_tests.cpp:TestStreamerDeterminism`) |
+| `src\Environment\Atmosphere\WeatherSystem.cpp` | allocation-free `Update` |
+| `src\Gameplay\Building\BaseBuilding.cpp` | see **S7** (stack overflow) |
+| `src\Assets\ModelImporter.cpp` | **S3** confirmed by direct read: `:52` unvalidated face index; `:146-148` `f >> count` can fail leaving `count` indeterminate and a negative count converts to a huge `size_t` in `resize` |
+| `src\Editor\EditorApp.cpp` `:5430-5485` (asset packaging) | bounds-safe (resize-then-memcpy of equal sizes) |
+
+Determinism re-verified on the current tree: no `rand()`, `srand()`,
+`std::random_device`, `std::mt19937`, `time()` or `GetTickCount()` anywhere in
+`src\**\*.cpp` (AUDIT_v22.md §5 "no rand in src" still holds).

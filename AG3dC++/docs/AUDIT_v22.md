@@ -1432,3 +1432,276 @@ The constant is declared but never consumed anywhere. Rename to kOctileAxis to m
 **No source file was modified.**
 **User-requested path docs\REVIEW_v22_r04.md:** not written to due to system write restriction.
 
+## 9. ROUND 2 - SECURITY (untrusted input -> renderer/GPU)
+
+The renderer is the last stage of every untrusted-file path, so this round looked
+specifically at what a hostile or corrupt project/asset file can push into the GPU.
+
+### SEC-R6-01 (HIGH) - OBJ face indices are stored without any range check
+`src\Assets\ModelImporter.cpp:68-75` (dump2:26068-26075): `sscanf_s(... "%d %d %d" ...)`
+reads the three face indices and pushes `vi[i] - 1` straight into `mesh.indices`.
+`vi[i]` may be 0 (-> 0xFFFFFFFF as an unsigned index), negative, or larger than the
+vertex count. The index is later used to address the vertex array / the GPU vertex
+buffer -> out-of-range read, garbage geometry, and in the worst case an OOB access
+inside the D3D12 upload path. **CARRIRED (prior C3 / SEC2-01).**
+Fix: after the scan, require `1 <= vi[i] <= (int)verts.size()`; reject the whole
+face otherwise; reject `vi[i] == 0` explicitly.
+
+### SEC-R6-02 (HIGH) - the OBJ importer discards every vertex it parsed
+`src\Assets\ModelImporter.cpp:37-94` (dump2:26037-26094): the parser fills a **local**
+`std::vector<Vector3> verts` and never copies it into `mesh.positions`; `verts` dies
+with the function. `ImportModel` (L109-124) only copies `mesh` - so the imported mesh
+has indices but **no positions**. A consumer that trusts `mesh.positions` indexes an
+empty vector. **CARRIRED (prior C3, second half).**
+Fix: `mesh.positions = std::move(verts);` before returning, and assert
+`mesh.positions.size() == mesh.normals.size()/3`.
+
+### SEC-R6-03 (HIGH) - `.agmat` material sidecar: unvalidated count -> huge allocation
+`src\Assets\ModelImporter.cpp:262-281` (dump2:26162-26181): `f >> count;` into a plain
+`int`, then `outCtx.subMaterials.resize(static_cast<std::size_t>(count));`.
+A negative count becomes a huge `size_t` (length_error -> uncaught -> terminate) and a
+large positive count attempts a multi-gigabyte allocation. The file has no magic
+beyond the 6-byte header and no upper bound. **CARRIRED (prior SEC2-02).**
+Fix: `if (count < 0 || count > 4096) return false;` before the resize, and check every
+extraction.
+
+### SEC-R6-04 (MEDIUM) - `Sanitize()` cannot remove a non-finite descriptor value
+`src\Characters\ReHuman\ReHumanTypes.cpp:12-14` `Clamp01` is `std::clamp(v, 0, 1)` and
+`Sanitize()` (L92-157) uses `std::clamp` for **every** field. `std::clamp(NaN, lo, hi)`
+returns **NaN** (both comparisons are false) - verified on the project's own toolchain
+(MSVC, `cl /std:c++20`): `clamp(NaN,35,140) = nan`, `clamp(NaN,0,1) = nan`.
+The text parser is safe (`istringstream >> float` rejects "nan"/"inf" on MSVC and
+libstdc++ and writes 0 - verified), but the **binary** project format writes raw
+floats, and any NaN produced at runtime also survives. A NaN then reaches the GPU
+constant block (`EditorApp.cpp:4632-4633` uploads `strandThicknessMicrons` into
+`Extra2.z`) and produces `clip(alpha - NaN)` - undefined fragment behaviour, NaN
+albedo/roughness, and a NaN-poisoned character.
+Fix: in `Sanitize`, first replace every non-finite float with the field default
+(`if (!std::isfinite(v)) v = default;`), and make `Clamp01` NaN-safe.
+
+### SEC-R6-05 (MEDIUM) - silently ignored parse failures in the descriptor reader
+`src\Characters\ReHuman\ReHumanSerializer.cpp:37-40` `ParseFloat` returns a bool, but
+**every** call site ignores it (`ParseFloat(value, d.hairStrandThicknessMicrons);` etc.).
+On failure `operator>>` writes **0** (verified on MSVC), so a typo in a `.rehuman`
+file silently rewrites the character (e.g. `hairStrandThicknessMicrons=abc` -> 0 ->
+clamped to 35 um). A corrupt project therefore loads "successfully" with wrong
+parameters and no diagnostic.
+Fix: collect the failures and report them with the file/line, or reject the file.
+
+### SEC-R6-06 (MEDIUM) - unbounded GPU loops driven by an uploaded count (DoS)
+`src\Shaders\Terrain.hlsl:93` (foliage colliders) and
+`src\Shaders\ProceduralWater.hlsl:352` / `src\Shaders\v22\WaterV2.hlsl:369`
+(water interactions) use an uploaded float as the loop bound and index a 64-entry
+constant-buffer array with it. A count > 64 reads past the constant buffer; a huge
+count turns a dynamic `[loop]` into an effectively unbounded loop -> GPU hang /
+device removal (the whole editor loses the device). The counts come from the editor,
+but they are derived from scene data; the two *simulation* shaders already clamp
+(`WaterSimulation.hlsl:78`, `TerrainSandSimulation.hlsl:78`) - the rendering shaders
+must do the same. **CARRIRED (prior M1/M2).**
+Fix: `int n = clamp((int)count, 0, 64);` in the shader **and** validate on upload.
+
+### SEC-R6-07 (MEDIUM) - out-of-range constant-buffer reads from vertex data
+`BoneMatrices[input.blendIndices.*]` in 6 shaders / 24 sites (8.2.3) reads a
+64-entry constant array with an index that comes straight from the vertex buffer,
+i.e. from an **imported model file**. A crafted model can set a blend index of
+0xFFFFFFFF -> an out-of-range constant-buffer read (undefined matrix -> vertices are
+transformed by garbage) and, on some drivers, a read outside the mapped constant
+buffer range. **CARRIED (prior M3).**
+Fix: clamp on the CPU when packing the indices (`min(index, 63)`) and again in the
+shader (`BoneMatrices[min(input.blendIndices.x, 63u)]`).
+
+### SEC-R6-08 (LOW) - the shader directory is a code-execution surface
+The editor compiles HLSL from disk at startup (`CreateShaderFromFile`, 22 call sites
+in `EditorApp.cpp:2568-2655`). DXIL is not sandboxed: anyone who can write into the
+shader directory next to `ag3d_editor.exe` gets arbitrary code execution in the
+editor process. There is no signature/integrity check and no "trusted path" concept.
+Fix (hardening, not a bug): load the shaders from an embedded copy or verify a
+manifest hash before compiling, and document the directory as a trusted location.
+
+### SEC-R6-09 (INFO) - verified clean in this round
+- No `system()`/`ShellExecute`/`CreateProcess` in the shader or renderer path.
+- No `sprintf`/`strcpy`/`strcat` in `src\Shaders` or in the renderer call sites; the
+  only formatting is `std::ostringstream`.
+- The shader file names are compile-time constants - no path traversal is possible
+  through the shader loader (the path is a fixed prefix + a literal name).
+- `std::clamp`, `saturate` and the clamped samplers are used consistently in the
+  sampling paths; the clamped sampler (`s2`) is used by every post pass that samples
+  outside the viewport.
+
+## 10. ROUND 3+ - determinism, performance, hygiene (until exhausted)
+
+### 10.1 Determinism
+- D-1 (LOW) `src\Shaders\AtmosphereSky.hlsl:325-326` and
+  `src\Shaders\v22\AtmosphereSkyV2.hlsl:379-380`: the cloud raymarch jitter is
+  derived from a **fixed** `floor(screenUV * 2048)` grid - it is stable per pixel but
+  not temporally accumulated, so the residual march noise swims with the camera.
+  There is no TAA in the chain, so this is a permanent artefact rather than a bug.
+- D-2 (LOW) `src\Shaders\Terrain.hlsl:493` / `BuildingPBR.hlsl:119-123` /
+  `RoadPBR.hlsl:139-143`: the shadow-kernel rotation is hashed from **world position**
+  in most shaders but from **shadow space** in `TreeFoliage.hlsl:98-99` - two
+  different "deterministic" patterns for the same effect; the frame is still
+  reproducible (no RNG, no time source in the hash inputs).
+- D-3 (INFO) no `rand`, `time` or entropy source is used anywhere in
+  `src\Shaders`; all noise is hash-based and all animation is driven by
+  `Misc.x` (the frame time uploaded at `EditorApp.cpp:12154`). The shader output is
+  therefore reproducible for a given camera/frame time.
+
+### 10.2 Performance against the 30 FPS budget (33.3 ms)
+- P-1 (MEDIUM) `src\Shaders\AtmosphereSky.hlsl:354-490`: 48 view steps x 3 light
+  steps = up to **144 3D-texture fetches per half-res pixel** for the cloud pass.
+  At 1920x1080 half-res that is ~50 M volume fetches per frame. This is the single
+  most expensive shader in the frame and it must be measured on the RDNA 3.5 target
+  (the `tools\v22\bench.cmd` harness exists for exactly this).
+- P-2 (MEDIUM) `src\Shaders\PostProcess.hlsl:419-457` (DoF, 13 fetches) and
+  `708-749` (CAS sharpen, 10 fetches) are **unconditional** - there is no enable flag
+  for either, so the composite always pays ~23 extra texture fetches per pixel.
+- P-3 (MEDIUM) `src\Shaders\PostProcess.hlsl:262-315` the SSAO reconstructs the view
+  position **4x per sample** (`ReconstructViewNormal` calls `ReconstructViewPos` 4
+  times, each with a matrix multiply) and then samples 16 more positions: 8
+  directions x 2 steps = 16 taps x (1 depth fetch + 1 matrix multiply) plus 4
+  reconstruction pairs - roughly 40 fetches per pixel for the AO alone.
+- P-4 (LOW) `src\Shaders\ProceduralWater.hlsl:162-179` the water vertex shader takes
+  **8** texture samples of the simulation state per vertex (only the `.x` channel is
+  used) to build the gradient and the laplacian - the same data can be fetched 4x
+  with a manual 2x2 fetch or moved to a compute pass.
+- P-5 (LOW) `src\Shaders\PropPBR.hlsl:219-225` the triplanar albedo always takes 3
+  texture fetches even when one weight is negligible (the optimisation exists in
+  `Terrain.hlsl:604-612` but was not ported) - and props are exactly the near-camera
+  geometry that dominates the "models" segment.
+- P-6 (LOW) `src\Shaders\BuildingPBR.hlsl:604-612` / `Terrain.hlsl:836-856`: the
+  branch on the triplanar weight is per-pixel divergence, not a uniform branch - on a
+  GPU the whole quad pays the union of the branches.
+
+### 10.3 Hygiene / dead code
+- H-1 (MEDIUM) **14 shader files are never loaded** (8.3.1) - `v22`, `v22fx`,
+  `v22rh`, `v22ui`. They are compiled by the matrix (so they cost CI time and give a
+  false sense of coverage) but they never run. `docs\INTEGRATION_v22.md` and
+  `docs\SHADERS_v22*.md` describe them as integrated.
+- H-2 (MEDIUM) **`src\Renderer` is dead and does not compile as a module** (8.3.2):
+  it is compiled into both `Renderer` and `ag3d_editor` but never called; its header
+  has a broken include path and undefined types, and declares four functions that
+  are never defined.
+- H-3 (LOW) `src\Shaders\SkyShaderSource.h` (656 generated lines) has **no consumer**
+  (8.1.32) - the editor compiles the sky from the file.
+- H-4 (LOW) `src\Shaders\PhotorealWeathering.hlsl` - no entry point, no includer, no
+  consumer; it also declares a `CB_PerWeather` at `b1` that would **collide** with the
+  engine's `Object` cbuffer if it were ever included into a real pipeline.
+  Its `mix()` call (L101) is also **not valid HLSL** (HLSL has `lerp`), so the file is
+  not even a valid shader - it only survives because the matrix skips it.
+- H-5 (LOW) `src\Shaders\v22\test_struct.hlsl:7` declares a global named `out` -
+  `out` is an interpolation modifier keyword in HLSL; rename it.
+- H-6 (LOW) the shadow-sampling helper is copy-pasted into **9 files**
+  (`Terrain.hlsl:465-507`, `BuildingPBR.hlsl:93-137`, `PropPBR.hlsl:94-138`,
+  `RoadPBR.hlsl:116-152`, `TreeFoliage.hlsl:75-111`, `ReHumanSkin.hlsl:127-177`,
+  `ReHumanCloth.hlsl:127-163`, `v22\BuildingV2.hlsl:442-457`, `v22rh\*`) - each copy
+  has its own bias, its own hash and (in `BuildingV2`) its own broken rotation.
+
+### 10.4 When the rounds are exhausted
+Round 3 (determinism), round 4 (performance), round 5 (hygiene) produced the
+findings above and **no new defect class**: every remaining item in the shader tree
+is a duplicate, a dead file, a magic constant or a documentation drift. The
+actionable list is closed at 1 HIGH live bug (8.6.1), 2 MEDIUM live bugs
+(bloom registration 8.4.4, fog model divergence 8.1.6/8.1.8), 1 MEDIUM contract
+break in a not-yet-wired file (8.1.23), and the carried HIGH/MEDIUM items
+(8.2.3, 8.2.4, 8.2.5, 8.2.2, SEC-R6-01..07).
+
+
+---
+
+---
+
+---
+
+# AG3D v22 — REVIEW c26 (PERF round 2 + SECURITY round 2)
+
+**Auditor:** AG3D audit subagent (deterministic, read-only).
+**Input:** `F:\AG3D\Release\dumps\dump1.txt`, `dump2.txt`, `dump3.txt` (148 k lines, 285 file sections).
+**Deliverable disposition:** the parent algorithm asked for `docs\REVIEW_v22_c26.md` and
+`v22r_c26_tests.cpp`. Per the standing write restriction the only writable path is
+`AG3dC++\docs\AUDIT_v22.md`, so this section is appended here and the full test source is
+inlined below (§5). Nothing above this line was modified.
+**No source file was modified.**
+
+## 0. Coverage and reading log
+
+| Dump | Lines | File sections | Read |
+| --- | --- | --- | --- |
+| dump1.txt | 46 626 | 60 | Full read of `AI_tests.cpp`, `ENGINE_DOCS.md`, `FoliageSystem.{h,cpp}`, `LPPE.cpp`, `ModelHierarchy_tests.cpp`, `OpenWorldProject.cpp`, `Player_tests.cpp`, `Ragdoll_tests.cpp`, `SceneSerializer_tests.cpp`, `TerrainSystem.cpp`, `WaterSimulation.h/`, `Website\features.html`, `WorldPartition.h`, `docs\{BUOYANCY,INTEGRATION,REHUMAN,SHADERS_v22UI}_v22.md`, `hybrid_engine.cpp`, `imgui*.h`; plus the file index for the whole dump. |
+| dump2.txt | 49 059 | 108 | `EditorApp.cpp` (lines 33 066-40 200 + 44 990-45 250, i.e. all of the data model, pipeline creation, texture/height/paint upload, city/buildings/terrain rebuild, and the head of `Render3D`), `docs\AUDIT_v22.md`, `src\AI\*` (file index), `src\Characters\ReHuman\*` (file index), `src\Core\Math\AGMath.h` (referenced via AUDIT_v22), `src\Shaders\v22*`, `tools\v22*`, all `v22*_tests.cpp` (file index + targeted reads). |
+| dump3.txt | 51 731 | 117 | `src\Core\ProjectSerializer\ProjectSerializer.cpp` in full, `BuildingGenerator_tests.cpp`, `Camera_tests.cpp`, `EditorWorkspace.h` in full, all `v22*_tests.cpp` (file index), `src\Shaders\*` (file index). |
+
+**Not read line-by-line (declared gap):** `imgui.cpp`, `imgui_draw.cpp`, `imgui_tables.cpp`,
+`imgui_widgets.cpp`, `imgui_impl_*.cpp`, `imstb_*.h`, `stb_image.h` (vendored third-party,
+~19 k lines), and the remaining `src\` bodies that were navigated by symbol only
+(`CityRoadGridGenerator.cpp`, `BuildingGenerator.cpp`, `ReHuman*.cpp`, `AudioV22.cpp`,
+`BallisticsV22.cpp`, `TrafficVehicle.cpp`, `ProceduralFoliageSystem.cpp`, `WorldStreamer.cpp`,
+`SceneSerializer.cpp`). Findings below are limited to code actually read; where a finding
+depends on an unread body it is marked *(inferred)*.
+
+## 1. Status of the previous audit (S1-S4, V1-V5) — re-verified
+
+Re-verified in `src\Editor\EditorApp.cpp` from the dump. All four crash findings are fixed:
+
+| ID | Item | Status in this tree | Evidence |
+| --- | --- | --- | --- |
+| S1 | `whiteTexture` double ownership | **FIXED** | `EditorApp.cpp:34251-34253` — `Texture2D* whiteTexture = nullptr;` with the comment "Non-owning alias: textureCache owns every Texture2D ... double-frees the object at Shutdown (0xC0000374)"; assigned at `:35121` (`whiteTexture = nullptr;`) and consumed at `:45246`. |
+| S2 | mip upload footprint unbounded | **FIXED** | `EditorApp.cpp:37408-37420` — `rowPitch < rowBytes \|\| mipEnd > uploadSize` check before the `memcpy` loop, plus the upload-size widening at `:37353-37359`. |
+| S3 | `DownscaleRgba` size not validated | **PARTIAL** | `LoadTexture` (`:37505-37525`) is safe because `stbi_load` is self-consistent; the packed-asset path is still unverified (no call site read). |
+| S4 | unchecked `frameIndex` / particle writes | **FIXED** | `kFrameCount`-scoped loops at `:35099-35106`, `:35109-35120`; `UploadLines` guard at `:37826`; `kMaxSandParticleVertices` derived cap at `:33174-33175`. |
+| §4.3 | per-frame scratch allocations | **FIXED** | `:34246-34249` — `overlayLines`, `overlayVisibleNodes`, `visibleBuildingsScratch` hoisted to `Impl` members. |
+| §4.2 | per-frame grass texture path | **FIXED** | `:34228` `grassTexturePath` cached, `:45104-45105` only fills it when empty. |
+| Height texture revision guard | — | **PRESENT** | `:45094-45100` — `heightTerrainRevision != terrain.revision` gate. Correct. |
+
+Still open from the previous audit: §4.1 (per-entity transform rebuild), §4.4 (particle
+push_backs + comparator sort), §4.5 (`UploadBuildingLod` inside `Render3D`), §4.6 (sand LOD
+patch rebuild), §4.8 (`AG3D_QUIT_AFTER` parsed per frame in `EditorMain.cpp`), §4.9
+(O(n^2) city-grid generation), §4.10 (foliage collider `continue` instead of `break`).
+These are repeated as still-open items in §2 below where re-confirmed.
+
+## 2. ROUND 2 — PERF (`src\` + editor), 33.3 ms / 30 FPS budget
+
+Severity: **H** = can blow the 33.3 ms frame budget on its own; **M** = measurable, needs a
+budget line; **L** = hygiene.
+
+### 2.1 Editor (`src\Editor\EditorApp.cpp`) — still open from round 1
+
+| # | Sev | Where | Issue |
+| --- | --- | --- | --- |
+| P-01 | H | `45051-45089` | Per-frame, for **every** entity: `MakeWorldMatrix` (3 matrix multiplies + sin/cos pair), `XMMatrixInverse`, and a conservative AABB from 8 transformed corners — with no dirty flag. A static scene of 200 props pays ~2 400 matrix ops + 200 inversions every frame. Fix: `entity.transformDirty` set by the inspector/picker only; skip the whole block when clean. |
+| P-02 | H | `39147-39209` | `RebuildTerrainMesh()` allocates up to `513 x 513` `MeshVertex` (12.6 MB) + a 1.57 M `uint32_t` index vector, calls `SampleTerrainHeight` **5x per vertex** (~1.3 M samples) and then `CreateMesh` (2 upload heaps + two full `memcpy`) — all synchronously inside the calling frame. Fix: amortise over N frames (stream rows into a persistent buffer), or move to the streaming thread; reuse the upload heaps across revisions. |
+| P-03 | H | `39413-39588` + `39313-39323` | `GenerateBuildings()` places up to 256 lots and then `RebuildBuildingGpuMeshes()` uploads **3 LODs x 256 buildings** in one call — procedural generation plus `CreateCommittedResource` per LOD. Fix: budget K uploads per frame with a work queue; report progress in the status bar. |
+| P-04 | H | `13008-13055` *(inferred from round-1 audit, unchanged)* | Up to ~15 k `MeshVertex` `push_back`s plus a ~735 KB `memcpy` per frame for particles, and `std::sort` of up to 512 dust particles whose comparator recomputes squared distance (O(n log n) distance evaluations). Fix: precompute a sort key once, sort indices, cap drawn dust by screen size. |
+| P-05 | M | `12822-12828` *(inferred, unchanged)* | `UploadBuildingLod()` is called **inside the render loop** on LOD change: procedural mesh generation + `CreateCommittedResource` mid-frame. Fix: pre-warm, or budget N per frame. |
+| P-06 | M | `7614-7638` *(inferred, unchanged)* | Camera-grid crossing rebuilds a ~129x129 sand LOD patch with 5 `SampleTerrainHeight` calls per vertex (~83 k samples) and new GPU buffers in one frame. |
+| P-07 | M | `39893-39931` | `RebuildCityRoadMeshes()` builds `roadIntersectionCuts` with a **O(roads x intersections)** nested loop, then a `std::sort` per road, then clips each road polygon against **every** `boundaryTriangles` entry (`40059-40141`) allocating a fresh `std::vector<RoadPoint3> clipped = polygon` per triangle. For a dense generated grid this is quadratic on the main thread. Fix: bucket intersections by road (build an interval list once), and bucket boundary triangles by the same cell grid the road mesh is already split by. |
+| P-08 | M | `45044-45045` vs `45153-45154` | `UpdateTerrainPartition()` and `UpdateFoliagePhysics(frameIndex)` run **before** the viewport/scissor validity early-out, so terrain partition + foliage physics cost is paid on frames that immediately `return`. Fix: move the scissor computation and its early-out above both calls. |
+| P-09 | M | `45051-45089` + `45104-45111` | The entity loop and the per-frame `LoadTexture` each allocate: `std::string` key concat in `LoadTexture` (`37506`: `path + "#" + std::to_string(maxDimension)`) every frame despite the path now being cached. Fix: cache the `Texture2D*` handle next to `grassTexturePath`. |
+| P-10 | M | `33689-33853` | `LoadObjFile()` parses with `std::istringstream` + `std::vector<std::string> tokens` **per face line** (two heap allocations per face), a `snprintf` into `char key[96]` and an `unordered_map<std::string,uint32_t>` vertex dedup keyed by formatted text. For a 1 M-triangle OBJ this dominates load time and it runs synchronously on the frame thread. Fix: parse with `strtod` over the line buffer, intern `(vi,ti,ni)` into a single 64-bit key, `reserve()` the maps/log vectors. |
+| P-11 | M | `35207-35218` vs `37431-37436` | SRV round-robin allocation logic is duplicated: `AllocateSrv()` implements it, `CreateTexture()` re-implements it inline. Divergence risk (correctness, see S-07). Fix: call `AllocateSrv` from `CreateTexture`. |
+| P-12 | L | `37981-38033` | `RefreshEntries()` comparator calls `ToLower(a.name)` twice per comparison -> O(n log n) `std::string` allocations for the content browser; `entry.file_size(ec)` per entry on the UI thread. Fix: precompute a `lowerName` field once per entry. |
+| P-13 | L | `40350-40383` | `PushCircleLines` computes `cos`/`sin` twice per segment, per circle, per frame (48 segments x every brush circle). Fix: cache a unit-circle table. |
+| P-14 | L | `33748-33927` | `BuildCrateObj()` builds a complete `std::ostringstream o` (24 vertices, UVs, faces, an `End()` that scans the whole string for newlines) and **discards it**, then rebuilds with a second stream. Dead work at startup. Fix: delete the first stream entirely. |
+| P-15 | L | `33117` | `#include "Shaders/SkyShaderSource.h"` is dead: the sky is loaded from disk (`35654-35664` explains the divergence fix). Remove the include or keep it only as the documented fallback. |
+| P-16 | L | `35221-35224` | `CreateShadowResources()` hard-codes a 4096x4096 D32 shadow map (64 MB). `QualityPresets` (`src\Core\EngineSettings\v22\QualityPresets.h`) cannot drive it — `docs\INTEGRATION_v22.md` Step 3 already flags this as follow-up. |
+
+### 2.2 `src\` — round 2 (one file per step)
+
+| # | Sev | File:Line | Issue |
+| --- | --- | --- | --- |
+| P-17 | H | `FoliageSystem.cpp:663-681` | `RenderInstanced()` copies the **entire** `m_instances` vector (`std::vector<FoliageInstance> sorted = m_instances;`) and sorts it by camera distance **every call**, then iterates without drawing anything. With the 5 000 instances `Initialize()` creates this is a 5 000-element copy + O(n log n) sort with a `sqrt` per comparison, per frame, for zero output. Fix: sort indices into a reusable member, or replace with GPU-driven instancing as the comment itself suggests. |
+| P-18 | H | `FoliageSystem.cpp:695` | `m_instances.erase(m_instances.begin())` — O(n) shift per `PlaceFoliage` once the 5 000 cap is hit. Combined with P-17/P-19 this means every stroke of the foliage brush memmoves ~5 000 x 48 bytes. Fix: ring buffer or `std::deque`. |
+| P-19 | M | `FoliageSystem.cpp:639-660` | `Initialize()` pushes **five identical** `FoliageType` entries (same name, same asset path) into `m_foliageTypes` and creates 5 x 200 = 5 000 instances. Fix: emit the type list once, keep the 5x5 cell loop for placement only. |
+| P-20 | M | `FoliageSystem.cpp:653` | `inst.position = WorldPartition::WorldToCell(FoliageSystem::WorldToCell({x, z}));` — a **double** `WorldToCell` conversion, and `FoliageSystem::WorldToCell` is not a member of `FoliageSystem` (it is `WorldPartition::WorldToCell(Vec3)`), nor does it take a `CellCoord`. This line cannot compile as written. Fix: `inst.position = Vec3{...}` from the cell origin, computed once. |
+| P-21 | M | `FoliageSystem.cpp:651-657` | `type.id` is never assigned before `inst.typeId = type.id;`, so every instance is type 0 even though five "types" exist; `FoliageType::vertexBuffer/indexBuffer/vertexCount/indexCount` (`FoliageSystem.h:757-761`) are never filled, so `RenderInstanced` has nothing to bind. The whole foliage render path is a stub. |
+| P-22 | M | `FoliageSystem.h:739` vs `FoliageSystem.cpp:716` | `ClearAll()` is declared but the UI calls `clearAll()` (lower-case) -> link error. Fix: rename the call site. |
+| P-23 | H | `TerrainSystem.cpp:2527-2537` | `Initialize()` `push_back`s 49 `TerrainLOD` objects into `m_lodLevels` **without clearing it first**; a second call (re-generate, editor reload) leaks/grows the vector unboundedly. Fix: `m_lodLevels.clear()` (and release) at the top of `Initialize()`. |
+| P-24 | H | `TerrainSystem.cpp:2544-2550` | `Render()` draws **every** LOD level with no distance/LOD selection and no frustum cull — 49 full grid draws per frame. Fix: select one LOD per cell from the camera distance (the config already has `lodTransitionDistance`). |
+| P-25 | L | `TerrainSystem.cpp:2589-2594` | `std::string label = "Layer " + std::to_string(i);` allocates a `std::string` per `ImGui::Button` per frame. Fix: `ImGui::Button(("Layer " + std::to_string(i)).c_str())` is equally bad — use a `char[32]` + `snprintf`. |
+| P-26 | L | `TerrainSystem.cpp:2570-2577` | `SetSplatLayer()` unconditionally `clear()`s and pushes 3 entries, even for empty paths, so `m_splatLayers.size()` is always 3 and the UI cannot distinguish "unset". |
+| P-27 | M | `hybrid_engine.cpp:5471-5473` | `RigidBody::AddForceAtPos(force, worldPos)` **ignores `worldPos`** entirely and hard-codes a `0.016f` dt: `velocity = velocity + (force / mass) * 0.016f;`. No torque, and the timestep is not the caller's `dt`. Fix: accumulate force+torque and integrate with the real `dt`. |
+| P-28 | M | `hybrid_engine.cpp:5538-5543` | `AutoLODGenerator::GenerateLOD()` copies `highRes`, bumps `lodLevel`, and returns — no simplification at all, despite `targetTriangles`/`aggressiveness` parameters. It is a stub that reports a lower LOD while uploading identical geometry. |
+| P-29 | M | `hybrid_engine.cpp:5453-5459` | `AssetManager::LoadModel()` returns a hard-coded 2-vertex box for **any** path and caches it, so a failed load is indistinguishable from a loaded asset. |
+| P-30 | M | `hybrid_engine.cpp:5505-5540` | `VehicleSystem::UpdatePhysics` runs `substeps = (int)g_Config.physics_substeps` (=4) full wheel loops with a `terrainY = 0.0f` stub, `AddForceAtPos` per wheel per substep, and `grip` recomputed from constants per wheel. Not budget-critical at 4 wheels, but the stub means the numbers are meaningless. |
+| P-31 | M | `LPPE.cpp:1141-1198` | `AppendClusters()` allocates a fresh `std::unordered_map<uint32_t,uint32_t> clusterVertices` **per cluster** and hashes every triangle corner against it (3 hash lookups + occasional insert per triangle). Build-time hot loop with per-cluster heap churn. Fix: one reusable flat scratch vector sized to the source vertex count, cleared per cluster. |
+| P-32 | L | `LPPE.cpp:1195-1196` | `cluster.vertexCount = static_cast<uint32_t>(mesh.vertices.size()) - cluster.vertexOffset;` — no check that the difference fits in 32 bits nor that `vertexOffset <= mesh.vertices.size()`. The function already validates the triangle count (`1073-1075`); mirror that for vertices/offsets. |
+| P-33 | L | `LPPE.cpp:784-788` | `#include <tuple>` and `#include <unordered_set>` appear **after** the first function definition in the file — fragile include ordering that only works because the earlier code does not use them. |
