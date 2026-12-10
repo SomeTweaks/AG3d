@@ -862,3 +862,107 @@ and `EraseIndex` (`:215-231`) recurse to that depth (stack exhaustion).
   with no new `ERROR:` lines.
 
 *End of Round 13 + Security Round 2 append.*
+---
+
+# ROUND 3 — UNCOVERED SUBSYSTEMS (map persistence, debug draw, OBJ import)
+
+Covered in this round: `src\World\Map\InteractiveWorldMap.{cpp,h}` (109 lines),
+`src\Renderer\DebugLineBatcher.cpp` (124 lines), `src\Characters\ReHuman\ReHumanMesh.cpp`
+(OBJ path), plus spot checks of `src\Physics\**` and `src\Assets\ModelImporter.cpp`.
+
+### S-07 (HIGH) `LoadMap` trusts two unvalidated 32-bit lengths -> allocation DoS + silent truncation
+**File:** `F:\AG3D\AG3dC++\src\World\Map\InteractiveWorldMap.cpp:84-109`
+```cpp
+uint32_t count;
+f.read(reinterpret_cast<char*>(&count), sizeof(count));   // :88 — never validated
+m_icons.resize(count);                                    // :89 — hostile count -> huge alloc
+for (uint32_t i = 0; i < count; ++i) {
+    uint32_t labelLen;
+    f.read(reinterpret_cast<char*>(&labelLen), sizeof(labelLen));
+    m_icons[i].label.resize(labelLen);                    // :93 — labelLen has NO cap
+    f.read(&m_icons[i].label[0], labelLen);               // :94
+    ...
+    if (!f || idLen > (1u << 20)) { m_icons.clear(); return false; }   // :98 — cap only for idLen, and it is checked too late
+```
+**Attack:** a `.agmap` file with `count = 0xFFFFFFFF` asks for
+4 294 967 295 x `sizeof(MapIcon)` (~88 bytes) = **~378 GB**; `count = 0x01000000`
+(16.7 M) is already a ~1.5 GB allocation from a 4-byte file. The exception that
+follows (`length_error` / `bad_alloc`) is not caught anywhere on this path, so the
+editor terminates. `labelLen` has no cap at all (the 1 MiB bound at `:98` protects
+only `idLen`, and it is checked *after* the label was already resized).
+**Impact:** unauthenticated memory-exhaustion DoS / hard crash from a 16-byte file.
+**Fix:** mirror the `SceneSerializer` pattern — reject
+`count > kMaxMapIcons` (e.g. 65 536) *before* `resize`; apply the same 1 MiB cap to
+`labelLen`; check `f` after **every** read inside the loop and bail out with
+`m_icons.clear(); return false;`; reserve against a known-good average instead of
+resizing to the raw count.
+
+### S-08 (MED) `LoadMap` reports success for truncated files; `SaveMap` never checks the stream
+**File:** `F:\AG3D\AG3dC++\src\World\Map\InteractiveWorldMap.cpp:90-108`, `:81`
+No stream-state check exists inside the loop, so on a truncated file every `f.read`
+fails, the members keep their default-initialised values (`MapIcon` has no
+initialisers at all — `InteractiveWorldMap.h:76-82`), and `LoadMap` still returns
+`true` at `:108`. The user silently loses the whole map and is told it loaded.
+`SaveMap` returns `true` at `:81` without `f.flush()`/`f.good()`, so a full disk or a
+closed handle reports success.
+**Fix:** `if (!f) { m_icons.clear(); return false; }` at the end of each iteration;
+default-initialise `MapIcon`'s members in the header; `f.flush(); return f.good();`
+in `SaveMap`.
+
+### S-09 (MED) The `.agmap` format embeds raw struct bytes and an enum's size
+**File:** `F:\AG3D\AG3dC++\src\World\Map\InteractiveWorldMap.cpp:66-79`, `:88-106`
+`f.write(&icon.type, sizeof(icon.type))` (an `enum class MapIconType` whose
+underlying size is implementation-defined), plus raw `Vector3`/`float` blobs with no
+version/magic header, no endianness handling, and no cross-reference validation. Same
+class of defect as S-03 in `ProjectSerializer`.
+**Fix:** add magic + version, serialise field-by-field with explicit widths, use a
+fixed `std::uint16_t`/`std::uint32_t` wire encoding for the enum, and validate the
+range on load (`type` outside `[RoadStart, SpawnPoint]` -> reject).
+
+### X-05 (HIGH if ever wired) `DebugLineBatcher` maps a DEFAULT-heap buffer and uses a byte offset as an index
+**File:** `F:\AG3D\AG3dC++\src\Renderer\DebugLineBatcher.cpp:13, 18, 84, 90, 92-97, 99, 110, 113`
+Not in any build target (no `CMakeLists.txt` entry) and referenced by no caller in
+`src\` — it is dead code, but it is the obvious thing to wire up next.
+1. `:19-22` the vertex buffer is created in **`D3D12_HEAP_TYPE_DEFAULT`**, and `:84`
+   `vertex_buffer->Map(...)` — **mapping a DEFAULT-heap resource is illegal in D3D12**;
+   it fails (or returns a GPU-only pointer in the debug layer), so `AddLine` always
+   returns `false`. Debug lines can never be drawn. (Needs an
+   `UPLOAD`/`READBACK` heap and a proper copy, or `WRITE_COMBINED` upload + per-frame copy.)
+2. `:92, 94-97` `uint32_t offset = current_vertex_count * vertex_stride; verts[offset]`
+   — `verts` is a `DebugVertex*`, so `offset` (a **byte** count) is used as a **vertex
+   index**. After two lines the write lands 4x (28 bytes/vertex) past the end of the
+   mapped allocation: an out-of-bounds write into a committed resource.
+3. `:90` `(DebugVertex*)vtx_ptr` — C-style cast across a pointer-type change plus a
+   misalignment hazard; `float4` assigned to `pos` at `:94`.
+4. `:99` `Unmap(0, &read_range)` with `read_range = {0,0}` tells D3D12 that **nothing**
+   was written, so the driver is free to discard the data.
+5. `:110` `D3D12_VERTEX_BUFFER_VIEW{ addr, stride, offset }` — the implicit field
+   order of `D3D12_VERTEX_BUFFER_VIEW` is
+   `{BufferLocation, SizeInBytes, StrideInBytes}`, so `SizeInBytes` becomes
+   `vertex_stride` (28) and `StrideInBytes` becomes `offset` (0). The draw at `:119`
+   therefore reads ~28 bytes total out of a `vb_bytes`-sized buffer. Same defect at
+   `:113` for the index buffer (`SizeInBytes = index_stride`, `Format = 0` =
+   `DXGI_FORMAT_UNKNOWN`) — and the index buffer is never filled at all, contradicting
+   the `:30-33` comment, while an index buffer is nonetheless bound.
+6. `:119` `DrawInstanced` while an index buffer is bound (non-indexed draw — the bound
+   IB is ignored).
+7. `:13, 18` `max_lines` / `vb_bytes` are unvalidated: 0 -> a zero-sized resource;
+   large -> `uint32_t` overflow in `max_vertex_count * vertex_stride`.
+8. `:12, 71-75` `device` is assigned in `Init` and never cleared in `Shutdown`, and the
+   early `return false` paths at `:27`/`:42`/`:50` leave a half-initialised object.
+**Fix:** delete it, or rewrite it as: upload heap + `Map/Unmap` with a real written
+range, `vbv = {addr, vb_bytes, vertex_stride}` (named field initialisers),
+`ibv = {addr, ib_bytes, DXGI_FORMAT_R32_UINT}`, actual index fill, `DrawIndexedInstanced`,
+`max_lines` validated and capped, and a proper `Shutdown` that nulls `device`.
+
+### R3-01 (MED) OBJ relative indices are silently dropped, faces collapse to the origin
+**File:** `F:\AG3D\AG3dC++\src\Characters\ReHuman\ReHumanMesh.cpp:144-154`, `:164`
+Relative indices (`f -1/-1/-1`) are legal per the OBJ specification and are the
+default output of Blender/Maya. The `vi[i] > 0` guard rejects every negative index,
+so the vertex keeps `vert.position = Vector3{}` (0,0,0), is pushed into the mesh at
+`:156`, and `LoadObjTextures` returns `true` at `:164` because `vertices` is
+non-empty — the character loads "successfully" with a face collapsed onto the world
+origin. (Related: `:133` requires the full `v/vt/vn` triple, so a UV-less
+`f 1//3` line is skipped entirely and such meshes fail to load.)
+**Fix:** resolve negative indices (`idx + positions.size() + 1`), reject out-of-range
+indices with an error return, and accept the `v//vn` / `v` face forms.

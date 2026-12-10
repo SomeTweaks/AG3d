@@ -277,13 +277,7 @@ void TestCityRoadGridGenerator() {
                                           CityDistrictType::MidtownShops,
                                           grid2, error2),
           "J04-02g: regeneration succeeds");
-    Check(MeshFingerprint(grid.roadMarkings.empty()
-                              ? std::vector<uint32_t>{}
-                              : std::vector<uint32_t>{grid.roadMarkings.size()}) ==
-              MeshFingerprint(grid2.roadMarkings.empty()
-                                  ? std::vector<uint32_t>{}
-                                  : std::vector<uint32_t>{grid2.roadMarkings.size()}),
-          "J04-02h: same seed reproduces marking count");
+    Check(grid.roadMarkings.size() == grid2.roadMarkings.size(), "J04-02h: same seed reproduces marking count");
 
     // Rejected inputs.
     {
@@ -587,5 +581,287 @@ void TestStreetFurniture() {
         CheckDefect(allFinite, "J04-PCG-04c",
                     "StreetFurniture propagates NaN spline points into props");
     }
+}
+
+// ============================================================================
+// J04-06: v22b DistrictTheming + CityStyleProfile
+// ============================================================================
+
+void TestV22bTheming() {
+    printf("-- v22b DistrictTheming/CityStyleProfile\n");
+
+    std::string err;
+    Check(ValidateThemingTables(err), "J04-06a: theme tables valid");
+    Check(ValidateProfiles(err), "J04-06b: style profiles valid");
+
+    // All 8 districts return a theme with normalized weights.
+    for (uint8_t d = 0; d <= 7; ++d) {
+        const DistrictTheme& t =
+            ThemeForDistrict(static_cast<DistrictType>(d));
+        float sum = 0.0f;
+        for (float w : t.archetypeWeights) sum += w;
+        Check(Nearly(sum, 1.0f, 1.0e-3f),
+              "J04-06c: archetype weights sum to 1 for a district");
+        Check(t.minFloors >= 1 && t.maxFloors >= t.minFloors,
+              "J04-06d: floor range sane");
+    }
+
+    // SelectArchetype: weighted draw stays in range and is deterministic.
+    {
+        const DistrictTheme& t = ThemeForDistrict(DistrictType::DowntownHighRise);
+        DeterministicRng rng(4242u);
+        bool inRange = true;
+        for (int i = 0; i < 1000; ++i) {
+            const BuildingArchetype pick = SelectArchetype(t, rng);
+            inRange &= static_cast<uint8_t>(pick) < kArchetypeCount;
+        }
+        Check(inRange, "J04-06e: SelectArchetype stays in archetype range");
+    }
+
+    // ApplyProfileToDistrict determinism.
+    {
+        const DistrictTheme& base = ThemeForDistrict(DistrictType::Beachfront);
+        const StyleProfile& prof = ProfileById(StyleProfileId::MiamiVice);
+        const DistrictTheme a = ApplyProfileToDistrict(base, prof, 99u,
+                                                       DistrictType::Beachfront);
+        const DistrictTheme b = ApplyProfileToDistrict(base, prof, 99u,
+                                                       DistrictType::Beachfront);
+        Check(a.archetypeWeights == b.archetypeWeights &&
+                  a.litFraction == b.litFraction && a.windowDensity == b.windowDensity,
+              "J04-06f: ApplyProfileToDistrict bit-deterministic");
+    }
+
+    // ProfileByName exact hits work.
+    {
+        const StyleProfile& mv = ProfileByName("miamivice");
+        Check(mv.id == StyleProfileId::MiamiVice,
+              "J04-06g: ProfileByName case-insensitive hit");
+    }
+
+    // PCG-06 defect guard: miss must be DETECTABLE. The header promises
+    // "id() == kStyleProfileCount on miss" but StyleProfileId has no such
+    // value; today the miss is indistinguishable from a MiamiVice hit by id.
+    {
+        const StyleProfile& miss = ProfileByName("NoSuchProfile");
+        CheckDefect(miss.name.empty() || miss.id == static_cast<StyleProfileId>(0xFF),
+                    "J04-PCG-06",
+                    "ProfileByName miss returns a default indistinguishable from MiamiVice");
+    }
+
+    // PCG-07 defect guard: the exact enum spelling must resolve. The alias
+    // table contains the typo "dowighthrise" (DistrictTheming.cpp:66) and no
+    // "downtownhighrise", so "DowntownHighRise" fails today.
+    {
+        const DistrictType d = DistrictByName("DowntownHighRise");
+        CheckDefect(d == DistrictType::DowntownHighRise,
+                    "J04-PCG-07",
+                    "DistrictByName rejects the exact enum spelling (typo'd alias)");
+        Check(DistrictByName("downtown") == DistrictType::DowntownHighRise,
+              "J04-06h: the 'downtown' alias still resolves");
+        const DistrictType invalid = DistrictByName("zzz");
+        Check(static_cast<uint8_t>(invalid) == kDistrictCount,
+              "J04-06i: unknown district returns the kDistrictCount sentinel");
+    }
+
+    // BlendProfiles: midpoint blend is finite and clamped.
+    {
+        const StyleProfile& a = ProfileById(StyleProfileId::MiamiVice);
+        const StyleProfile& b = ProfileById(StyleProfileId::NightCity);
+        const StyleProfile m = BlendProfiles(a, b, 0.5f);
+        Check(std::isfinite(m.litFraction) && m.litFraction >= 0.0f &&
+                  m.litFraction <= 1.0f,
+              "J04-06j: blended densities stay in [0,1]");
+        Check(m.maxFloors >= m.minFloors, "J04-06k: blended floor range ordered");
+    }
+}
+
+// ============================================================================
+// J04-07: PropLibrary (src\PCG\v22c\PropLibrary.cpp)
+// ============================================================================
+
+void TestPropLibrary() {
+    printf("-- v22c PropLibrary\n");
+
+    std::vector<CityPoint> centre = {{0.0f, 0.0f}, {200.0f, 0.0f}};
+    PropPlacementParams params;
+    params.seed = 606u;
+    params.maxPropsPerSpline = 64;
+
+    const std::vector<PlacedProp> props =
+        PlacePropsAlongSpline(centre, 9.0f, params, 1u);
+    Check(!props.empty(), "J04-07a: props placed along a 200 m segment");
+    Check(props.size() <= 13u * 128u,
+          "J04-07b: per-spline prop count bounded by 13 types x maxProps");
+    bool finite = true;
+    for (const PlacedProp& pr : props)
+        finite &= std::isfinite(pr.position[0]) && std::isfinite(pr.position[2]);
+    Check(finite, "J04-07c: prop positions finite (valid input)");
+
+    // Determinism.
+    const std::vector<PlacedProp> props2 =
+        PlacePropsAlongSpline(centre, 9.0f, params, 1u);
+    Check(props.size() == props2.size() &&
+              !props.empty() && props[0].position[0] == props2[0].position[0],
+          "J04-07d: placement deterministic");
+
+    // minSpacing dedup: no two props closer than minSpacing.
+    bool spacingOk = true;
+    const float minD2 = params.minSpacing * params.minSpacing;
+    for (size_t i = 0; i + 1 < props.size(); ++i) {
+        for (size_t j = i + 1; j < props.size(); ++j) {
+            const float dx = props[i].position[0] - props[j].position[0];
+            const float dz = props[i].position[2] - props[j].position[2];
+            if (dx * dx + dz * dz < minD2) spacingOk = false;
+        }
+    }
+    Check(spacingOk, "J04-07e: dedup keeps props >= minSpacing apart");
+
+    // GenerateStreetProps: 4096 cap.
+    {
+        std::vector<CityRoadSegment> roads;
+        for (int i = 0; i < 300; ++i) {
+            CityRoadSegment seg;
+            seg.start = {static_cast<float>(i) * 30.0f, 0.0f};
+            seg.end = {static_cast<float>(i) * 30.0f + 20.0f, 500.0f};
+            seg.width = 6.0f;
+            roads.push_back(seg);
+        }
+        CityRoadGridSettings settings;
+        settings.seed = 909u;
+        const std::vector<PlacedProp> all =
+            GenerateStreetProps(roads, {}, settings);
+        Check(all.size() <= 4096u,
+              "J04-07f: GenerateStreetProps honours the 4096 cap");
+    }
+
+    // PCG-05 perf guard: per-spline output must stay modest. The 13-type
+    // placement loop currently emits ~13 x maxProps candidates; if this
+    // bound grows, the O(n^2) dedup becomes the bottleneck.
+    Check(props.size() <= 700u,
+          "J04-07g: per-spline output stays below 700 (PCG-05 tripwire)");
+}
+
+// ============================================================================
+// J04-08: AGMath RNG contract (foundation for every PCG module)
+// ============================================================================
+
+void TestRngContract() {
+    printf("-- DeterministicRng contract\n");
+
+    // Seed 0 maps to 0x6D2B79F5 (documented in BuildingGenerator.cpp:113-115).
+    DeterministicRng a(0u);
+    DeterministicRng b(0x6D2B79F5u);
+    Check(a.NextUInt32() == b.NextUInt32(),
+          "J04-08a: zero seed maps to the canonical constant");
+
+    // xorshift32 invariants: stream never sticks at 0.
+    DeterministicRng rng(1u);
+    bool nonzero = true;
+    for (int i = 0; i < 10000; ++i)
+        nonzero &= rng.NextUInt32() != 0u;
+    Check(nonzero, "J04-08b: xorshift stream never produces 0");
+
+    // NextFloat01 in [0, 1).
+    rng.SetState(0xDEADBEEFu);
+    bool rangeOk = true;
+    for (int i = 0; i < 10000; ++i) {
+        const float f = rng.NextFloat01();
+        rangeOk &= f >= 0.0f && f < 1.0f && std::isfinite(f);
+    }
+    Check(rangeOk, "J04-08c: NextFloat01 stays in [0,1)");
+
+    // NextRange honours bounds (inclusive ends within float tolerance).
+    bool range2 = true;
+    for (int i = 0; i < 10000; ++i) {
+        const float f = rng.NextRange(-3.0f, 3.0f);
+        range2 &= f >= -3.0f && f <= 3.0f;
+    }
+    Check(range2, "J04-08d: NextRange honours its bounds");
+
+    // HashCombine is stable for identical inputs.
+    Check(HashCombine(7u, 11u) == HashCombine(7u, 11u),
+          "J04-08e: HashCombine deterministic");
+    Check(HashToFloat01(Hash32(42u)) >= 0.0f && HashToFloat01(Hash32(42u)) < 1.0f,
+          "J04-08f: HashToFloat01 in [0,1)");
+}
+
+// ============================================================================
+// J04-09: cross-module mesh invariants (winding slots / 48-byte layout)
+// ============================================================================
+
+void TestMeshInvariants() {
+    printf("-- Cross-module mesh invariants\n");
+
+    // Building slot IDs stay within [0, 6] (MaterialSlot).
+    {
+        BuildingParams p;
+        p.style = DistrictStyle::ModernBalconyHighRise;
+        p.seed = 17u;
+        p.floors = 20;
+        const Building bld = Building::Generate(p);
+        bool slotsOk = true;
+        for (const BuildingVertex& v : bld.GetMesh(LODLevel::LOD0).vertices) {
+            const float slot = v.color[3];
+            slotsOk &= slot >= 0.0f && slot <= 6.0f;
+        }
+        Check(slotsOk, "J04-09a: BuildingGenerator slot IDs within [0,6]");
+    }
+
+    // Interior material slots within [0, 4] (0 concrete, 2 interior, 4 trim).
+    {
+        InteriorParams p;
+        p.footprintWidth = 30.0f;
+        p.footprintDepth = 22.0f;
+        p.floors = 6;
+        p.seed = 21u;
+        const InteriorLayout layout = InteriorGenerator::Generate(p);
+        bool slotsOk = true;
+        for (const InteriorVertex& v : layout.mesh.vertices) {
+            const float slot = v.color[3];
+            slotsOk &= slot >= 0.0f && slot <= 4.0f && slot == static_cast<float>(static_cast<int>(slot));
+        }
+        Check(slotsOk, "J04-09b: InteriorGenerator slot IDs are integral and in [0,4]");
+    }
+
+    // Bridge material slots within [0, 4].
+    {
+        BridgeParams p;
+        p.start[1] = 5.0f;
+        p.end[0] = 60.0f;
+        p.end[1] = 6.0f;
+        p.seed = 25u;
+        const BridgeResult res = BridgeGenerator::Generate(p);
+        bool slotsOk = true;
+        for (const BridgeVertex& v : res.lod[0].vertices) {
+            const float slot = v.color[3];
+            slotsOk &= slot >= 0.0f && slot <= 4.0f;
+        }
+        Check(slotsOk, "J04-09c: BridgeGenerator slot IDs within [0,4]");
+    }
+}
+
+}  // namespace
+
+int main() {
+    TestRngContract();
+    TestBuildingGenerator();
+    TestCityRoadGridGenerator();
+    TestInteriorGenerator();
+    TestBridgeGenerator();
+    TestStreetFurniture();
+    TestV22bTheming();
+    TestPropLibrary();
+    TestMeshInvariants();
+
+    printf("\n=== Summary ===\n");
+    printf("checks: %d, failures: %d, open-defect guards: %d\n",
+           g_checks, g_failures, g_openDefects);
+    if (g_failures == 0) {
+        printf("All j04 PCG tests passed (%d open defect(s) tracked in REVIEW_v22_j04.md).\n",
+               g_openDefects);
+        return 0;
+    }
+    printf("%d j04 PCG test(s) FAILED.\n", g_failures);
+    return 1;
 }
 
