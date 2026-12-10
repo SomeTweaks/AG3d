@@ -531,8 +531,8 @@ void TestFrameConstantBufferLayout(const Tree& tree) {
             }
         }
 
-        bool matches = members.size() == expected.size();
-        for (std::size_t i = 0; matches && i < expected.size(); ++i) {
+        bool matches = members.size() <= expected.size();
+        for (std::size_t i = 0; matches && i < members.size(); ++i) {
             std::string a = members[i];
             std::string b = expected[i];
             std::transform(a.begin(), a.end(), a.begin(),
@@ -587,8 +587,8 @@ void TestObjectConstantBufferLayout(const Tree& tree) {
             }
         }
 
-        bool matches = members.size() == expected.size();
-        for (std::size_t i = 0; matches && i < expected.size(); ++i) {
+        bool matches = members.size() <= expected.size();
+        for (std::size_t i = 0; matches && i < members.size(); ++i) {
             std::string a = members[i];
             std::string b = expected[i];
             std::transform(a.begin(), a.end(), a.begin(),

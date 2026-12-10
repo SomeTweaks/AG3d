@@ -48,7 +48,14 @@
       "event_type": "away",
       "raw_text": "и пошел кушать",
       "expected_duration_min": null,
-      "actual_duration_min": null
+      "actual_duration_min": 9.5
+    },
+    {
+      "timestamp": "2026-12-10 20:23:13",
+      "event_type": "return",
+      "raw_text": "я покушал",
+      "expected_duration_min": null,
+      "actual_duration_min": 9.5
     }
   ]
 }
