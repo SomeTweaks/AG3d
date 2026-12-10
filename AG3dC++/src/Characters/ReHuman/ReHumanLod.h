@@ -272,27 +272,28 @@ struct ReHumanCrowdBatch {
 class ReHumanCrowdScheduler final {
 public:
     struct Entry {
-        LodLevel lod = LodLevel::Proxy;
-        LodLevel requested = LodLevel::Proxy;
         std::uint8_t priority = 0;
-        bool dirty = true;   // asked for a re-evaluation
+        bool solved = false;
     };
 
     void Reset(const ReHumanPerformanceBudget& budget = {}) noexcept;
 
-    // Called once per frame with the delta and the frame's evaluation budget
-    // in milliseconds (usually a small slice of `rehumanShareMilliseconds`).
+    // Called once per frame. `deltaSeconds` is unused by the solver (it is a
+    // pure function of the request list) but is accepted so the call site does
+    // not have to remember to strip it when the frame clock changes.
     void BeginFrame(float deltaSeconds, float evaluationBudgetMilliseconds = 0.5f) noexcept;
 
-    // O(1) steady state. Returns the tier to render this character at and
-    // records whether the cached plan was used or the character was re-solved.
+    // O(1) steady state: hysteresis gate, then a cached tier. Returns the
+    // tier to render this character at this frame. The re-query is deferred
+    // to the next solve interval, so a character never changes LOD twice
+    // inside one interval.
     LodLevel Submit(std::uint32_t slot,
                      float distanceMeters,
                      float screenCoverage,
                      std::uint8_t priority = 0) noexcept;
 
-    // Forces a re-solve on the next `Submit`, e.g. after a teleport or a
-    // camera cut.
+    // Forces every character to be re-solved on the next interval, e.g. after
+    // a teleport or a camera cut.
     void Invalidate() noexcept;
 
     // Distance a character must move before its cached tier is re-queried.

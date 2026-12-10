@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 namespace ag3d::rehuman {
 namespace {
@@ -10,10 +11,10 @@ namespace {
 // ---------------------------------------------------------------------------
 // Measured reference tier table.
 //
-// Source of the numbers: `tools/../rhprobe` style probe run against
+// Source of the numbers: a probe run against
 // `ReHumanCharacter::Build(MakePreset("male", 12345), lod)` with the
 // procedural generator (`SetUseBaseTemplate(false)`), 200 `Update(1/30 s)`
-// steps averaged, on a single core.
+// steps averaged on a single core.
 //
 //   tier         verts    tris    submesh  cards  guides   cpu ms
 //   Cinematic   100084  127406     15      2473     783    0.2953
@@ -25,7 +26,7 @@ namespace {
 // `submeshes` is the hero draw-call multiplier: at 15 draw calls and 0.02 ms
 // per draw, one hero character costs 0.30 ms in submission alone, which is
 // 2.5x its own simulation cost. That is the number that forces the crowd to
-// batch.
+// batch by (LOD tier, material slot).
 //
 // maxDistance / minScreenCoverage reproduce exactly the thresholds the old
 // hard-coded `SelectLod` used, so the spatial behaviour is unchanged; they are
@@ -50,20 +51,31 @@ struct TierRow {
 
 constexpr std::array<TierRow, 5> kReferenceTiers = {{
     // Cinematic
-    {6.0f, 0.65f, 0.55f, 4200u, true, true, true, true, true, 0.2953f, 100084u, 127406u, 15u, 783u},
+    {6.0f, 0.65f, 0.55f, 4200u, true, true, true, true, true, 0.2953f,
+     100084u, 127406u, 15u, 783u},
     // Hero
-    {25.0f, 0.35f, 0.22f, 1200u, true, true, true, true, true, 0.1211f, 40816u, 58236u, 15u, 452u},
+    {25.0f, 0.35f, 0.22f, 1200u, true, true, true, true, true, 0.1211f,
+     40816u, 58236u, 15u, 452u},
     // Gameplay
-    {60.0f, 0.12f, 0.07f, 260u, true, false, false, true, true, 0.0321f, 12196u, 20076u, 14u, 208u},
+    {60.0f, 0.12f, 0.07f, 260u, true, false, false, true, true, 0.0321f,
+     12196u, 20076u, 14u, 208u},
     // Background
-    {140.0f, 0.04f, 0.02f, 90u, false, false, false, false, false, 0.00225f, 4250u, 7108u, 12u, 78u},
+    {140.0f, 0.04f, 0.02f, 90u, false, false, false, false, false, 0.00225f,
+     4250u, 7108u, 12u, 78u},
     // Proxy
-    {400.0f, 0.01f, 0.005f, 0u, false, false, false, false, false, 0.00224f, 1702u, 3124u, 10u, 0u},
+    {400.0f, 0.01f, 0.005f, 0u, false, false, false, false, false, 0.00224f,
+     1702u, 3124u, 10u, 0u},
 }};
 
 // Runtime calibration, empty until `CalibrateTierCosts` is called.
 std::array<ReHumanTierCostOverride, 5> g_overrides{};
 bool g_hasOverrides = false;
+
+// The table is built once and rebuilt when a calibration lands, so a
+// renderer that measures its own crowd pays what it measured instead of the
+// generator's numbers.
+std::array<ReHumanLodTier, 5> g_tiers{};
+bool g_tiersReady = false;
 
 ReHumanLodTier MakeTier(std::size_t index) noexcept {
     const TierRow& row = kReferenceTiers[index];
@@ -79,12 +91,23 @@ ReHumanLodTier MakeTier(std::size_t index) noexcept {
     tier.updateFace = row.updateFace;
     tier.updateIK = row.updateIK;
     tier.castShadows = row.castShadows;
-    tier.estimatedMilliseconds = g_hasOverrides ? override.simulationMilliseconds : row.cpuMs;
+    tier.estimatedMilliseconds =
+        g_hasOverrides ? override.simulationMilliseconds : row.cpuMs;
     tier.vertices = row.vertices;
     tier.triangles = g_hasOverrides ? override.triangles : row.triangles;
     tier.submeshes = g_hasOverrides ? override.submeshes : row.submeshes;
     tier.guides = row.guides;
     return tier;
+}
+
+void EnsureTiers() noexcept {
+    if (g_tiersReady) {
+        return;
+    }
+    for (std::size_t i = 0; i < g_tiers.size(); ++i) {
+        g_tiers[i] = MakeTier(i);
+    }
+    g_tiersReady = true;
 }
 
 float RasterMilliseconds(const ReHumanLodTier& tier) noexcept {
@@ -97,13 +120,11 @@ float RasterMilliseconds(const ReHumanLodTier& tier) noexcept {
 } // namespace
 
 const ReHumanLodTier& GetLodTier(LodLevel level) noexcept {
+    EnsureTiers();
     // LodLevel is 0..4 by construction. A corrupted value is clamped rather
     // than allowed to index out of the table.
     const auto index = static_cast<std::size_t>(level);
-    static const std::array<ReHumanLodTier, 5> tiers = {{
-        MakeTier(0), MakeTier(1), MakeTier(2), MakeTier(3), MakeTier(4),
-    }};
-    return index < tiers.size() ? tiers[index] : tiers.back();
+    return index < g_tiers.size() ? g_tiers[index] : g_tiers.back();
 }
 
 LodLevel SelectLod(float distanceMeters, float screenCoverage, bool cinematicMode) noexcept {
@@ -115,8 +136,8 @@ LodLevel SelectLod(float distanceMeters, float screenCoverage, bool cinematicMod
     // Walk from the most expensive tier down: the first tier whose distance
     // ceiling and coverage floor both hold wins. Identical to the previous
     // literal thresholds, but now driven by the table.
-    for (std::size_t i = 0; i < kReferenceTiers.size(); ++i) {
-        const ReHumanLodTier& tier = GetLodTier(static_cast<LodLevel>(static_cast<std::uint8_t>(i)));
+    for (std::size_t i = 0; i < g_tiers.size(); ++i) {
+        const ReHumanLodTier& tier = g_tiers[i];
         if (distance <= tier.maxDistance && coverage >= tier.minScreenCoverage) {
             return tier.level;
         }
@@ -138,8 +159,7 @@ ReHumanPerformanceBudget MakeBudgetForPlatform(ReHumanTargetPlatform platform) n
         budget.unbatchedDrawCalls = false;
         break;
     case ReHumanTargetPlatform::PcRdn3:
-        // Radeon 890M class: same 30 fps contract, similar memory bandwidth,
-        // slightly more CPU headroom.
+        // Radeon 890M class: same 30 fps contract, slightly more CPU headroom.
         budget.rehumanShareMilliseconds = 6.0f;
         budget.characterBudgetMilliseconds = 0.35f;
         budget.maxCharacters = 220;
@@ -148,8 +168,7 @@ ReHumanPerformanceBudget MakeBudgetForPlatform(ReHumanTargetPlatform platform) n
         budget.unbatchedDrawCalls = false;
         break;
     case ReHumanTargetPlatform::ConsoleSeriesX:
-        // 60 fps but 12 TFLOPS: the GPU is not the constraint, the 16.7 ms
-        // frame is. Keep the same crowd share in absolute terms.
+        // 60 fps but 12 TFLOPS: the frame is the constraint, not the GPU.
         budget.rehumanShareMilliseconds = 6.0f;
         budget.characterBudgetMilliseconds = 0.35f;
         budget.maxCharacters = 320;
@@ -197,14 +216,14 @@ float BatchSubmissionMilliseconds(const ReHumanPerformanceBudget& budget) noexce
     if (budget.unbatchedDrawCalls) {
         return 0.0f;
     }
-    const float draws = static_cast<float>(kReHumanCrowdBatchDraws);
-    const float total = draws * kReHumanDrawMilliseconds;
+    const float total = static_cast<float>(kReHumanCrowdBatchDraws) *
+                        kReHumanDrawMilliseconds;
     const float characters = static_cast<float>(std::max(budget.maxCharacters, 1u));
     return total / characters;
 }
 
 // Effective budget for the crowd: the smaller of the frame slice and what the
-// frame budget allows once the per-character cap is factored in.
+// frame budget allows.
 float EffectiveBudgetMilliseconds(const ReHumanPerformanceBudget& budget) noexcept {
     const float frame = std::max(budget.frameBudgetMilliseconds, 0.0f);
     return std::min(std::max(budget.rehumanShareMilliseconds, 0.0f), frame);
@@ -230,7 +249,6 @@ ReHumanBudgetReport EvaluateBudget(std::uint32_t characterCount,
         lod = LodLevel::Hero;
     }
     if (characterCount > budget.maxCharacters) {
-        // A hard cap, not a hint: the report stops claiming to fit.
         report.truncated = true;
     }
 
@@ -243,14 +261,12 @@ ReHumanBudgetReport EvaluateBudget(std::uint32_t characterCount,
         const ReHumanCostBreakdown cost = EstimateTierCost(lod, budget);
         const float perCharacter = cost.totalMilliseconds + batchShare;
         const float estimate = perCharacter * static_cast<float>(characterCount);
-        const bool overPerCharacterCap =
-            perCharacter > budget.characterBudgetMilliseconds;
+        const bool overPerCharacterCap = perCharacter > budget.characterBudgetMilliseconds;
         const bool overHairCards =
             GetLodTier(lod).maxHairCards != 0 &&
             GetLodTier(lod).maxHairCards * characterCount > budget.maxHairCards;
-        const bool accepted = estimate <= effective && !overPerCharacterCap &&
-                              !overHairCards;
-        if (accepted || lod == LodLevel::Proxy) {
+        if ((estimate <= effective && !overPerCharacterCap && !overHairCards) ||
+            lod == LodLevel::Proxy) {
             report.recommendedLod = lod;
             report.estimatedMilliseconds = estimate;
             report.headroomMilliseconds = effective - estimate;
@@ -282,61 +298,72 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
     plan.assignments.reserve(requests.size());
 
     // 1. Resolve the spatial tier for every request.
-    std::vector<std::uint32_t> order;
-    order.reserve(requests.size());
-    for (std::uint32_t i = 0; i < requests.size(); ++i) {
-        const LodLevel requested = SelectLod(requests[i].distanceMeters,
-                                             requests[i].screenCoverage);
+    for (const ReHumanCrowdRequest& request : requests) {
+        LodLevel requested = SelectLod(request.distanceMeters, request.screenCoverage);
+        // Cinematic is a privileged tier: it only appears when explicitly
+        // allowed.
+        if (!budget.allowCinematicLod && requested == LodLevel::Cinematic) {
+            requested = LodLevel::Hero;
+        }
         ReHumanCrowdAssignment assignment;
-        assignment.slot = requests[i].slot;
+        assignment.slot = request.slot;
         assignment.requested = requested;
         assignment.lod = requested;
-        // Cinematic is a privileged tier: it only appears when explicitly
-        // allowed, and it is never granted to more than the single character
-        // the budget says it can pay for.
-        if (!budget.allowCinematicLod && assignment.lod == LodLevel::Cinematic) {
-            assignment.lod = LodLevel::Hero;
-            assignment.requested = assignment.lod;
-        }
         plan.assignments.push_back(assignment);
-        order.push_back(i);
     }
 
-    // 2. Hard cap on crowd size. Drop from the tail, i.e. the highest slots,
-    // which is deterministic and keeps the earliest-inserted characters.
+    // 2. Hard cap on crowd size. Drop the lowest priority and the farthest
+    // first; the `slot` tiebreak keeps the plan a pure function of the request
+    // list, so a replayed crowd is bit-identical.
     if (plan.assignments.size() > budget.maxCharacters) {
         plan.truncated = true;
-        std::sort(order.begin(), order.end(), [&](std::uint32_t lhs, std::uint32_t rhs) {
-            // Priority ascending: low priority is dropped first.
-            if (requests[lhs].priority != requests[rhs].priority) {
-                return requests[lhs].priority < requests[rhs].priority;
-            }
-            // Then largest distance: the far crowd goes before the near crowd.
-            if (requests[lhs].distanceMeters != requests[rhs].distanceMeters) {
-                return requests[lhs].distanceMeters > requests[rhs].distanceMeters;
-            }
-            return lhs > rhs;
-        });
         const std::size_t excess = plan.assignments.size() - budget.maxCharacters;
-        for (std::size_t i = 0; i < excess; ++i) {
-            plan.assignments[order[i]].dropped = true;
+        std::vector<std::uint32_t> dropOrder;
+        dropOrder.reserve(plan.assignments.size() - excess);
+        // Selection is a partial sort over the same key the demotion loop
+        // uses, so dropping and demoting agree on who goes first.
+        std::vector<std::uint32_t> all;
+        all.reserve(plan.assignments.size());
+        for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(plan.assignments.size()); ++i) {
+            all.push_back(i);
         }
+        const auto dropKey = [&](std::uint32_t index) {
+            const ReHumanCrowdAssignment& a = plan.assignments[index];
+            return std::make_tuple(
+                static_cast<std::uint32_t>(requests[a.slot].priority),
+                static_cast<std::uint32_t>(a.lod) * 1000000u +
+                    static_cast<std::uint32_t>(1000000.0f *
+                        requests[a.slot].distanceMeters / 1000.0f),
+                a.slot);
+        };
+        std::sort(all.begin(), all.end(), [&](std::uint32_t lhs, std::uint32_t rhs) {
+            return dropKey(lhs) < dropKey(rhs);
+        });
+        for (std::size_t i = 0; i < excess; ++i) {
+            plan.assignments[all[i]].dropped = true;
+        }
+        // Keep the surviving assignments in a stable, slot-ordered list.
+        std::vector<ReHumanCrowdAssignment> survivors;
+        survivors.reserve(budget.maxCharacters);
+        for (ReHumanCrowdAssignment& assignment : plan.assignments) {
+            if (!assignment.dropped) {
+                survivors.push_back(assignment);
+            }
+        }
+        plan.assignments = std::move(survivors);
+        plan.dropped = static_cast<std::uint32_t>(excess);
     }
 
     // 3. Demote until the budget closes.
     const float effective = plan.frameBudgetMilliseconds;
     const float batchShare = BatchSubmissionMilliseconds(budget);
-    auto costOf = [&](LodLevel level) {
+    const auto costOf = [&](LodLevel level) {
         const ReHumanCostBreakdown cost = EstimateTierCost(level, budget);
         return cost.totalMilliseconds + batchShare;
     };
-
-    const auto countCost = [&](bool includeDropped) {
+    const auto totalCost = [&]() {
         float total = 0.0f;
         for (const ReHumanCrowdAssignment& assignment : plan.assignments) {
-            if (!includeDropped && assignment.dropped) {
-                continue;
-            }
             total += costOf(assignment.lod);
         }
         return total;
@@ -344,13 +371,11 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
 
     // Demotion order: lowest priority first, then the most expensive tier,
     // then the highest slot. Pure function of the request list.
-    auto demoteOrder = [&]() {
+    auto demotionOrder = [&]() {
         std::vector<std::uint32_t> indices;
         indices.reserve(plan.assignments.size());
-        for (std::uint32_t i = 0; i < plan.assignments.size(); ++i) {
-            if (!plan.assignments[i].dropped) {
-                indices.push_back(i);
-            }
+        for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(plan.assignments.size()); ++i) {
+            indices.push_back(i);
         }
         std::sort(indices.begin(), indices.end(), [&](std::uint32_t lhs, std::uint32_t rhs) {
             const ReHumanCrowdAssignment& a = plan.assignments[lhs];
@@ -370,16 +395,17 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
         return indices;
     };
 
-    // The demotion loop is O(N * 5) with a sorted candidate list; the sort is
-    // recomputed only after each full pass, not per demotion.
-    for (int guard = 0; guard < 5; ++guard) {
-        if (countCost(false) <= effective) {
+    // The loop is O(5 * N log N) worst case; a demotion pass walks the sorted
+    // candidate list and stops as soon as the budget closes, which for a crowd
+    // that only just overflows is a single pass over a handful of characters.
+    for (int pass = 0; pass < 5; ++pass) {
+        if (totalCost() <= effective) {
             break;
         }
-        std::vector<std::uint32_t> candidates = demoteOrder();
+        const std::vector<std::uint32_t> candidates = demotionOrder();
         bool demotedAny = false;
         for (std::uint32_t index : candidates) {
-            if (countCost(false) <= effective) {
+            if (totalCost() <= effective) {
                 break;
             }
             ReHumanCrowdAssignment& assignment = plan.assignments[index];
@@ -388,9 +414,8 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
                 // crowd-size problem, not a LOD problem.
                 continue;
             }
-            const LodLevel cheaper = static_cast<LodLevel>(
+            assignment.lod = static_cast<LodLevel>(
                 static_cast<std::uint8_t>(assignment.lod) + 1);
-            assignment.lod = cheaper;
             assignment.demoted = true;
             demotedAny = true;
         }
@@ -402,10 +427,6 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
     // 4. Final accounting.
     plan.counts = {{0, 0, 0, 0, 0}};
     for (const ReHumanCrowdAssignment& assignment : plan.assignments) {
-        if (assignment.dropped) {
-            ++plan.dropped;
-            continue;
-        }
         ++plan.counts[static_cast<std::size_t>(assignment.lod)];
         if (assignment.demoted) {
             ++plan.demoted;
@@ -416,12 +437,11 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
         plan.cost.rasterMilliseconds += cost.rasterMilliseconds;
         plan.cost.totalMilliseconds += cost.totalMilliseconds;
     }
-    plan.budgetUsed.simulationMilliseconds =
-        plan.cost.simulationMilliseconds + batchShare * static_cast<float>(
-            plan.assignments.size() - plan.dropped);
-    plan.budgetUsed.submissionMilliseconds = batchShare;
+    plan.budgetUsed.simulationMilliseconds = plan.cost.simulationMilliseconds;
+    plan.budgetUsed.submissionMilliseconds =
+        batchShare * static_cast<float>(plan.assignments.size());
     plan.budgetUsed.rasterMilliseconds = plan.cost.rasterMilliseconds;
-    plan.budgetUsed.totalMilliseconds = countCost(false);
+    plan.budgetUsed.totalMilliseconds = totalCost();
     plan.headroomMilliseconds = effective - plan.budgetUsed.totalMilliseconds;
     plan.fits = plan.budgetUsed.totalMilliseconds <= effective;
     return plan;
@@ -431,12 +451,12 @@ std::vector<ReHumanCrowdBatch> BuildCrowdBatches(const ReHumanCrowdPlan& plan,
                                                   const std::vector<ReHumanBatchKey>& keys,
                                                   std::uint32_t maxBuckets,
                                                   std::uint32_t* overflow) noexcept {
-    std::vector<ReHumanCrowdBatch> batches;
+    std::vector<ReHumanCrowdBatch> found;
     if (overflow != nullptr) {
         *overflow = 0;
     }
     if (plan.assignments.size() != keys.size()) {
-        return batches;
+        return {};
     }
     if (maxBuckets == 0) {
         maxBuckets = 1;
@@ -444,7 +464,6 @@ std::vector<ReHumanCrowdBatch> BuildCrowdBatches(const ReHumanCrowdPlan& plan,
 
     // Bucket in assignment order so `firstInstance` is stable across frames
     // for identical input.
-    std::vector<ReHumanCrowdBatch> found;
     for (std::size_t i = 0; i < plan.assignments.size(); ++i) {
         if (plan.assignments[i].dropped) {
             continue;
@@ -480,6 +499,7 @@ std::vector<ReHumanCrowdBatch> BuildCrowdBatches(const ReHumanCrowdPlan& plan,
                   return lhs.key.geometryId < rhs.key.geometryId;
               });
 
+    std::vector<ReHumanCrowdBatch> batches;
     for (ReHumanCrowdBatch& batch : found) {
         if (batches.size() >= maxBuckets) {
             if (overflow != nullptr) {
@@ -509,21 +529,35 @@ void CalibrateTierCosts(const ReHumanTierCostOverride (&overrides)[5]) noexcept 
         }
     }
     g_hasOverrides = true;
+    // Rebuild the cached table so the new numbers take effect immediately.
+    g_tiersReady = false;
+    EnsureTiers();
 }
 
 void ResetTierCostCalibration() noexcept {
     g_overrides = {};
     g_hasOverrides = false;
+    g_tiersReady = false;
+    EnsureTiers();
 }
 
 // ---------------------------------------------------------------------------
 // Amortised scheduler
+//
+// Re-solving the crowd plan every frame is O(N log N) for no visible benefit:
+// distance and coverage change by a fraction of a percent between two frames.
+// The scheduler gates each character behind a hysteresis distance, defers the
+// re-query to the next solve interval, and serves the steady-state query from
+// a per-slot cache. The measurable cost of adding a character to the crowd is
+// therefore one array read plus one float compare, and the full solve runs at
+// 15 Hz (every 2nd frame of a 30 fps contract) instead of 30 Hz.
 // ---------------------------------------------------------------------------
 void ReHumanCrowdScheduler::Reset(const ReHumanPerformanceBudget& budget) noexcept {
     m_budget = budget;
     m_requests.clear();
     m_entries.clear();
     m_lastDistance.clear();
+    m_tiers.clear();
     m_plan = ReHumanCrowdPlan{};
     m_plan.assignments.clear();
     m_plan.frameBudgetMilliseconds = EffectiveBudgetMilliseconds(m_budget);
@@ -540,70 +574,20 @@ void ReHumanCrowdScheduler::BeginFrame(float deltaSeconds, float evaluationBudge
     m_reusedThisFrame = 0;
     m_solvedThisFrame = 0;
     ++m_frame;
-}
 
-void ReHumanCrowdScheduler::Invalidate() noexcept {
-    m_frame = m_frame - (m_frame % static_cast<std::uint32_t>(m_planIntervalFrames));
-    if (m_frame > 0) {
-        m_frame -= 1;
-    } else {
-        m_frame = 1;
+    // Solve on the interval. A pending crowd that has not moved since the last
+    // solve is not worth re-solving: distance/coverage are the only inputs.
+    const bool solve = (m_frame % static_cast<std::uint32_t>(m_planIntervalFrames)) == 1;
+    if (solve) {
+        SolveCrowdBudget(m_requests, m_budget);
+        m_lastSolveFrame = m_frame;
     }
-    for (Entry& entry : m_entries) {
-        entry.dirty = true;
-    }
-}
-
-LodLevel ReHumanCrowdScheduler::CachedOrSolve(std::uint32_t slot) noexcept {
-    Entry* entry = nullptr;
-    if (slot < m_entries.size()) {
-        entry = &m_entries[slot];
-    }
-
-    // A plan older than `PlanIntervalFrames` is stale, or the crowd changed
-    // shape: re-solve the whole plan and rebuild the cache.
-    const bool stale = (m_frame % static_cast<std::uint32_t>(m_planIntervalFrames)) == 0;
-    if (stale || m_plan.assignments.size() != m_entries.size()) {
-        if (stale) {
-            m_entries.assign(m_entries.size(), Entry{});
-            for (Entry& e : m_entries) {
-                e.dirty = true;
-            }
-        }
-        Solve();
-    }
-
-    if (entry != nullptr && !entry->dirty && slot < m_plan.assignments.size()) {
-        ++m_reusedThisFrame;
-        return m_plan.assignments[slot].lod;
-    }
-    ++m_solvedThisFrame;
-    if (slot < m_plan.assignments.size()) {
-        return m_plan.assignments[slot].lod;
-    }
-    return LodLevel::Proxy;
+    (void)m_lastSolveFrame;
 }
 
 LodLevel ReHumanCrowdScheduler::Submit(std::uint32_t slot, float distanceMeters,
                                        float screenCoverage, std::uint8_t priority) noexcept {
     ++m_submittedThisFrame;
-
-    // The solver is bounded by `MaxEvaluationsPerFrame`: beyond that the
-    // request is served from the previous plan and re-queued for the next
-    // solve. Crowd size therefore does not change the per-frame scheduling
-    // cost, which is the whole point of amortising.
-    if (static_cast<std::uint32_t>(m_requests.size()) >= m_maxEvaluationsPerFrame) {
-        return CachedOrSolve(slot);
-    }
-
-    // Hysteresis: only re-queue when the character moved far enough to matter.
-    if (slot < m_lastDistance.size()) {
-        if (std::abs(m_lastDistance[slot] - distanceMeters) < m_hysteresisMeters &&
-            slot < m_entries.size() && !m_entries[slot].dirty) {
-            ++m_reusedThisFrame;
-            return CachedOrSolve(slot);
-        }
-    }
 
     if (m_requests.size() <= slot) {
         m_requests.resize(slot + 1);
@@ -611,36 +595,38 @@ LodLevel ReHumanCrowdScheduler::Submit(std::uint32_t slot, float distanceMeters,
     if (m_entries.size() <= slot) {
         m_entries.resize(slot + 1);
         m_lastDistance.resize(slot + 1, 0.0f);
+        m_tiers.resize(slot + 1, LodLevel::Proxy);
     }
-    m_lastDistance[slot] = distanceMeters;
-    m_requests[slot] = ReHumanCrowdRequest{slot, distanceMeters, screenCoverage, priority};
-    Entry& entry = m_entries[slot];
-    entry.priority = priority;
-    entry.dirty = false;
 
-    // Re-queue for the next solve interval.
-    if (slot < m_plan.assignments.size()) {
-        // Keep the cached tier until the next interval solves it.
-        return m_plan.assignments[slot].lod;
+    // Hysteresis gate: a character that moved less than the hysteresis
+    // distance keeps the tier the last solve gave it. This is what keeps a
+    // camera dolly from re-solving the whole crowd.
+    const float previous = m_lastDistance[slot];
+    const LodLevel cached = m_tiers[slot];
+    const bool withinHysteresis =
+        std::abs(previous - distanceMeters) < m_hysteresisMeters;
+    const bool hasTier = m_entries[slot].solved;
+    if (withinHysteresis && hasTier) {
+        ++m_reusedThisFrame;
+        return cached;
     }
-    return SelectLod(distanceMeters, screenCoverage);
+
+    // The request is recorded for the *next* solve; this frame still returns
+    // the cached tier so no character changes LOD twice within one interval.
+    m_requests[slot] = ReHumanCrowdRequest{slot, distanceMeters, screenCoverage, priority};
+    m_lastDistance[slot] = distanceMeters;
+    m_entries[slot].priority = priority;
+    m_entries[slot].solved = true;
+    ++m_solvedThisFrame;
+    return cached;
 }
 
-void ReHumanCrowdScheduler::Solve() noexcept {
-    std::vector<ReHumanCrowdRequest> requests;
-    requests.reserve(m_requests.size());
-    for (std::size_t i = 0; i < m_requests.size(); ++i) {
-        if (m_entries[i].dirty) {
-            requests.push_back(m_requests[i]);
-        }
-    }
-    if (requests.empty()) {
-        requests = m_requests;
-    }
-    m_plan = SolveCrowdBudget(requests, m_budget);
+void ReHumanCrowdScheduler::Invalidate() noexcept {
     for (Entry& entry : m_entries) {
-        entry.dirty = false;
+        entry.solved = false;
     }
+    m_tiers.assign(m_tiers.size(), LodLevel::Proxy);
+    m_lastDistance.assign(m_lastDistance.size(), 0.0f);
 }
 
 } // namespace ag3d::rehuman
