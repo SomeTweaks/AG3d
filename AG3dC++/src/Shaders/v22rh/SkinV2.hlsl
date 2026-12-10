@@ -40,6 +40,20 @@
 
 #include "../AG3DCommon.hlsli"
 
+// Crowd instancing + the 30 fps light path. Both are opt-in; the hero
+// `VSMain`/`PSMain` below are untouched when neither is defined, so the
+// drop-in replacement contract with ReHumanSkin.hlsl holds.
+//
+//   -D REHUMAN_CROWD_INSTANCED   per-instance world / tint / bone atlases
+//   -D REHUMAN_CROWD_LOD         cheap pixel path (2 shadow taps, no pores)
+#ifdef REHUMAN_CROWD_INSTANCED
+#include "ReHumanCrowd.hlsli"
+
+Texture2D<float4> CrowdInstances : register(t2);
+Texture2D<float4> CrowdBones : register(t3);
+SamplerComparisonState ShadowSamplerCrowd : register(s2);
+#endif
+
 cbuffer Frame : register(b0)
 {
     float4x4 ViewProj;

@@ -496,8 +496,12 @@ float3 WeatheredConcrete(float2 uv, float3 N, float3 baseTint, inout float rough
 
     // Weathered brick coursing. Detected from the reddish wall tint so the
     // same slot can render concrete, stucco and brick without a material map.
+    // Value gate: a sun-bleached coral pastel is reddish but must stay a
+    // smooth render, while a {0.42,0.24,0.18} brick is dark enough to course.
+    const float wallLuma = dot(baseTint, float3(0.299f, 0.587f, 0.114f));
     const float brickMask = saturate((baseTint.r - baseTint.g) * 2.4f +
-                                     (baseTint.r - baseTint.b) * 1.6f);
+                                     (baseTint.r - baseTint.b) * 1.6f) *
+                            (1.0f - smoothstep(0.62f, 0.78f, wallLuma));
     if (brickMask > 0.06f)
     {
         float2 brickUV = float2(uv.x / 0.24f, uv.y / 0.085f);
@@ -510,7 +514,12 @@ float3 WeatheredConcrete(float2 uv, float3 N, float3 baseTint, inout float rough
                             smoothstep(1.0f, 0.91f, bf.y);
         const float brickFace = faceX * faceY;
         const float brickVar = 0.88f + Hash21(floor(brickUV)) * 0.24f;
-        const float3 brickColour = baseTint * brickVar *
+        // A minority of cream / ochre bricks breaks up a uniform red wall.
+        const float brickHue = Hash21(floor(brickUV) + 19.7f);
+        const float3 brickTone =
+            lerp(float3(1.0f, 0.82f, 0.74f), float3(0.90f, 0.96f, 1.0f),
+                 step(0.78f, brickHue));
+        const float3 brickColour = baseTint * brickVar * brickTone *
                                    lerp(0.58f, 1.0f, brickFace);
         colour = lerp(colour, brickColour, brickMask * 0.75f);
     }
@@ -522,6 +531,47 @@ float3 WeatheredConcrete(float2 uv, float3 N, float3 baseTint, inout float rough
     roughness = clamp(0.78f + stain * 0.14f + (micro - 0.5f) * 0.16f,
                       0.55f, 0.98f);
     return colour;
+}
+
+// Miami / Vice-City pastel render. High-value, low-chroma wall tints are
+// authored by the generator for the Deco, Art Nouveau and low-rise shop
+// blocks; detecting them from the vertex tint avoids a seventh material slot.
+// The finish stays matte with a very fine aggregate sparkle so a sunlit pastel
+// rolls off through the ACES shoulder instead of clipping to flat white.
+float PastelMask(float3 tint)
+{
+    const float luma = dot(tint, float3(0.299f, 0.587f, 0.114f));
+    const float chroma = max(tint.r, max(tint.g, tint.b)) -
+                         min(tint.r, min(tint.g, tint.b));
+    // Warm coral / peach pastels carry more chroma than a cool seafoam, so
+    // they need a wider gate; value alone still separates them from brick.
+    const float warm = step(tint.g, tint.r);
+    const float chromaGate = lerp(1.0f - smoothstep(0.16f, 0.34f, chroma),
+                                  1.0f - smoothstep(0.30f, 0.46f, chroma),
+                                  warm);
+    return smoothstep(0.70f, 0.84f, luma) * chromaGate;
+}
+
+float3 StuccoPastel(float2 uv, float3 baseTint, inout float roughness)
+{
+    const float fine = ValueNoise(uv * 32.0f);
+    const float broad = Fbm2Low(uv * 0.35f + 17.0f);
+    float3 colour = baseTint * (0.95f + broad * 0.08f + (fine - 0.5f) * 0.04f);
+    roughness = 0.84f + (fine - 0.5f) * 0.05f;
+    return colour;
+}
+
+// Lit rooms are tagged by the generator with their warm/cool lamp tint in the
+// glass vertex colour instead of the dark facade tint. After dusk the pane
+// radiates gently from the room behind it; dark panes stay pure reflection.
+float3 NightWindowGlow(float3 paneTint, float night, float cavity)
+{
+    const float signal = saturate((dot(paneTint, float3(0.30f, 0.50f, 0.20f)) -
+                                   0.40f) * 2.5f);
+    const float3 warm = float3(1.00f, 0.72f, 0.42f);
+    const float3 cool = float3(0.55f, 0.76f, 1.00f);
+    const float3 lamp = lerp(cool, warm, step(paneTint.b, paneTint.r));
+    return lamp * signal * night * cavity * 0.50f;
 }
 
 float3 BrushedMetal(float2 uv, float3 baseTint, inout float roughness)
@@ -605,6 +655,8 @@ float4 PSMain(VSOut input) : SV_TARGET
     // Extra3 carries the real architectural bay / floor spacing so the
     // parallax rooms line up with the glazing instead of cutting across it.
     const float litBias = Extra2.y > 0.001f ? saturate(Extra2.y) : 0.55f;
+    // Dusk gate shared by lit window panes, loggia rooms and shop signage.
+    const float nightF = saturate(1.0f - smoothstep(-0.08f, 0.20f, L.y));
     const float bayX = Extra3.x > 0.5f ? Extra3.x : 3.2f;
     const float bayZ = Extra3.z > 0.5f ? Extra3.z : bayX;
     const float bayWidth = abs(N.z) >= abs(N.x) ? bayX : bayZ;
@@ -620,16 +672,22 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     if (slot == 0)
     {
-        albedo = WeatheredConcrete(input.uv, N, input.col.rgb, roughness);
-        // TASK 1: Physical albedo clamp for WHITE concrete/stucco only, in
-        // linear space. The 0.72 ceiling applies to every concrete pixel
-        // (sunlit whites roll off through the ACES shoulder instead of
-        // clipping to glowing white); the 0.62 floor is lifted only for
-        // near-white pixels so dark brick / terracotta keep their albedo.
+        // Brick / concrete keep the weathered path; Miami pastel renders take
+        // the matte stucco branch. Both are keyed from the authored tint.
+        const float pastel = PastelMask(input.col.rgb);
+        albedo = pastel > 0.5f
+                     ? StuccoPastel(input.uv, input.col.rgb, roughness)
+                     : WeatheredConcrete(input.uv, N, input.col.rgb, roughness);
+        // Physical albedo clamp in linear space. White concrete still rolls
+        // off at 0.72; pastel walls are allowed a higher ceiling so their hue
+        // survives the ACES shoulder instead of turning chalk grey.
         const float albedoLuma = dot(albedo, float3(0.299f, 0.587f, 0.114f));
         const float whiteMask = smoothstep(0.60f, 0.80f, albedoLuma);
-        albedo = min(lerp(albedo, clamp(albedo, 0.62f, 0.72f), whiteMask), 0.72f);
-        specular = 0.6f;
+        const float ceiling = lerp(0.72f, 0.88f, pastel);
+        const float floorV = lerp(0.62f, 0.70f, pastel);
+        albedo = min(lerp(albedo, clamp(albedo, floorV, ceiling), whiteMask),
+                     ceiling);
+        specular = lerp(0.6f, 0.45f, pastel);
     }
     else if (slot == 1)
     {
@@ -649,7 +707,10 @@ float4 PSMain(VSOut input) : SV_TARGET
             albedo = room.colour;
         }
         emissive = float3(0.0f, 0.0f, 0.0f);
-        glassFinal = albedo;
+        // GTA-style night windows: lit rooms carry a warm/cool lamp tint in
+        // the vertex colour and radiate gently after dusk. Dark panes keep
+        // only their analytic sky reflection.
+        glassFinal = albedo + NightWindowGlow(input.col.rgb, nightF, 1.0f);
         glassAmount = 1.0f;
         roughness = 0.08f;
         specular = 1.6f;
@@ -669,10 +730,11 @@ float4 PSMain(VSOut input) : SV_TARGET
         // so keep the radiance modest; this must never read as a neon strip.
         // v22: signage glows harder at night and a few signs flicker subtly.
         const float variation = 0.90f + ValueNoise(input.uv * 1.5f) * 0.18f;
-        const float nightF = saturate(1.0f - smoothstep(-0.05f, 0.22f, L.y));
         const float flick = 0.92f + 0.08f * sin(Misc.x * 11.0f +
                                                 ValueNoise(input.uv * 3.7f) * 40.0f);
-        emissive = input.col.rgb * variation * (0.80f + 0.55f * nightF) * flick;
+        // Shop lettering and beacons: subtle in daylight, bright after dusk.
+        // Still tiny emitters, never glowing wall panels.
+        emissive = input.col.rgb * variation * (0.70f + 1.05f * nightF) * flick;
         albedo = input.col.rgb * 0.06f;
         roughness = 0.5f;
         specular = 0.0f;
@@ -688,7 +750,7 @@ float4 PSMain(VSOut input) : SV_TARGET
                                                      floorHeight);
         albedo = room.colour;
         aoMul = 0.20f;
-        glassFinal = albedo * aoMul;
+        glassFinal = albedo * aoMul + NightWindowGlow(input.col.rgb, nightF, aoMul);
         glassAmount = 1.0f;
         roughness = 0.08f;
         specular = 1.6f;

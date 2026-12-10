@@ -826,19 +826,20 @@ float4 PSMain(VSOut input) : SV_TARGET
             float3 cliffSample = SampleCliffAlbedo(input.wpos, N);
             float3 triWeights = pow(abs(N), 4.0f);
             triWeights /= max(triWeights.x + triWeights.y + triWeights.z, 1e-4f);
-            // Performance: the two rock noise layers were evaluated on all
-            // three projection axes (six noise evaluations, twenty-four
-            // hashes). The weights are raised to the fourth power, so an
-            // axis that holds a few percent is invisible but still costs a
-            // full set of hashes. Only the axes that contribute are used.
+            // v22r: boulder look — three noise scales: coarse strata,
+            // mid fracture veins, and fine grain, so rocks read as solid
+            // boulders rather than a flat grey slope.
             float rockCoarse = 0.0f;
             float rockFracture = 0.0f;
+            float rockGrain = 0.0f;
             if (triWeights.x > 0.02f)
             {
                 rockCoarse += ValueNoise(
                     input.wpos.zy * 0.22f + float2(4.1f, 8.7f)) * triWeights.x;
                 rockFracture += ValueNoise(
                     input.wpos.zy * 1.65f + float2(21.7f, -3.4f)) * triWeights.x;
+                rockGrain += ValueNoise(
+                    input.wpos.zy * 6.5f + float2(-13.1f, 5.7f)) * triWeights.x;
             }
             if (triWeights.y > 0.02f)
             {
@@ -846,6 +847,8 @@ float4 PSMain(VSOut input) : SV_TARGET
                     input.wpos.xz * 0.22f + float2(-7.3f, 2.9f)) * triWeights.y;
                 rockFracture += ValueNoise(
                     input.wpos.xz * 1.65f + float2(-9.8f, 16.1f)) * triWeights.y;
+                rockGrain += ValueNoise(
+                    input.wpos.xz * 6.5f + float2(8.9f, -4.2f)) * triWeights.y;
             }
             if (triWeights.z > 0.02f)
             {
@@ -853,16 +856,22 @@ float4 PSMain(VSOut input) : SV_TARGET
                     input.wpos.xy * 0.22f + float2(13.5f, -6.2f)) * triWeights.z;
                 rockFracture += ValueNoise(
                     input.wpos.xy * 1.65f + float2(6.4f, 27.3f)) * triWeights.z;
+                rockGrain += ValueNoise(
+                    input.wpos.xy * 6.5f + float2(-5.3f, 11.8f)) * triWeights.z;
             }
             const float fractureEdge =
                 1.0f - smoothstep(0.025f, 0.12f, abs(rockFracture - 0.5f));
             const float cliffDetail =
                 saturate(dot(cliffSample, float3(0.2126f, 0.7152f, 0.0722f)) *
-                         1.5f + rockCoarse * 0.42f);
-            float3 cliffAlbedo = lerp(float3(0.075f, 0.070f, 0.064f),
-                                      float3(0.20f, 0.185f, 0.16f), cliffDetail);
-            cliffAlbedo *= 1.0f - fractureEdge * 0.24f;
-            albedo = lerp(albedo, cliffAlbedo, rockMask * 0.85f);
+                         1.5f + rockCoarse * 0.42f + rockGrain * 0.18f);
+            // Warm granite palette: dark base to sun-lit top, with fracture
+            // veins darkening the creases.
+            float3 cliffAlbedo = lerp(float3(0.055f, 0.052f, 0.048f),
+                                      float3(0.24f, 0.22f, 0.19f), cliffDetail);
+            cliffAlbedo *= 1.0f - fractureEdge * 0.30f;
+            // Slight warm tint on sun-facing rock.
+            cliffAlbedo *= float3(1.06f, 1.0f, 0.92f);
+            albedo = lerp(albedo, cliffAlbedo, rockMask * 0.88f);
         }
         albedo = min(albedo * (0.86f + terrainDetail * 0.28f),
                      float3(0.22f, 0.22f, 0.22f));
@@ -953,6 +962,10 @@ float4 PSMain(VSOut input) : SV_TARGET
             }
         }
         sandCoverage = normalizedWeights.z * paintCoverage;
+        // v22r: beach band blending — widen the wet band and add a dry/wet
+        // gradient so the shoreline reads as a proper tropical beach: bright
+        // dry sand above the waterline, dark wet sand in the swash zone, and
+        // a thin foam-tide line right at the water's edge.
         if (sandCoverage > 0.001f)
         {
             const float closeDetail = 1.0f - smoothstep(
@@ -966,10 +979,15 @@ float4 PSMain(VSOut input) : SV_TARGET
                     : 0.0f;
             const float aboveWater =
                 input.wpos.y - (Extra2.y + localWaterHeight);
+            // Wide wet band (swash zone) plus a sharper tide line.
             const float beachWetness = Extra2.z > 0.5f
-                ? 1.0f - smoothstep(0.0f, 0.35f, aboveWater)
+                ? 1.0f - smoothstep(-0.15f, 0.55f, aboveWater)
                 : 0.0f;
             sandWaterFilm = beachWetness * sandCoverage;
+            // Bright dry-sand boost just above the wet band.
+            const float drySandBoost = Extra2.z > 0.5f
+                ? smoothstep(0.55f, 1.4f, aboveWater)
+                : 0.0f;
 
             if (closeDetail > 0.001f)
             {
@@ -1000,11 +1018,16 @@ float4 PSMain(VSOut input) : SV_TARGET
 
             const float ridgeLight = saturate(dot(
                 sandMicroNormal, normalize(SunDir.xyz)) * 2.5f);
+            // v22r: bright tropical dry sand (warm cream) with sun-facing
+            // ridge highlight; the drySandBoost variable widens the bright
+            // band above the wet zone.
             const float3 drySand = lerp(
-                float3(0.18f, 0.15f, 0.11f),
-                float3(0.34f, 0.27f, 0.18f), ridgeLight);
+                float3(0.22f, 0.18f, 0.13f),
+                float3(0.42f, 0.34f, 0.22f), ridgeLight);
             albedo = lerp(albedo, drySand, sandCoverage);
             albedo *= 1.0f + sandGrainVariation * sandCoverage;
+            // Brighten the dry band above the swash zone.
+            albedo *= 1.0f + drySandBoost * 0.22f * sandCoverage;
 
             const float cavityAO =
                 saturate(input.sandCurvature * 3.0f) *
@@ -1195,14 +1218,21 @@ float4 PSMain(VSOut input) : SV_TARGET
         float translucency = backlit * (0.22f + 0.34f * saturate(input.uv.y));
         color += albedo * surfaceSunColor * translucency * shadow;
     }
-    // v22: SSS on the grass carpet - backlit blades glow warm green-gold
-    // toward the sun, which is what makes lawns read as vegetation and not
-    // as green paint. Gated by the grass coverage and the sun shadow.
+    // v22r: SSS on the grass carpet - backlit blades glow warm green-gold
+    // toward the sun, which is what makes lawns read as lush vegetation and
+    // not as green paint. Two lobes: a broad wrap term plus a tighter
+    // backlight lobe, gated by the grass coverage and the sun shadow. The
+    // colour is a warm sun-lit green-gold so sunlit lawns bloom.
     if (terrain && terrainGrassCoverage > 0.001f)
     {
         const float backlit = saturate(dot(-V, L));
-        color += albedo * surfaceSunColor * float3(1.0f, 0.92f, 0.62f) *
-                 pow(backlit, 2.0f) * terrainGrassCoverage * 0.16f * shadow;
+        const float wrap = saturate((dot(N, L) + 0.7f) / 1.7f);
+        color += albedo * surfaceSunColor *
+                 float3(1.0f, 0.95f, 0.55f) *
+                 (pow(backlit, 2.0f) * 0.22f +
+                  pow(backlit, 6.0f) * 0.12f +
+                  wrap * backlit * 0.10f) *
+                 terrainGrassCoverage * shadow;
     }
 
     // Shadows never go fully black: faint skylight leaks into occlusion.
