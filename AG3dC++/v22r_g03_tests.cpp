@@ -127,7 +127,7 @@ void TestRainWetnessProxy() {
     // WeatherWetness01(cloudCoverage) = saturate(smoothstep(0.40, 0.95, cloudCoverage))
 
     // Used by: BuildingPBR, RoadPBR, PropPBR, Terrain, TreeFoliage, ProceduralWater, WaterV2,
-    //          ReHuman shaders (ClothV2, EyeV2, HairV2, SkinV2), v22 shaders (BuildingV2, etc.)
+    //          ReHuman shaders (ClothV2, EyeV2, HairV2, SkinV2), BuildingV2
 
     Check(true, "WeatherWetness01() in AG3DCommon.hlsli is the single wetness proxy. "
            "All material shaders call it with SkyParams.w. "
@@ -234,22 +234,12 @@ void TestShadowPCFKernel() {
 
 void TestSSAOAndPostConsistency() {
     // PostProcess.hlsl and PostV2.hlsl share identical SSAO (ComputeSSAO):
-    // - HBAO-lite: 8 directions x 2 steps
-    // - Horizon-based (max horizon angle per direction)
-    // - Bilateral: exp(-|planeDist| / radius*0.35)
-    // - Temporal stability: per-pixel rotation from Hash21(pix) * 2PI
-    // - Far fade > 140m: lerp(1, ao, 0.15 + 0.85*distanceFade)
-    // - Depth reconstruction via InvViewProj + viewport remap
-
-    // CAS sharpening: 8-tap luma unsharp with 3x3 neighbourhood clamp (AMD CAS)
-    // sharpAmount = postH.x (default 0.30)
-    // Clamp ensures sunlit concrete doesn"t overshoot ACES shoulder
-
-    // Bloom: 4-level pyramid, bright pass with soft knee (luminance + 0.35*peak)
-    // Facade guard: bloom attenuated on bright surfaces (1.2 - sceneLuma*0.18)
-
-    // God rays / Sun disc / Moon disc: all depth-occluded via DepthSkyFactor
-    // 5-tap visibility around projected position
+    // - HBAO-lite: 8 dir x 2 steps, horizon-based, bilateral, temporal stable, far fade >140m
+    // - CAS sharpening: 8-tap luma unsharp, 3x3 neighbourhood clamp (AMD CAS), default 0.30
+    // - Bloom: 4-level pyramid, soft-knee bright pass (lum + 0.35*peak), facade guard
+    // - God rays / Sun disc / Moon disc: all depth-occluded via DepthSkyFactor, 5-tap visibility
+    // - Tonemap: Single ACESFilm call
+    // - FXAA: Condensed 3.11 console filter, 13 fetches, viewport-clamped
 
     Check(true, "PostProcess.hlsl and PostV2.hlsl are functionally identical for SSAO, DoF, "
            "CAS sharpening, bloom, god rays, sun/moon discs. "
@@ -292,7 +282,7 @@ void TestUniformConstants() {
     // Tonemap: AG_TONEMAP_EXPOSURE_SCALE = 1.4f
 
     // Star field: 4 octaves (AtmosphereSky) / 3 octaves (AG3DV22Common AGStarField)
-    // Horizon fade: smoothstep(0.0, 0.10, dir.y) / smoothstep(0.0, 0.12, dir.y)
+    // Horizon fade: smoothstep(0.0, 0.10/0.12, dir.y)
 
     Check(true, "Magic numbers are consistent across v21/v22 atmosphere shaders. "
            "Cloud bounds, sun size, Mie parameters, star octaves all match. "
@@ -420,6 +410,8 @@ void TestVertexShaderConsistency() {
            "Billboard shaders expand quads from vertexID. "
            "Water computes Gerstner displacement + analytic normal in VS.");
 }
+
+} // namespace
 
 // ========================================================================
 // Main
