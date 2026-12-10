@@ -45,6 +45,7 @@
 #include "Core/Spline/SpatialSpline.h"
 #include "Gameplay/Building/BaseBuilding.h"
 #include "World/Map/InteractiveWorldMap.h"
+#include "Assets/ModelImporter.h"
 
 #include <cmath>
 #include <cstdio>
@@ -461,6 +462,63 @@ void TestD7_WorldMapLoadRejectsCorruptFile() {
 }
 
 // ---------------------------------------------------------------------------
+// D8 — ImportMaterialContext::LoadAGMAT trusts an unvalidated `count` read
+//      from the file: `int count; f >> count;` leaves `count` indeterminate
+//      when the read fails, and a negative count becomes SIZE_MAX through
+//      `static_cast<std::size_t>(count)`. Both feed straight into resize().
+// ---------------------------------------------------------------------------
+void TestD8_MaterialContextLoadRejectsCorruptFile() {
+    ag3d::assets::ImportMaterialContext context;
+
+    const std::filesystem::path negative =
+        std::filesystem::temp_directory_path() / "ag3d_v22r_c27_negative.agmat";
+    {
+        std::ofstream out(negative, std::ios::binary);
+        out << "AGMAT\x01\n";
+        out << "-1\n";
+    }
+    bool threw = false;
+    bool ok = false;
+    try {
+        ok = ag3d::assets::ImportMaterialContext::LoadAGMAT(negative.string(), context);
+    } catch (...) {
+        threw = true;
+    }
+    Check(!threw,
+          "D8: LoadAGMAT must not propagate an allocation/length failure for a "
+          "negative sub-material count");
+    Check(!ok, "D8: LoadAGMAT must reject a file with a negative sub-material count");
+    Check(context.subMaterials.empty(),
+          "D8: a rejected .agmat file must not leave partially loaded materials");
+
+    // A truncated file (header only, no count) must also be rejected.
+    const std::filesystem::path truncated =
+        std::filesystem::temp_directory_path() / "ag3d_v22r_c27_truncated.agmat";
+    {
+        std::ofstream out(truncated, std::ios::binary);
+        out << "AGMAT\x01\n";
+    }
+    ag3d::assets::ImportMaterialContext truncatedContext;
+    bool truncatedThrew = false;
+    bool truncatedOk = false;
+    try {
+        truncatedOk = ag3d::assets::ImportMaterialContext::LoadAGMAT(
+            truncated.string(), truncatedContext);
+    } catch (...) {
+        truncatedThrew = true;
+    }
+    Check(!truncatedThrew,
+          "D8: LoadAGMAT must not throw when the sub-material count is missing");
+    Check(!truncatedOk,
+          "D8: LoadAGMAT must reject a file whose sub-material count is missing");
+    Check(truncatedContext.subMaterials.empty(),
+          "D8: a truncated .agmat file must not produce partial material state");
+
+    std::error_code ec;
+    std::filesystem::remove(negative, ec);
+    std::filesystem::remove(truncated, ec);
+}
+// ---------------------------------------------------------------------------
 // Determinism smoke tests for the canonical RNG contract (ENGINE_DOCS.md
 // "Deterministic Guidelines" #3: all RNG is via DeterministicRng (xorshift)
 // with explicit seeding).
@@ -506,6 +564,7 @@ int main() {
     TestD5_BaseBuildingSaveDoesNotOverflowPieceSlot();
     TestD6_BaseBuildingLoadRoundTripsPositionAndDimensions();
     TestD7_WorldMapLoadRejectsCorruptFile();
+    TestD8_MaterialContextLoadRejectsCorruptFile();
 
     if (g_failures == 0) {
         std::printf("All %d v22r_c27 checks passed.\n", g_checks);
