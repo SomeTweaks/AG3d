@@ -103,7 +103,7 @@ void TestAgMathContracts() {
 // ---------------------------------------------------------------------------
 
 void TestGridNavContracts() {
-    using namespace ag3d::world::nav;
+    using namespace ag3d;`n    using namespace ag3d::world::nav;
 
     GridConfig cfg;
     cfg.width = 8;
@@ -395,7 +395,7 @@ void TestOpenWorldProjectContracts() {
     Check(SaveOpenWorldProject(path.string(), project, error),
           "valid project must save");
     OpenWorldProjectData loaded;
-    Check(LoadOpenWorldProject(loaded, path.string(), error),
+    Check(LoadOpenWorldProject(path.string(), loaded, error),
           "valid project must load");
     Check(loaded.terrainVertices.size() == 25 &&
               Near(loaded.terrainVertices[0].height, 1.5f),
@@ -434,7 +434,7 @@ void TestOpenWorldProjectContracts() {
         append << "junk\n";
     }
     OpenWorldProjectData trailing;
-    Check(!LoadOpenWorldProject(trailing, path.string(), error),
+    Check(!LoadOpenWorldProject(path.string(), trailing, error),
           "LoadOpenWorldProject must reject trailing data");
 
     std::error_code ec;
@@ -511,3 +511,4 @@ int main() {
     std::printf("%d v22r_o05 contract test(s) failed.\n", g_failures);
     return 1;
 }
+
