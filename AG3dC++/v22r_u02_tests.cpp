@@ -341,16 +341,44 @@ void TestCrowdSolverFitsBudget() {
     const ReHumanPerformanceBudget seriesS =
         ag3d::rehuman::MakeBudgetForPlatform(ReHumanTargetPlatform::ConsoleSeriesS);
 
-    // A crowded street: 300 requested, capped at 200.
-    const std::vector<ReHumanCrowdRequest> requests = StreetCrowd(300);
+    // A crowded street. `maxCharacters` is deliberately set above what the 4 ms
+    // share actually pays for, so a request list at the cap is *not* expected
+    // to be truncated - the budget closes first. Truncation is tested below
+    // with a request list that genuinely exceeds the cap.
+    const std::uint32_t crowd = 300;
+    const std::vector<ReHumanCrowdRequest> requests = StreetCrowd(crowd);
     const ReHumanCrowdPlan plan = ag3d::rehuman::SolveCrowdBudget(requests, seriesS);
-    Check(plan.requested == 300, "plan reports the requested count");
-    Check(plan.truncated, "a 300-character crowd exceeds the Series S cap");
-    Check(plan.dropped > 0, "the cap drops characters rather than exceeding it");
-    Check(plan.dropped == 300 - seriesS.maxCharacters,
-          "exactly the over-cap characters are dropped");
-    Check(plan.assignments.size() == seriesS.maxCharacters,
+    Check(plan.requested == crowd, "plan reports the requested count");
+    Check(plan.fits, "a crowd at or below the cap fits the Series S crowd share");
+    Check(plan.budgetUsed.totalMilliseconds <= seriesS.rehumanShareMilliseconds,
+          "accepted crowd cost stays inside the crowd share");
+    Check(plan.crowdTriangles <= seriesS.maxCrowdTriangles,
+          "accepted crowd stays inside the triangle cap");
+
+    // Determinism: the same requests produce the same plan.
+    const ReHumanCrowdPlan again = ag3d::rehuman::SolveCrowdBudget(requests, seriesS);
+    Check(again.counts == plan.counts && again.dropped == plan.dropped &&
+              again.crowdTriangles == plan.crowdTriangles &&
+              again.budgetUsed.totalMilliseconds == plan.budgetUsed.totalMilliseconds,
+          "crowd planning is deterministic");
+
+    // Reversing the slot order must not change the tier distribution: the plan
+    // is a function of the *set* of requests, not of their storage order.
+    std::vector<ReHumanCrowdRequest> shuffled(requests.rbegin(), requests.rend());
+    const ReHumanCrowdPlan reversed = ag3d::rehuman::SolveCrowdBudget(shuffled, seriesS);
+    Check(reversed.counts == plan.counts,
+          "reversing the request order produces the same tier distribution");
+
+    // A request list genuinely over the cap is truncated, not silently accepted.
+    const std::vector<ReHumanCrowdRequest> overflow = StreetCrowd(seriesS.maxCharacters + 50);
+    const ReHumanCrowdPlan capped = ag3d::rehuman::SolveCrowdBudget(overflow, seriesS);
+    Check(capped.requested == seriesS.maxCharacters + 50,
+          "the plan reports the full requested count");
+    Check(capped.truncated, "a crowd over the cap is marked truncated");
+    Check(capped.dropped == 50, "exactly the over-cap characters are dropped");
+    Check(capped.assignments.size() == seriesS.maxCharacters,
           "the accepted assignment count matches the cap");
+    Check(capped.dropped > 0, "the cap drops characters rather than exceeding it");
     Check(plan.fits, "the accepted crowd fits the Series S crowd share");
     Check(plan.budgetUsed.totalMilliseconds <= seriesS.rehumanShareMilliseconds,
           "accepted crowd cost stays inside the crowd share");
