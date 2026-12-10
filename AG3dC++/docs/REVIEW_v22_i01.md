@@ -256,3 +256,87 @@ Method: Manual line-by-line audit of security-relevant code paths.
 NOTE: The original SECURITY AUDIT (lines 1-246) covered a larger codebase  
 (game\network, game\script, game\security, Othersource\src\dev_ng\rage).  
 This review covers the AG3dC++ subset actually present in the workspace. 
+  
+## Round 2 Findings (AG3dC++ source tree)  
+  
+### R2-01 (HIGH) - ModelImporter.cpp: OBJ face index OOB (confirms F-05)  
+**File:** src/Assets/ModelImporter.cpp:52  
+**Issue:** mesh.indices.push_back(vi[i] - 1); with no validation of i[i].  
+  
+ROUND 2 FRESH-EYES REVIEW  
+Scope: AG3dC++ src tree  
+Date: 2026-12-10 
+  
+R2-01 HIGH: ModelImporter.cpp OBJ face index OOB (confirms F-05)  
+File: src/Assets/ModelImporter.cpp line 52  
+Issue: mesh.indices.push_back(vi[i] - 1) with no validation  
+vi[i] == 0 wraps to UINT_MAX, vi[i]  is OOB  
+Only f v1 v2 v3 parsed, v/vt/vn formats dropped  
+  
+R2-01 HIGH: ModelImporter.cpp OBJ face index OOB (confirms F-05)  
+File: src/Assets/ModelImporter.cpp line 52  
+Issue: mesh.indices.push_back(vi[i] - 1) with no validation  
+vi[i] equals 0 wraps to UINT_MAX, vi[i] greater than vertexCount is OOB  
+Only f v1 v2 v3 parsed, v/vt/vn formats dropped  
+Fix: validate 1 less-than-or-equal vi[i] less-than-or-equal vertexCount before storing 
+  
+R2-02 HIGH: ModelImporter.cpp AGMAT count validation (confirms F-05)  
+File: src/Assets/ModelImporter.cpp lines 147-148  
+Issue: f greater-than count; resize with negative count wraps to huge size_t  
+No max limit on count  
+Fix: reject count less-than 0 or greater-than MAX_MATERIALS 
+  
+R2-03 HIGH: tiny_gltf.cpp JSON parse no try-catch (confirms F-04)  
+File: vendor/tinygltf/tiny_gltf.cpp line 73  
+Issue: nlohmann::json::parse(jsonStr) throws on malformed JSON  
+Exception propagates up - terminate/DoS  
+Fix: wrap in try-catch(std::exception) 
+  
+R2-04 HIGH: tiny_gltf.cpp accessor field validation (confirms F-04)  
+File: vendor/tinygltf/tiny_gltf.cpp lines 102-106, 243, 246, 249, 251  
+Issue: bufferView, componentType, count, byteOffset, byteStride from JSON unvalidated  
+bufferView defaults to -1, used as vector index without bounds check until line 243  
+count used in reserve() with no cap - OOM risk  
+Bounds checks use continue not hard failure  
+Fix: validate all accessor fields, cap counts, hard fail on invalid 
+  
+R2-05 HIGH: tiny_gltf.cpp unaligned reads (confirms F-04)  
+File: vendor/tinygltf/tiny_gltf.cpp lines 42-43, 56-57  
+Issue: reinterpret_cast to uint32_t* from arbitrary byte offset  
+Unaligned read UB (benign on x86 but formally UB)  
+Fix: use memcpy for unaligned reads 
+  
+R2-06 MEDIUM: ProjectSerializer.cpp POD memcpy EngineSettings (confirms F-15)  
+File: src/Core/ProjectSerializer/ProjectSerializer.cpp lines 591-605  
+Issue: Serialize/DeserializeEngineSettingsPayload use memcpy of struct  
+Embeds compiler padding, not endian/word-size stable  
+Silent layout drift tolerance between builds  
+Fix: serialize field-by-field with explicit types/versioning 
+  
+R2-07 MEDIUM: EngineSettings.h JSON parse no try-catch (confirms F-15)  
+File: src/Core/EngineSettings/EngineSettings.h lines 246-310  
+Issue: every value parsed with stoi/stof no try-catch  
+Malformed .agproj throws invalid_argument/out_of_range - terminate  
+No range validation on any values (negative fps, NaN dof_fstop, etc.)  
+Fix: wrap parse in try-catch, validate ranges per key 
+  
+R2-08 INFO: SceneSerializer.cpp reference pattern (per audit)  
+File: src/Core/SceneSerializer.cpp  
+Good practices: size caps (kMaxFileBytes, kMaxEntities, etc.)  
+isfinite checks on all floats  
+Strict Remaining() checks, version handling  
+Bounds checks on all counts vs limits  
+No raw POD memcpy  
+Use as template for ProjectSerializer/EngineSettings fixes 
+  
+R2-09 MEDIUM: tiny_gltf.cpp additional accessor validation gaps  
+File: vendor/tinygltf/tiny_gltf.cpp lines 254-342  
+posStride defaults to 12 if byteStride == 0, no validation vs componentType*count  
+  
+R2-09 MEDIUM: tiny_gltf.cpp additional accessor validation gaps  
+File: vendor/tinygltf/tiny_gltf.cpp lines 254-342  
+posStride defaults to 12 if byteStride == 0, no validation vs componentType times count  
+Loops read count elements with stride, no check count times stride less-than-or-equal buffer size  
+Same for normals (270-290), texcoords (294-313), indices (317-342)  
+Line 324: componentType assumed 5123/5125, no validation  
+Line 76-82: all buffers share same binData (shallow copy) 
