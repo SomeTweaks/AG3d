@@ -1754,3 +1754,164 @@ All findings below are in that class. No source file was modified.
 | C-06 | **LOW** | `LPPE.cpp:1356-1359` | `fraction = min(maxVoxelFraction, baseVoxelFraction * pow(lodGrowth, lod-1))`; for `lod == 0` the code passes `keepSource = true` so `fraction` is unused — fine, but the expression is evaluated anyway (`std::pow` per LOD per submesh). Hoist. |
 | C-07 | **LOW** | `LPPE.cpp:1305-1307` | `if (!std::isfinite(meshDiagonal))` is checked only for the whole mesh; per-vertex finiteness is validated earlier in `Simplify` (`:888-895`) but **not** in the `BuildLargeMeshLOD` bounds loop (`:1037-1039`), which only calls `IsFinite(vertex.position)`. A NaN normal/tangent/colour reaches the large-mesh LOD path unchecked. |
 | C-08 | **INFO** | `LPPE.cpp:784-787` | `ShouldBuildLPPE(triangleCount) { return triangleCount >= 500; }` — no call site was found in the dumped sources; the LPPE opt-in is driven elsewhere (`EditorWorkspace` `useLPPE`). Confirm it is still wired. |
+## 11. TEST DELIVERABLE - specification for the new `v22r_e13_tests.cpp`
+
+**Why this is a specification and not a file:** the session write scope for this
+auditor is exactly one file - `AG3dC++\docs\AUDIT_v22.md` - so the requested
+`AG3dC++\v22r_e13_tests.cpp` could **not** be created here (see 12. Deviations).
+The plan below is complete enough to be transcribed verbatim into that file; it
+follows the conventions of the existing `v22r_*_tests.cpp` files (a `main()` with a
+`Check()` helper, exit code 1 on failure) and is written so that every check is
+**static** (it inspects the shader sources and the C++ contract) - the engine has no
+GPU-side unit-test harness, so a static regression suite is the only kind that can
+run in ctest.
+
+T-01 **Shader inventory / entry-point coverage** - for every file in
+`src\Shaders\**` assert that the set of entry points parsed from the source is
+exactly the set the matrix expects; fail if a new file appears without an entry point
+or with an unexpected one (catches a half-written shader).
+
+T-02 **No reversed-edge smoothstep** - scan every `.hlsl`/`.hlsli` for
+`smoothstep(a, b, ...)` with literal or computed `a >= b`; fail with file:line.
+Today this fails on 17 sites (8.2.1) - the test is the executable form of that census.
+
+T-03 **No `pow()` with an unguarded negative base** - scan for `pow(` whose first
+argument contains a subtraction that is not wrapped in `saturate`/`abs`; fail with
+file:line (today: `RoadPBR.hlsl:242-249`, `WaterSimulation.hlsl:93`).
+
+T-04 **No `normalize(cross(...))` without a preceding length test** - scan the
+billboard helpers; fail with file:line (today: the 8 v22fx sites + 4 others).
+
+T-05 **Constant-buffer layout contract** - parse the `Frame`/`Object` cbuffer
+declarations of every shader and assert that (a) the C++ `FrameCB`/`ObjectCB`
+(`EditorApp.cpp:132-154`) is at least as large as every shader declaration and
+(b) the shared prefix matches field by field. Catches the "field inserted in the
+middle of one shader" class of bug.
+
+T-06 **`SkyParams` semantics contract** - assert that every shader that declares
+`SkyParams` documents/uses the same layout as the upload at
+`EditorApp.cpp:12159-12160` (`x=intensity, y=underwater, z=waterExists,
+w=cloudCoverage`). Today `v22fx\RainV2.hlsl:25` fails.
+
+T-07 **Depth convention** - assert `D3D12_COMPARISON_FUNC_LESS_EQUAL` +
+`MinDepth 0 / MaxDepth 1` in the scene PSOs and that every shader that tests
+"is sky" uses the shared sentinel (`AG_V22_DEPTH_SKY`), not a literal.
+
+T-08 **Unbounded loop guard** - assert that every loop bound that comes from a
+constant buffer is clamped to the size of the array it indexes (foliage colliders,
+water interactions, bone matrices).
+
+T-09 **Bone index clamp** - assert that every `BoneMatrices[input.blendIndices.*]`
+site is accompanied by a `min(..., 63u)` (or that the CPU packs clamped indices).
+
+T-10 **Dead-shader detector** - assert that every shader file under `src\Shaders`
+is referenced by a `CreateShaderFromFile("...")` call in the editor (or is listed in
+an explicit "not wired" allow-list). Today **14 files fail** (8.3.1) - this test is
+the guard that stops the next fork from being added unnoticed.
+
+T-11 **Hair contract regression (the 8.6.1 bug)** - assert that the value uploaded
+into the hair `Extra2.z` is interpreted with the same meaning by the shader that is
+actually bound: either the bound shader file is `v22rh\HairV2.hlsl` (microns) or the
+uploaded value is <= 1.0 (alpha cutoff). Concretely: parse
+`EditorApp.cpp:4632-4633` for `strandThicknessMicrons`, parse the bound shader's
+`Extra2.z` semantics, and fail when they disagree. **This test fails today.**
+
+T-12 **Fog-model consistency** - assert that every material shader that applies fog
+uses the same helper (`HeightFog` + `FogParams.w`) and the same tint source; today
+`RoadPBR.hlsl:352-354` and `TreeFoliage.hlsl:250-253` fail.
+
+T-13 **Bloom registration** - assert that the bright pass and the composite agree
+on the coordinate space of the bloom levels (viewport-relative vs full-target); the
+test compares the UV expressions in `PSBright` and `PSComposite` and fails when one
+uses `viewportMin + uv*viewportSize` and the other uses `pixel/postE`. **Fails today.**
+
+T-14 **Generated-file freshness** - run `python tools\sync_sky_shader.py --check`
+and fail if `SkyShaderSource.h` has drifted from `AtmosphereSky.hlsl`; additionally
+fail if `kSkyShaderSource` has no consumer (it currently has none).
+
+T-15 **NaN sanitisation** - unit-test the descriptor sanitiser: feed
+`NaN`/`+Inf`/`-Inf` into every field of `ReHumanDescriptor` and assert that
+`Sanitize()` leaves no non-finite value (today `std::clamp` keeps NaN - it fails).
+
+T-16 **Import hardening** - feed the OBJ parser `f 0 1 2`, `f -1 1 2`,
+`f 99999 1 2` and assert the faces are rejected (no index >= vertex count, no
+0xFFFFFFFF), and that the imported mesh has `positions.size() == normals.size()/3`.
+Feed the `.agmat` loader a negative and a 2e9 count and assert a clean `false`
+instead of an allocation/terminate.
+
+## 12. Prioritised fix plan (one PR per item, ordered)
+
+| # | Sev | Item | Files |
+|---|---|---|---|
+| 1 | HIGH | Hair is invisible (microns vs alpha cutoff) - pick one contract and align both sides; replace the `return` with `clip` so no depth is written | `src\Editor\EditorApp.cpp:4632-4633`, `src\Shaders\ReHumanHair.hlsl:106-110` or `src\Shaders\v22rh\HairV2.hlsl` |
+| 2 | HIGH | Clamp the GPU loop bounds (foliage colliders, water interactions, bone indices) in the shader **and** on upload | `Terrain.hlsl:93`, `ProceduralWater.hlsl:352`, `v22\WaterV2.hlsl:369`, 6 ReHuman shaders |
+| 3 | MED | Fix the bloom registration (bright pass vs composite coordinate space) | `PostProcess.hlsl:116-123` vs `:756` (and `v22\PostV2.hlsl`) |
+| 4 | MED | Unify the fog model (HeightFog + `FogParams.w` + one tint source) across terrain/buildings/props/roads/trees/water | 6 shaders |
+| 5 | MED | Fix the `SkyParams` contract in `v22fx\RainV2.hlsl` and make `Sanitize()` NaN-safe | `v22fx\RainV2.hlsl:25`, `ReHumanTypes.cpp:12-14,92-157` |
+| 6 | MED | Rewrite the 17 reversed `smoothstep`s; fix the `pow` bases; fix the billboard `normalize(cross)` sites | 8.2.1-8.2.3 |
+| 7 | MED | Validate OBJ indices and copy the parsed positions; bound the `.agmat` count | `ModelImporter.cpp:37-94,262-281` |
+| 8 | MED | Decide the fate of the v22 family: wire it (after fixes 3-6) or delete it + the integration docs; same for `src\Renderer` | `src\Shaders\v22*`, `src\Renderer`, `docs\INTEGRATION_v22.md` |
+| 9 | LOW | Remove the reversed-edge `FogSkyRadiance` vs `SkyRadiance` divergence; share one sky helper | `AG3DCommon.hlsli:315-350` |
+| 10 | LOW | Delete `SkyShaderSource.h` (no consumer), `PhotorealWeathering.hlsl` (invalid HLSL, no entry point), `v22\test_struct.hlsl` | 3 files |
+| 11 | LOW | Measure the cloud pass and the post chain on the target GPU; add the missing DoF/sharpen enable flags | `AtmosphereSky.hlsl`, `PostProcess.hlsl` |
+| 12 | LOW | Move the nine copies of the shadow helper into `AG3DCommon.hlsli` | 9 shaders |
+
+## 13. Summary (round 6, renderer)
+
+- **36 shader files** audited one by one (8.1.1-8.1.32), plus the renderer C++
+  (`src\Renderer\*`, `src\Editor\EditorApp.cpp` contract sites) and the mechanical
+  censuses of 8.2.
+- **1 confirmed live HIGH bug**: the character hair is completely invisible and
+  punches depth holes (8.6.1) - the upload and the bound shader disagree about what
+  `Extra2.z` means.
+- **2 confirmed live MEDIUM bugs**: the bloom is registered in the wrong coordinate
+  space (8.4.4) and the fog model diverges between roads/trees and everything else
+  (8.1.6, 8.1.8).
+- **The 14-file v22 shader family and the whole `src\Renderer` module are dead code**
+  (8.3) - every defect they contain is latent, and the integration documentation
+  describes them as shipped.
+- **Prior finding N-04 (the ReHuman sun inversion) is void** - it was fixed on disk
+  after the dumps were taken (8.5); four of this round's own initial concerns were
+  withdrawn after checking the C++ (8.6.2).
+- Security: 9 new/confirmed items (9), 3 of them HIGH (the OBJ parser, the `.agmat`
+  count, and the discarded OBJ vertices) and one MEDIUM that reaches the GPU (the
+  NaN-proof `Sanitize`).
+- The test plan (11) is specified but **not written to disk** (12, write scope).
+
+## 14. Deviations, coverage and honesty statement
+
+1. **Write scope.** The task asked for the tests in a new `v22r_e13_tests.cpp` and
+   the report in `docs\REVIEW_v22_e13.md`. This session is restricted to a single
+   writable file (`AG3dC++\docs\AUDIT_v22.md`), so: the test plan is embedded in
+   section 11 as a transcription-ready specification, and this round's report is
+   appended to `docs\AUDIT_v22.md` instead of `docs\REVIEW_v22_e13.md`. No other
+   file in the repository was modified (verified: only `docs\AUDIT_v22.md` has a new
+   mtime from this session).
+2. **Dump coverage.** The three dumps were indexed exhaustively (all 285
+   `===== FILE:` headers located with their line ranges) and were then read in
+   sequential windows: `dump1` lines 1-1203 in full plus the shader block
+   (36946-43017) and the renderer block of `dump3` (45324-45740) and the
+   `ModelImporter` block of `dump2` (26022-26186) verbatim, plus targeted
+   verification greps across all three dumps. The remaining ~140 k lines of the
+   dumps (mostly the vendored `imgui`/`stb` headers, the test files, the website and
+   the PCG modules) were **not** read line by line in this session - that content is
+   covered by the earlier rounds recorded in this same file (see the "PART D -
+   COVERAGE" and WORLD/D08 sections). Every shader file, every renderer file and
+   every C++ contract site referenced above was read **from the working tree**, which
+   is the authoritative version - and that is how the stale-dump delta of 8.5 was
+   found.
+3. **Method for the duplicated v22 files.** For the 8 files that are byte-level
+   forks of a file already read in full (`v22\PostV2`, `v22\WaterV2`,
+   `v22\BuildingV2`, `v22\AtmosphereSkyV2`, the four `v22rh` files) the deltas were
+   established mechanically (line-level `Compare-Object`, plus whole-tree censuses for
+   the defect families) instead of a second manual read; the legacy counterparts were
+   read in full.
+4. **Verification that is not a claim.** The two behavioural claims that could be
+   settled experimentally were settled experimentally with the project's own
+   toolchain (MSVC `cl /std:c++20`): `std::clamp(NaN, lo, hi) == NaN` and
+   `istringstream >> float` rejects "nan"/"inf" (writes 0). No GPU run was performed
+   (no D3D12 device in this environment), so the visual claims (bloom
+   misregistration, hair invisibility) are derived from the code paths, not from a
+   screenshot.
+5. **Nothing was "fixed".** No source file was modified; this round produced a
+   report only, as instructed.

@@ -124,6 +124,25 @@ file. `vendor\tinygltf\tiny_gltf.cpp:73,248-326` has an uncaught
 list of the inherited security audit; `EditorApp`'s own texture path
 (`CreateTexture`/`LoadTexture`) is bounds-safe (`:4299-4304`, `:4313-4319`).
 
+### S4 — inherited netcode/script findings (docs\AUDIT_v22.md addendum F-01…F-18)
+The P0 list stands unchanged and is **not** linked into `ag3d_editor`: script-VM
+unchecked `pc`/native index (RCE-class), `LZ4_decompress_fast` without a source
+bound, unsized `formatf(dst, src)` family, plaintext HTTP for CD-key
+registration, unsigned `.sco`. Nothing in this round contradicts the triage
+order F-01 → F-02 → F-03 → F-04 → F-07.
+
+### S5 — `AG3dC++\engine_settings.py:4748` (`load`)
+`k, v = line.strip().split("=", 1)` on a hand-edited INI: a line of only `=`
+yields an empty key (harmless), values containing `=` are truncated at the
+first one. `set_from_string` already returns a failure string for unknown keys,
+so this is cosmetic.
+
+### S6 — published shader-model contract
+`AG3dC++\Website\index.html:200` still advertises "DirectX 12 (SM 6.0+)" while
+every runtime path compiles `vs_5_0`/`ps_5_0` and the engine contract is SM 5.0
+(`features.html`, `tech.html`, `roadmap.html` all say SM5.0 correctly).
+**Fix:** correct index.html to SM 5.0.
+
 ### S7 — `src\Gameplay\Building\BaseBuilding.cpp` — stack buffer overflow (NEW, reproducible)
 
 `BaseSaveData::pieceData` is `std::array<std::uint32_t, 4> pieceData[128]`
@@ -160,25 +179,6 @@ Compounding defects in the same file:
 byte array), clamp `pieceCount` to the array on save, validate
 `pieceCount <= 128` and `file.gcount() == sizeof(BaseSaveData)` on load, and
 store position/dimensions with `memcpy` of the floats instead of packing.
-### S4 — inherited netcode/script findings (docs\AUDIT_v22.md addendum F-01…F-18)
-The P0 list stands unchanged and is **not** linked into `ag3d_editor`: script-VM
-unchecked `pc`/native index (RCE-class), `LZ4_decompress_fast` without a source
-bound, unsized `formatf(dst, src)` family, plaintext HTTP for CD-key
-registration, unsigned `.sco`. Nothing in this round contradicts the triage
-order F-01 → F-02 → F-03 → F-04 → F-07.
-
-### S5 — `AG3dC++\engine_settings.py:4748` (`load`)
-`k, v = line.strip().split("=", 1)` on a hand-edited INI: a line of only `=`
-yields an empty key (harmless), values containing `=` are truncated at the
-first one. `set_from_string` already returns a failure string for unknown keys,
-so this is cosmetic.
-
-### S6 — published shader-model contract
-`AG3dC++\Website\index.html:200` still advertises "DirectX 12 (SM 6.0+)" while
-every runtime path compiles `vs_5_0`/`ps_5_0` and the engine contract is SM 5.0
-(`features.html`, `tech.html`, `roadmap.html` all say SM5.0 correctly).
-**Fix:** correct index.html to SM 5.0.
-
 ---
 
 ## 3. Round 3+ — correctness, determinism, contracts
@@ -311,8 +311,6 @@ The three DEFECTs are:
 8. **P7 / C7 / R9** — ReHuman pose discard, per-platform LOD budget, stale
    root `.obj` detritus.
 
-No source file was modified by this review; the only files written are
-AG3dC++\v22r_q02_tests.cpp and this report.
 
 ---
 
@@ -337,3 +335,6 @@ Files read this round and found clean (no new finding):
 Determinism re-verified on the current tree: no `rand()`, `srand()`,
 `std::random_device`, `std::mt19937`, `time()` or `GetTickCount()` anywhere in
 `src\**\*.cpp` (AUDIT_v22.md §5 "no rand in src" still holds).
+
+No source file was modified by this review; the only files written are
+AG3dC++\v22r_q02_tests.cpp and this report.

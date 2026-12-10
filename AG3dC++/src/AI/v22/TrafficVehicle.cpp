@@ -232,10 +232,11 @@ void TrafficNetwork::Rebuild() {
     }
 
     // --- parallel lane geometry -------------------------------------------------
-    // Lanes of one group share the same centre line in the source data. They
-    // are spread symmetrically around that centre line here so that vehicles
-    // of neighbouring lanes really occupy different corridors and so that a
-    // lane change is a visible manoeuvre. The separation fades out over
+    // Lanes of one group share the same centre line in the source data (the pcg
+    // generator emits the identical polyline for every lane of a road segment).
+    // They are spread symmetrically around that centre line here so that
+    // vehicles of neighbouring lanes really occupy different corridors and so
+    // that a lane change is a visible manoeuvre. The separation fades out over
     // `laneMergeDistance` at both ends of the lane, so every lane still starts
     // and ends exactly at its port node.
     for (std::size_t g = 0; g < m_groups.size(); ++g) {
@@ -273,14 +274,22 @@ void TrafficNetwork::Rebuild() {
             if (Absf(offset) <= kTrafficEpsilon) {
                 continue;
             }
+            // Resample the centre line so that the offset can fade in over the
+            // merge distance even when the source spline has only two points.
+            const float step = std::max(1.0f, m_tuning.laneMergeDistance * 0.5f);
+            const std::size_t samples =
+                std::max(base.size(),
+                         static_cast<std::size_t>(std::ceil(baseLength / step)) + 1);
             std::vector<Vector3> moved;
-            moved.reserve(base.size());
-            for (std::size_t p = 0; p < base.size(); ++p) {
-                const float arc = baseCumulative[p];
+            moved.reserve(samples);
+            for (std::size_t s = 0; s < samples; ++s) {
+                const float arc = baseLength * static_cast<float>(s) /
+                                  static_cast<float>(samples - 1);
+                const Vector3 centre = SamplePolyline(base, baseCumulative, arc);
                 const float edge = std::min(arc, baseLength - arc);
                 const float fade =
                     SmoothStep01(edge / std::max(0.01f, m_tuning.laneMergeDistance));
-                moved.push_back(base[p] + right * (offset * fade));
+                moved.push_back(centre + right * (offset * fade));
             }
             basePoints[laneIndex] = std::move(moved);
         }

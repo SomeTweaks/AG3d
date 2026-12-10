@@ -151,7 +151,7 @@ void TestAgMathMatrix() {
 void TestAgMathIntersections() {
     using namespace ag3d;
     const Aabb box{{-1.0f, -1.0f, 4.0f}, {1.0f, 1.0f, 8.0f}};
-    Check(box.IsValid() && box.Contains({0.0f, 0.0f, 5.0f}), "Aabb Contains");
+    Check(box.IsValid() && box.Contains(Vector3{0.0f, 0.0f, 5.0f}), "Aabb Contains");
     Check(box.Overlaps(Aabb{{0.0f, 0.0f, 7.0f}, {2.0f, 2.0f, 9.0f}}), "Aabb Overlaps");
     Check(!box.Overlaps(Aabb{{10.0f, 10.0f, 10.0f}, {11.0f, 11.0f, 11.0f}}), "Aabb disjoint");
     Check(Near(box.DistanceTo({0.0f, 0.0f, 0.0f}), 4.0f), "Aabb DistanceTo");
@@ -1149,5 +1149,6 @@ int main() {
     std::cerr << g_failures << " v22r_m04 test(s) failed.\n";
     return 1;
 }
+
 
 
