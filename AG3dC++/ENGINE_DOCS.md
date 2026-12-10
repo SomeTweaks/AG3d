@@ -247,5 +247,12 @@ immutable.
 - New tests/tooling: `v22_feature_tests.cpp`, `v22pcgd_tests.cpp`,
   `tools\v22\` (compile/bench/shader-matrix), `tools\v22d\`, `docs\` notes.
 
+## v23 Release (scaffold)
+
+Build `AG3dC++\build_v23`, output `Release\v23`; verify with `tools\v23_verify.cmd`
+(snapshot v17-v22 mtimes, configure/build/ctest, auto dxc matrix, headless editor
+with crash-file/clean-exit gate, mtime compare). Baseline: v22 green (ctest 32/32,
+dxc 74/74, headless rc=0 no crash). Same budgets/contracts as v22.
+
 ## Version
 ag3dc++ v2026.12 - Deterministic C++20 Game Engine Framework

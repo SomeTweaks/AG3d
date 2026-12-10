@@ -108,7 +108,10 @@ struct TrafficTuning {
 
     // --- intersections -----------------------------------------------------
     float intersectionApproachDistance = 26.0f;
-    float intersectionStopOffset = 2.0f;
+    // Distance of the stop line in front of the junction. It has to be at
+    // least `laneMergeDistance`, because the parallel lanes of an approach only
+    // occupy their own corridor outside of the merge zone.
+    float intersectionStopOffset = 12.0f;
     float intersectionClearDistance = 8.0f;
     // A vehicle that holds an intersection but is stuck behind queued traffic
     // hands the junction back after this many seconds.

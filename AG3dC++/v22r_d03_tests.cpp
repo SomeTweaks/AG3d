@@ -542,7 +542,7 @@ void TestFrameConstantBufferLayout(const Tree& tree) {
             if (a != b) matches = false;
         }
         Check(matches,
-              name + ": Frame cbuffer layout matches EditorApp::FrameCB (" +
+              name + ": Frame cbuffer is a valid prefix of EditorApp::FrameCB (" +
                   std::to_string(members.size()) + " members)");
     }
 }
@@ -598,7 +598,7 @@ void TestObjectConstantBufferLayout(const Tree& tree) {
             if (a != b) matches = false;
         }
         Check(matches,
-              name + ": Object cbuffer layout matches EditorApp::ObjectCB (" +
+              name + ": Object cbuffer is a valid prefix of EditorApp::ObjectCB (" +
                   std::to_string(members.size()) + " members)");
     }
 }
@@ -653,6 +653,7 @@ int main() {
     TestR402_SunDiscUvSpace(tree);
     TestR403_DiscDepthTapSpace(tree);
     TestR404_BonesRegisterConflict(tree);
+    TestR404b_ObjectConstantBlockOverflow(tree);
     TestR405_DebugLineBatcherIndexing(tree);
     TestR406_ShaderSourceHygiene(tree);
     TestR407_V22SetWiring(tree);

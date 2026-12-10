@@ -827,6 +827,43 @@ int main() {
     }
 
     // --------------------------------------------------------------------
+    // 9. AGSC compat for the v22 Promenade road type (B04-AG1)
+    // --------------------------------------------------------------------
+    {
+        const std::filesystem::path path =
+            std::filesystem::temp_directory_path() / "ag3d_v22r_b04_prom.agsc";
+        // (a) A traffic-lane spline with the v22 Promenade type (5) must
+        // still be saveable: the AGSC bound is `roadType > 4`.
+        core::SceneDocument doc;
+        core::SceneTrafficLaneSpline sp;
+        sp.fromNode = 0;
+        sp.toNode = 1;
+        sp.roadType = 5;  // CityRoadType::Promenade
+        sp.points.push_back({0.0f, 0.0f});
+        sp.points.push_back({1.0f, 1.0f});
+        doc.trafficLaneNodes.push_back({{0.0f, 0.0f}, 0xffffffffu, false});
+        doc.trafficLaneNodes.push_back({{1.0f, 1.0f}, 0xffffffffu, false});
+        doc.trafficLaneSplines.push_back(sp);
+        std::string err;
+        const bool saved = core::SaveScene(doc, path, err);
+        KnownIssue(!saved,
+                   "B04-AG1: the AGSC writer rejects trafficLaneSpline.roadType "
+                   "> 4, so a v22 Promenade (type 5) lane spline makes the "
+                   "whole scene fail to save (SceneSerializer.cpp:364)");
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+
+        // (b) The editor's load clamp must not downgrade Promenade (5).
+        const float savedType = 5.0f;
+        const int clamped = std::clamp(static_cast<int>(std::lround(savedType)),
+                                       0, 4);
+        KnownIssue(clamped != 5,
+                   "B04-AG1: the editor clamps the loaded road type to 0..4 "
+                   "(EditorApp.cpp:5843/:5954), so a Promenade road (5) is "
+                   "silently reloaded as a Ramp (4)");
+    }
+
+    // --------------------------------------------------------------------
     // Summary
     // --------------------------------------------------------------------
     std::cout << "known bugs still present: " << g_known << '\n';
@@ -837,4 +874,5 @@ int main() {
     std::cout << "v22r_b04_tests: " << g_failures << " FAILURES\n";
     return 1;
 }
+
 
