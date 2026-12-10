@@ -19,6 +19,7 @@ struct SplineEvent {
         DeliveryPoint,
     };
     Type type;
+    float t = 0.0f;  // normalized spline position [0,1] the event fires at
     // Additional data depending on type can be added here.
 };
 

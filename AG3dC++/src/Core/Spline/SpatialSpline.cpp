@@ -144,12 +144,12 @@ void SpatialSpline::GetSegment(std::size_t i, Vector3& out_a, Vector3& out_b) co
 
 void SpatialSpline::AddEvent(float t, SplineEvent::Type type) {
     if (t >= 0.0f && t <= 1.0f) {
-        m_events.push_back({type});
-        // Sort events by time.
+        m_events.push_back({type, t});
+        // Sort events by time with a strict weak ordering (a comparator that
+        // always returns false is UB in std::sort).
         std::sort(m_events.begin(), m_events.end(),
                   [](const SplineEvent& a, const SplineEvent& b) {
-                      // We don't have a time field in SplineEvent yet; for now just keep order.
-                      return false; // placeholder: always false
+                      return a.t < b.t;
                   });
     }
 }
