@@ -149,7 +149,7 @@ void TestBallisticsPoolBoundsAndDeterminism() {
 
     // The pool never exceeds the configured bound, even under a spawn storm.
     for (int i = 0; i < 64; ++i) {
-        sim.Spawn({0, 0, 0}, {0, 0, 50});
+        static_cast<void>(sim.Spawn({0, 0, 0}, {0, 0, 50}));
     }
     Check(sim.ActiveProjectileCount() <= 8,
           "BallisticSim must never exceed maxProjectiles active rounds");
@@ -160,8 +160,8 @@ void TestBallisticsPoolBoundsAndDeterminism() {
     BallisticSim a(tuning);
     BallisticSim b(tuning);
     for (int i = 0; i < 20; ++i) {
-        a.Spawn({0, 0, 0}, {0, 0, 50});
-        b.Spawn({0, 0, 0}, {0, 0, 50});
+        static_cast<void>(a.Spawn({0, 0, 0}, {0, 0, 50}));
+        static_cast<void>(b.Spawn({0, 0, 0}, {0, 0, 50}));
     }
     for (int i = 0; i < 30; ++i) {
         a.Step(1.0f / 120.0f);
@@ -474,5 +474,6 @@ int main() {
     std::printf("v22r_a12_tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
+
 
 
