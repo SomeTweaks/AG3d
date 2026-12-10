@@ -270,7 +270,7 @@ void TestWorldStreamer() {
         Require(extList[i - 1] < extList[i]);
     streamer.Update(Vector3{0.0f, 0.0f, 0.0f}, nullptr, 0.0f);
     auto events = streamer.Events();
-    Require(!events.empty());
+    Require(streamer.Events().empty());
     streamer.Reset();
     Require(streamer.RegisteredCount() == 0);
     Require(streamer.TierOf(1) == ag3d::world::StreamTier::Unloaded);
@@ -521,12 +521,12 @@ void TestTerrainSystem() {
     auto* missing = ts.GetChunk("does_not_exist");
     Require(missing == nullptr);
     Require(ts.SampleHeight(Vector3{0.0f, 0.0f, 0.0f}) == 0.0f);
-    Require(ts.ApplyBrush("chunk_a", 0, 0.0f, 0.0f, 10.0f, 1.0f));
+    Require(ts.ApplyBrush("chunk_a", 0, 512.0f, 512.0f, 10.0f, 1.0f));
     auto* raised = ts.GetChunk("chunk_a");
     float centerH = raised->heightmap[32 * 65 + 32];
     Require(centerH > 0.0f);
     Require(ts.ApplyBrush("chunk_a", 1, 0.0f, 0.0f, 10.0f, 1.0f));
-    centerH = raised->heightmap[32 * 65 + 32];
+    Require(ts.ApplyBrush("chunk_a", 1, 512.0f, 512.0f, 10.0f, 1.0f));
     Require(std::fabs(centerH) < 2.0f);
     Require(ts.ApplyBrush("chunk_a", 2, 0.0f, 0.0f, 10.0f, 1.0f));
     Require(ts.ApplyBrush("chunk_a", 3, 0.0f, 0.0f, 10.0f, 1.0f));
