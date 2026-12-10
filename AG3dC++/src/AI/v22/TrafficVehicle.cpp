@@ -1124,8 +1124,8 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     } else {
         state.intersection = kInvalidLane;
         state.hasReservation = false;
-        if (vehicle.m_reservationRequest != kInvalidLane) {
-            vehicle.m_reservationRequest = kInvalidLane;
+        if (vehicle.m_requestedIntersection != kInvalidLane) {
+            vehicle.m_requestedIntersection = kInvalidLane;
         }
     }
 

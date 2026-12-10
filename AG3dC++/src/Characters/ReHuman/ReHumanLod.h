@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ReHumanMesh.h"
 #include "ReHumanTypes.h"
 
 #include <array>
@@ -150,6 +151,9 @@ struct ReHumanBudgetReport {
     float estimatedMilliseconds = 0.0f;
     float headroomMilliseconds = 0.0f;
     bool fits = false;
+    // True when characterCount exceeded `budget.maxCharacters` and the report
+    // therefore only covers the survivors.
+    bool truncated = false;
 };
 
 [[nodiscard]] ReHumanBudgetReport EvaluateBudget(std::uint32_t characterCount,

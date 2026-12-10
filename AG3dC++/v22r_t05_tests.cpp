@@ -455,11 +455,20 @@ void TestLandscapePartitionAndTerrain() {
     CheckPin(changedNearMidpoint,
              "FlattenRoad must flatten the terrain along the middle of each segment");
 
-    // KNOWN-FAIL (v22r_t05-F06b): shoulder factor is inverted, so the road
-    // centre (offset 0) drops 30% of its height instead of staying flat.
-    const std::size_t centreIndex = 50u * width + 50u; // world (2500, 2500)
-    CheckPin(Near(roadChunk->heightmap[centreIndex], 10.0f, 0.8f),
-             "road centre should keep ~full height (shoulder factor is inverted today)");
+    // KNOWN-FAIL (v22r_t05-F06b): shoulder factor is inverted. Comment says
+    // "1.0 at edge, 0.0 at centre" but the formula gives 1.0 at the centre, so
+    // the road centre line loses 30% of its height. A 2-point spline samples
+    // exactly the p0 cross-section today, which pins the factor directly.
+    TerrainSystem road2(64, 50.0f, 1.0f);
+    road2.CreateGrid("road2", 400.0f, 400.0f);
+    road2.ApplyBrush("road2", 0, 2500.0f, 2500.0f, 200.0f, 10.0f);
+    const std::vector<ag3d::Vector3> twoPoint = {
+        {2450.0f, 0.0f, 2500.0f}, {2550.0f, 0.0f, 2500.0f}};
+    Check(road2.FlattenRoad("road2", twoPoint, 12.0f, 4.0f), "2-point FlattenRoad should run");
+    const TerrainChunk* road2Chunk = road2.GetChunk("road2");
+    const std::size_t p0Centre = 50u * road2Chunk->width + 49u; // world (2450, 2500)
+    CheckPin(road2Chunk->heightmap[p0Centre] > 8.5f,
+             "road centre line must keep its height (shoulder factor is inverted today)");
 }
 
 // -------------------------------------------------------------------------

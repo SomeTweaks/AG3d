@@ -231,3 +231,56 @@ src/Physics/Vehicles/VehicleHandling.cpp, src/Editor/EditorApp.cpp.
 
 ---
 End of audit. No source files were modified.
+
+---
+
+# ROUND 2 - Fresh-Eyes Follow-Up
+
+Method: re-read the modules listed in round 1 plus the modules they depend on
+(terrain, splines, streaming, audio, quality presets), specifically hunting for
+unchecked divisions, `size() - 1` patterns and unvalidated resize counts.
+
+## R2-1 TerrainSystem::ApplyBrush - divide by zero and unbounded radius (MEDIUM)
+File: src/World/Terrain/TerrainSystem.cpp:249, 261, 268, 279, 287, 323
+- Line 249/268/287/323: `float radiusCells = size / cellSizeMeter;` has no upper
+  clamp, so a brush radius of e.g. 100000 m makes the two nested loops iterate
+  ~10^10 times with no bail-out (frame hitch / editor freeze).
+- Line 261/279: `std::exp(-(dist * dist) / (size * size))` divides by zero when
+  `size == 0`, producing inf/NaN falloff written straight into the heightmap.
+- Line 262: `chunk.heightmap[nz * chunk.width + nx]` is guarded by the nx/nz
+  checks above it, so this specific store is in range.
+Fix plan: clamp `size` to `[kMinBrush, kMaxBrush]` before use, and early-out when
+`radiusCells` exceeds the chunk dimensions (replace the double loop with a
+clamped index range).
+
+## R2-2 TerrainSystem::FlattenRoad - wrong sample offset, divide by zero (LOW)
+File: src/World/Terrain/TerrainSystem.cpp:380
+`dir * (i * segLen / (roadSpline.size() - 1))` mixes the segment index `i` with
+the total spline point count, so only the last segment samples the right arc
+length position; every earlier segment is placed at the wrong world position.
+Line 399 `/ roadWidth` also divides by zero for a zero-width road.
+Fix plan: track a running arc length along the spline and divide by the true
+total length; guard `roadWidth > 0`.
+
+## R2-3 Positive findings (verified correct, keep as templates)
+- src/Core/SceneSerializer.cpp:398-644 - every element count is validated
+  against format maxima before `resize()` (kMaxEntities, kMaxRoads,
+  kMaxTrafficLaneNodes, kMaxBuildings, kMaxBuildingImpacts) and every
+  `fromNode/toNode` is bounds-checked against the parsed node count.
+- src/Core/EngineSettings/v22/QualityPresets.cpp:180-208 - hand-rolled integer
+  parser saturates instead of overflowing, float parser bounds the buffer to 64
+  bytes and requires the whole token to be consumed; names are sanitized into a
+  fixed array with a forced terminator (367-369).
+- src/Core/Spline/SpatialSpline.cpp:22-24, 49-51, 70-72, 100-102 - every entry
+  point rejects `m_points.size() < 2`, so the `size() - 1` divisions at 38/58/86
+  are unreachable with an empty spline.
+- src/World/Streaming/WorldStreamer.cpp:109, 287, 316 - `m_activeByTier[0]` is
+  safe because the array is a fixed 3 elements (WorldStreamer.h:137).
+- src/Audio/SoundManager.cpp:36-93 - slot accessors all range-check, and the
+  slot vector only ever grows via push_back.
+
+## R2-4 Status of round 1 findings
+All round 1 findings remain open; none were fixed during this round (read-only).
+
+---
+End of round 2.
