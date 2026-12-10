@@ -32,6 +32,28 @@ template <typename T>
     return Vector3{tangent.z, 0.0f, -tangent.x};
 }
 
+// Samples a polyline at the given arc length.
+[[nodiscard]] Vector3 SamplePolyline(const std::vector<Vector3>& points,
+                                     const std::vector<float>& cumulative,
+                                     float arc) noexcept {
+    if (points.empty()) {
+        return Vector3{};
+    }
+    if (points.size() == 1) {
+        return points.front();
+    }
+    const float d = ClampValue(arc, 0.0f, cumulative.back());
+    const auto it = std::upper_bound(cumulative.begin(), cumulative.end(), d);
+    std::size_t segment = 0;
+    if (it != cumulative.begin()) {
+        segment = static_cast<std::size_t>(it - cumulative.begin()) - 1;
+    }
+    segment = std::min(segment, points.size() - 2);
+    const float span = cumulative[segment + 1] - cumulative[segment];
+    const float t = span > kTrafficEpsilon ? (d - cumulative[segment]) / span : 0.0f;
+    return Lerp(points[segment], points[segment + 1], t);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
