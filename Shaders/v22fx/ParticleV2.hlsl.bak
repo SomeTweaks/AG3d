@@ -1,4 +1,4 @@
-﻿// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 // ParticleV2.hlsl - Soft round/sprite particles (sand spray, dust, sparks, smoke)
 //   * Procedural camera-facing billboards with per-particle size/age/color/fade
 //   * Alpha soft edge via smoothstep radial falloff
@@ -223,4 +223,3 @@ float4 PSMain(VSOut input) : SV_TARGET
     
     return float4(hdrColor, alpha);
 }
-

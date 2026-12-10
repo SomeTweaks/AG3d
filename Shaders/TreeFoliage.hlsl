@@ -130,27 +130,43 @@ float4 PSMain(VSOut input) : SV_TARGET
 
     const float3 geometricNormal = normalize(input.normal);
     float3 N = geometricNormal;
-    // v22: leaf micro-normal from one analytic-gradient noise evaluation, so
+    // v22r: leaf micro-normal from one analytic-gradient noise evaluation, so
     // the sun sheen breaks up across individual leaves instead of reading as
     // a smooth blob. Bark keeps its own texture-driven normal below.
     if (input.leaf > 0.5f)
-        N = normalize(N + ProceduralBumpD(input.uv * 14.0f, 1.0f, 0.38f));
+        N = normalize(N + ProceduralBumpD(input.uv * 14.0f, 1.0f, 0.45f));
     const float3 L = normalize(SunDir.xyz);
     const float3 V = normalize(CameraPos.xyz - input.worldPosition);
     const float shadow = SampleTreeShadow(input.shadowPosition);
     const float sunLight = saturate(dot(N, L));
+    // v22r: volumetric crown — depth-based AO from the canopy centre outward
+    // plus a per-leaf hash so the inner crown is darker and dappled, reading
+    // as a solid 3D mass of leaves rather than flat cards. The hash uses the
+    // world position so it is stable per leaf cluster.
+    float leafHash = Hash21(floor(input.worldPosition.xz * 0.7f) +
+                            floor(input.worldPosition.y * 2.3f));
+    const float crownDepth = saturate(input.uv.y);  // 0 at crown base, 1 at tip
     const float innerCrownAO = input.leaf > 0.5f
-        ? lerp(0.50f, 0.90f, saturate(N.y * 0.5f + 0.5f))
+        ? lerp(0.38f, 0.92f, saturate(N.y * 0.5f + 0.5f)) *
+          (0.75f + 0.45f * leafHash)
         : 1.0f;
 
     float3 albedo;
     float roughness;
     if (input.leaf > 0.5f)
     {
+        // v22r: richer tropical leaf albedo — deeper green base, warm sunlit
+        // tips, and per-leaf hue variation so the canopy does not read as a
+        // single flat colour.
+        float hueVar = leafHash * 0.22f - 0.11f;
         albedo = leafTexel.rgb *
-                 (0.38f + input.color.rgb * 0.54f) *
-                 float3(0.82f, 0.88f, 0.58f) * innerCrownAO;
-        roughness = 0.88f;
+                 (0.34f + input.color.rgb * 0.58f) *
+                 float3(0.78f + hueVar, 0.92f, 0.55f - hueVar) *
+                 innerCrownAO;
+        // Sunlit tips go brighter and warmer.
+        albedo *= lerp(1.0f, float3(1.25f, 1.15f, 0.85f),
+                       smoothstep(0.55f, 1.0f, crownDepth));
+        roughness = 0.82f;
     }
     else
     {
@@ -237,15 +253,20 @@ float4 PSMain(VSOut input) : SV_TARGET
     const float D = a2 / max(3.14159265f * d * d, 1e-5f);
     const float specular = D * saturate(dot(N, L)) * shadow * (input.leaf > 0.5f ? 0.04f : 0.015f);
     color += SunColor.rgb * specular;
-    // Strong leaf translucency - light through leaves (warm green-gold).
-    // v22: SSS proper - a wrapped diffuse term plus the backlight power lobes,
-    // so leaves glow when the sun is behind the canopy (the GTA-style rim).
+    // v22r: strong leaf SSS - light through leaves (warm green-gold).
+    // A wrapped diffuse term plus two backlight power lobes, so leaves glow
+    // when the sun is behind the canopy (the GTA-style rim). The tight lobe
+    // gives the hot rim, the broad lobe fills the leaf body. Modulated by
+    // the crown AO so the deep canopy stays darker and the rim pops.
     const float backlight = input.leaf * saturate(dot(-V, L));
-    const float translucency = pow(backlight, 2.0f) + pow(backlight, 6.0f) * 0.5f;
+    const float translucency = pow(backlight, 2.0f) * 0.65f +
+                               pow(backlight, 6.0f) * 0.55f +
+                               pow(backlight, 16.0f) * 0.35f;
     const float wrap = saturate((dot(N, L) + 0.55f) / 1.55f);
     color += albedo * SunColor.rgb *
-             float3(1.0f, 0.82f, 0.45f) *
-             (translucency * 0.50f + wrap * backlight * 0.14f) * shadow;
+             float3(1.0f, 0.85f, 0.42f) *
+             (translucency * 0.55f + wrap * backlight * 0.18f) *
+             shadow * (input.leaf > 0.5f ? (0.5f + 0.5f * innerCrownAO) : 1.0f);
 
     const float distanceToCamera =
         length(CameraPos.xyz - input.worldPosition);
