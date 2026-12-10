@@ -308,8 +308,16 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
         return EstimateTierCost(level, budget).totalMilliseconds;
     };
 
+    // The solver must not index the request list by `slot`: a slot is a
+    // caller-chosen identity, not a position, and a crowd submitted in a
+    // different order (or with gaps in its slot numbering) would silently
+    // read another character's priority and distance. The request data is
+    // therefore copied into a parallel vector indexed by assignment position.
+    const std::vector<ReHumanCrowdRequest>& byPosition = requests;
+
     // 1. Resolve the spatial tier for every request.
-    for (const ReHumanCrowdRequest& request : requests) {
+    for (std::size_t position = 0; position < byPosition.size(); ++position) {
+        const ReHumanCrowdRequest& request = byPosition[position];
         LodLevel requested = SelectLod(request.distanceMeters, request.screenCoverage);
         // Cinematic is a privileged tier: it only appears when explicitly
         // allowed.
@@ -327,20 +335,22 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
     // first; the `slot` tiebreak keeps the plan a pure function of the request
     // list, so a replayed crowd is bit-identical.
     // Who gets cut first when the crowd is over `maxCharacters`: lowest priority,
-    // then the most expensive tier, then the farthest distance, then the slot as
-    // a last-resort tiebreak. The first three keys are intrinsic to the request
-    // (priority, distance, coverage) and not to its position in the vector, so
-    // a crowd submitted in a different order is cut in a different *order* but
-    // always ends up with the same tier distribution.
+    // then the farthest distance, then the most expensive tier, then the slot as
+    // a last-resort tiebreak. Distance outranks tier cost on purpose - a
+    // Gameplay-tier ped at 30 m stays and a Background-tier ped at 120 m goes,
+    // because the near one is the one the player can see. The keys are all
+    // intrinsic to the request (priority, distance, tier), never to its
+    // position in the vector, so the same crowd submitted in a different order
+    // produces the same plan.
     if (plan.assignments.size() > budget.maxCharacters) {
         plan.truncated = true;
         const std::size_t excess = plan.assignments.size() - budget.maxCharacters;
         const auto cutKey = [&](std::uint32_t index) {
             const ReHumanCrowdAssignment& a = plan.assignments[index];
             return std::make_tuple(
-                static_cast<std::uint32_t>(requests[a.slot].priority),
+                static_cast<std::uint32_t>(byPosition[index].priority),
+                byPosition[index].distanceMeters,
                 costOf(a.lod),
-                requests[a.slot].distanceMeters,
                 a.slot);
         };
         std::vector<std::uint32_t> all;
@@ -387,8 +397,8 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
         std::sort(indices.begin(), indices.end(), [&](std::uint32_t lhs, std::uint32_t rhs) {
             const ReHumanCrowdAssignment& a = plan.assignments[lhs];
             const ReHumanCrowdAssignment& b = plan.assignments[rhs];
-            const std::uint32_t pa = requests[a.slot].priority;
-            const std::uint32_t pb = requests[b.slot].priority;
+            const std::uint32_t pa = byPosition[lhs].priority;
+            const std::uint32_t pb = byPosition[rhs].priority;
             if (pa != pb) {
                 return pa < pb;
             }
@@ -399,8 +409,8 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
             }
             // Intrinsic tiebreak before the slot, so the demotion order does
             // not flip when the same crowd arrives in a different order.
-            const float da = requests[a.slot].distanceMeters;
-            const float db = requests[b.slot].distanceMeters;
+            const float da = byPosition[lhs].distanceMeters;
+            const float db = byPosition[rhs].distanceMeters;
             if (std::abs(da - db) > 1.0e-9f) {
                 return da > db;
             }

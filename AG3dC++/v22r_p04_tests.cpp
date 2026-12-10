@@ -251,9 +251,10 @@ int main() {
             const float t2 = t * t;
             const float t3 = t2 * t;
             auto mix = [&](float a, float b, float c, float d) {
-                return 0.5f * (2.0f * a + (-b + c) * t +
-                               (2.0f * b - 5.0f * a + 4.0f * c - d) * t2 +
-                               (-b + 3.0f * a - 3.0f * c + d) * t3);
+                // a=P0 b=P1 c=P2 d=P3; 2*P1 is the constant term.
+                return 0.5f * (2.0f * b + (c - a) * t +
+                               (2.0f * a - 5.0f * b + 4.0f * c - d) * t2 +
+                               (-a + 3.0f * b - 3.0f * c + d) * t3);
             };
             return V3{mix(p0.x, p1.x, p2.x, p3.x),
                       mix(p0.y, p1.y, p2.y, p3.y),

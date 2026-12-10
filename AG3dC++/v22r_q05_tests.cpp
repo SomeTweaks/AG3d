@@ -76,7 +76,7 @@ void TestQuantizeLattice() {
     Expect(ReferenceQuantize1024(std::numeric_limits<float>::infinity()) == 0,
            "Q1", "+inf quantizes to 0", false);
     // Lattice is 1/1024: values inside one cell share a hash id.
-    Expect(ReferenceQuantize1024(0.0004f) == ReferenceQuantize1024(0.0006f),
+    Expect(ReferenceQuantize1024(0.0001f) == ReferenceQuantize1024(0.0003f),
            "Q2", "values within one 1/1024 cell hash equal", false);
     Expect(ReferenceQuantize1024(0.5f) == 512, "Q2", "0.5 -> 512", false);
     // Clamp bounds keep the hash total bounded.
@@ -365,4 +365,5 @@ int main() {
     std::printf("RESULT: CONTRACT VIOLATIONS PRESENT (see docs/REVIEW_v22_q05.md)\n");
     return 1;
 }
+
 

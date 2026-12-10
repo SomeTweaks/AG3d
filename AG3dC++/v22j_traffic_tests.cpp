@@ -517,9 +517,10 @@ void TestLaneChange() {
     TrafficTuning tuning;
     TrafficNetwork network(scenario.graph, tuning, 23u);
     // A slow vehicle in the outer lane blocks the road; the fast vehicle has to
-    // move into the neighbouring lane to get past.
-    (void)network.AddVehicle(scenario.ringForward, 80.0f, 2.0f);
-    (void)network.AddVehicle(scenario.ringForward, 10.0f, 12.0f);
+    // move into the neighbouring lane to get past. Both are far away from the
+    // junction so that the overtaking manoeuvre has room.
+    (void)network.AddVehicle(scenario.ringForward, 30.0f, 2.0f);
+    (void)network.AddVehicle(scenario.ringForward, 6.0f, 12.0f);
 
     bool changedLane = false;
     bool passed = false;

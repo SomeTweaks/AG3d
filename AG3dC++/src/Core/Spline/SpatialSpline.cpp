@@ -166,11 +166,12 @@ Vector3 SpatialSpline::PointOnSegment(std::size_t seg, float t) const noexcept {
     Vector3 p0, p1, p2, p3;
 
     if (seg == 0) {
-        // First segment: p0 = p1 (clamp), p1 = p1, p2 = p2, p3 = p3 (or p2 if only 2 points)
+        // First segment spans p[0] -> p[1]: p0 clamped to p[0], p2 = p[1]
+        // (was p[2], which made the curve jump p[0] -> p[2] and skip p[1]).
         p0 = p[0];
         p1 = p[0];
-        p2 = p.size() > 2 ? p[2] : p[1];
-        p3 = p.size() > 3 ? p[3] : p[p.size() - 1];
+        p2 = p.size() > 1 ? p[1] : p[0];
+        p3 = p.size() > 2 ? p[2] : p[p.size() - 1];
     } else if (seg >= p.size() - 2) {
         // Last segment: p3 = p_last (clamp), p2 = p_last-1, p1 = p_last-2, p0 = p_last-3 (or earlier)
         std::size_t last = p.size() - 1;
