@@ -200,7 +200,8 @@ private:
 
     // Builds a two-lane road from intersection `from` (arm `arm`) to
     // intersection `to`. The road axis runs along the arm direction of
-    // `from`; the two lanes are offset to the right of the travel direction.
+    // `from`; both parallel lanes share the same pair of port nodes, exactly
+    // like the pcg generator does.
     void BuildRoad(std::uint32_t from, std::uint32_t to, Arm arm) {
         const CityPoint dir = ArmDirection(arm);
         const CityPoint right = RightOf(dir);
@@ -217,13 +218,16 @@ private:
             return;
         }
 
-        // Two parallel lanes per direction, laterally offset from the axis.
+        // The road line runs from the outgoing port of `from` to the incoming
+        // port of `to`, both of which are already offset to the right of the
+        // travel direction.
+        const CityPoint start = m_graph.nodes[outNode].position;
+        const CityPoint end = m_graph.nodes[inNode].position;
+        (void)a;
+        (void)b;
+        (void)right;
+
         for (int lane = 0; lane < 2; ++lane) {
-            const float lateral = static_cast<float>(lane + 1) * kLaneSpacing;
-            const CityPoint start{a.x + dir.x * kStopDistance + right.x * lateral,
-                                  a.z + dir.z * kStopDistance + right.z * lateral};
-            const CityPoint end{b.x - dir.x * kStopDistance + right.x * lateral,
-                                b.z - dir.z * kStopDistance + right.z * lateral};
             m_graph.splines.push_back(TrafficLaneSpline{
                 outNode, inNode, CityRoadType::Street, false,
                 {start, end}, static_cast<std::uint8_t>(lane)});

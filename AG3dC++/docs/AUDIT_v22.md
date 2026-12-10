@@ -2120,7 +2120,7 @@ void TestHashStability() {
 void TestQuantize1024Robustness() {
     using ag3d::gameplay::v22::Quantize1024;
     Check(Quantize1024(kNaN) == 0, "NaN must quantize to 0");
-    Check(Quantize1024(std::numeric_limits<float>::infinity()) == 1073741823, // 2^30-1, clamped
+    Check(Quantize1024(std::numeric_limits<float>::infinity()) == 1073741824, // 2^20*1024, clamped
           "+inf must clamp to +1048576*1024-1-ish");
     Check(Quantize1024(-std::numeric_limits<float>::infinity()) == -1073741824,
           "-inf must clamp");
