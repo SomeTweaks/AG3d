@@ -70,7 +70,11 @@ bool InteractiveWorldMap::SaveMap(const std::string& filepath) {
         f.write(reinterpret_cast<const char*>(&labelLen), sizeof(labelLen));
         f.write(icon.label.c_str(), labelLen);
         f.write(reinterpret_cast<const char*>(&icon.type), sizeof(icon.type));
-        f.write(reinterpret_cast<const char*>(&icon.id), sizeof(icon.id));
+        // Length-prefix the id like label: writing raw sizeof(std::string)
+        // object bytes stores a heap pointer that dangles after load (UB/crash).
+        uint32_t idLen = static_cast<uint32_t>(icon.id.size());
+        f.write(reinterpret_cast<const char*>(&idLen), sizeof(idLen));
+        f.write(icon.id.c_str(), idLen);
         f.write(reinterpret_cast<const char*>(&icon.position), sizeof(icon.position));
         f.write(reinterpret_cast<const char*>(&icon.rotation), sizeof(icon.rotation));
     }
@@ -89,7 +93,15 @@ bool InteractiveWorldMap::LoadMap(const std::string& filepath) {
         m_icons[i].label.resize(labelLen);
         f.read(&m_icons[i].label[0], labelLen);
         f.read(reinterpret_cast<char*>(&m_icons[i].type), sizeof(m_icons[i].type));
-        f.read(reinterpret_cast<char*>(&m_icons[i].id), sizeof(m_icons[i].id));
+        uint32_t idLen = 0;
+        f.read(reinterpret_cast<char*>(&idLen), sizeof(idLen));
+        if (!f || idLen > (1u << 20)) {  // cap: 1 MiB sanity bound on hostile files
+            m_icons.clear();
+            return false;
+        }
+        m_icons[i].id.resize(idLen);
+        if (idLen > 0)
+            f.read(&m_icons[i].id[0], idLen);
         f.read(reinterpret_cast<char*>(&m_icons[i].position), sizeof(m_icons[i].position));
         f.read(reinterpret_cast<char*>(&m_icons[i].rotation), sizeof(m_icons[i].rotation));
     }
