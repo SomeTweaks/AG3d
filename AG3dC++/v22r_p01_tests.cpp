@@ -114,19 +114,11 @@ static std::vector<uint8_t> MakeBin() {
 // Reusable well-formed glTF JSON (POSITION only).
 static std::string ValidGltfJson() {
     const char* json =
-R"("{"asset":{"version":"2.0"},")"
-R"("buffers":[{"byteLength":64}],")"
-R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":48}],")"
-R"("accessors":[{"bufferView":0,"byteOffset":0,"componentType":5126,"count":4,"type":"VEC3"}],")"
-R"("meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],")"
-R"("scene":0})";
+        R"({"asset":{"version":"2.0"},)"
+        R"("buffers":[{"byteLength":64}],)"
+        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":48}],)"
+        R"("accessors":[{"bufferView":0,"byteOffset":0,"componentType":5126,"count":4,"type":"VEC3"}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],)"
+        R"("scene":0})";
     return std::string(json);
 }
-    return std::string()
-        + "{"asset":{"version":"2.0"},"
-        + "buffers":[{"byteLength":64}],"
-        + "bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":48}],"
-        + "accessors":[{"bufferView":0,"byteOffset":0,"componentType":5126,"
-          "count":4,"type":"VEC3"}],"
-        + "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"
-        + "scene":0}";

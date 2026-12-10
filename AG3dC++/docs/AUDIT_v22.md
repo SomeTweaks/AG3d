@@ -4178,6 +4178,9 @@ All S1 line references quoted in this document are the CURRENT ones.
    library code.
 8. **P3 `ActiveRagdoll` hardening**: N-09.
 9. **P3 `GridNav`**: N-10 (DDA line-of-sight, real LRU, mask diagnostics, cache the convenience overload).
+10. **P3 `TerrainSystem`**: N-11 + N-12 + N-13 (reject `size <= 0`, bound the brush radius, derive the
+    heightmap sample count from the requested extent). The already-reported `FlattenRoad` arc-length bug
+    (R7-04) and the `SampleHeight`/`SampleWorldHeight` stubs (`AUDIT_v22.md:3942`) belong to the same PR.
 
 ## N.5 Coverage and honesty statement
 
@@ -4239,3 +4242,56 @@ with the AG3D sources linked for the non-header-only cases (T8/T14/T15/T18 need 
 | -- | -- | Net: the whole crash family S1/S2/S4 is closed in the working tree; S3 is the only surviving member and is now a defensive check. |
 
 Fix for the remaining S3: add `const std::size_t required = static_cast<std::size_t>(width) * height * bytesPerPixel; if (pixels.size() != required) return false;` at the `:5684` validation block (and make `DownscaleRgba` take an explicit byte count).
+
+## N.7 Round-2 additions (same pass, `src\World\Terrain` and `src\Camera`)
+
+### N-11 (MEDIUM, NEW) `TerrainSystem::ApplyBrush` writes NaN into the heightmap when `size <= 0`
+`src\World\Terrain\TerrainSystem.cpp:249-262` (and the same block at `:268-280`, `:287-297`, `:323-333`)
+- What: `radiusCells = size / cellSizeMeter;` then the falloff is
+  `std::exp(-(dist * dist) / (size * size))` -- with `size == 0` the denominator is 0, `dist` is 0 at the
+  centre cell, `0.0f/0.0f` is NaN, `exp(NaN)` is NaN, and `heightmap[...] += heightDelta * NaN` stores NaN.
+  With `size < 0` the loop bounds `i <= static_cast<int>(negative)` never execute, so the brush silently
+  does nothing and still returns `false`.
+- Why it is a bug: a zero/negative brush radius is reachable from an ImGui slider (unclamped `float`), a
+  script call, or a serialized project. One NaN cell poisons `SampleHeight`, LOD mesh normals
+  (`Normalize` of a NaN vector), and every downstream GPU upload; NaN also survives save/load.
+- Fix: `if (!(size > 0.0f)) return false;` at the top of `ApplyBrush`, clamp `size` to the chunk extent,
+  and reject non-finite `heightDelta`.
+
+### N-12 (MEDIUM, NEW) `ApplyBrush` has no upper bound on the brush radius -> editor hang
+`src\World\Terrain\TerrainSystem.cpp:250-251, 269-270, 288-289, 324-325`
+- What: the double loop runs `(2*static_cast<int>(size/cellSize)+1)^2` iterations. With `size = 1e6` and
+  `cellSize = 1` that is ~4e12 iterations of a body whose only work is a bounds check that always
+  `continue`s.
+- Why it is a bug: a single brush event with a large radius (dragged slider, loaded preset, scripted
+  terrain edit) blocks the main thread for minutes with no progress indication. `a02_SECURITY` flagged
+  the unbounded spline length in `FlattenRoad` but not this radius.
+- Fix: `const int radiusCells = std::min(static_cast<int>(size / cellSizeMeter), std::max(chunk.width, chunk.height));`
+  (and iterate in chunk-local coordinates so out-of-range cells are never visited).
+
+### N-13 (LOW-MEDIUM, NEW) `TerrainSystem::CreateGrid` ignores the requested extent when building the heightmap
+`src\World\Terrain\TerrainSystem.cpp:201-218` vs `:229-233`, `:385-389`
+- What: `widthMeters`/`depthMeters` are stored in `chunk.dimensions` but the heightmap is always
+  `65 x 65` (`:211-215`), while `ApplyBrush`/`FlattenRoad` convert world -> heightmap with `m_cellSize`
+  (`:232-233`, `:388-389`).
+- Why it is a bug: for any chunk other than the constructor's `"default"` (`:198`, `65 * m_cellSize`
+  metres) the two scales disagree, so brushes and road flattening land on the wrong cells. Even the
+  default chunk is off by 65/64 (1.6%) because the sample spacing is `65*cellSize/64`.
+- Fix: derive the sample count from the requested extent
+  (`width = clamp(round(widthMeters / m_cellSize) + 1, 2, kMaxSamples)`) and store the effective
+  `chunk.cellSize` used by both the builder and the brushes; validate `widthMeters/depthMeters`
+  (`a02_SECURITY` already asks for the upper bound).
+
+### Verified clean in round 2 (recorded so they are not "fixed" into regressions)
+- `src\Camera\CameraEffects.cpp:54-149` -- slab raycast is division-by-zero-safe (`:78-84`), the sphere
+  branch guards a negative discriminant (`:129-131`), and every tuning field is floored at 0 before use
+  (`:11-13`, `:211-214`, `:241`, `:256-257`, `:277`, `:286-296`).
+- `src\Camera\CameraEffects.cpp:193-268` -- collision pull-in/recover is a correct exponential smoother;
+  `minimumDistance` is clamped to the pivot distance (`:212-214`).
+- `src\Environment\Atmosphere\WeatherSystem.cpp` -- `PresetIndex` clamps out-of-range presets
+  (`:11-14`), blend angles wrap (`:16-18`), every rate has a floor (`:193`, `:225`, `:240`, `:252`,
+  `:260`), and wetness/puddles are saturated (`:217`, `:232`).
+- `src\World\Streaming\WorldStreamer.cpp` -- `m_activeByTier` is `array<...,3>` and `TierIndex(Unloaded)==3`
+  correctly takes the `else` branch of `ApplyTier` (`:167-173`), so `m_activeTiers` never keeps a stale
+  `Unloaded` entry and `Unregister` (`:62-67`) is safe. `RebuildIndex` unions the world bounds with every
+  entity before `SetBounds` (`:189-197`), so `SpatialOctree::Insert`'s containment test cannot reject them.
