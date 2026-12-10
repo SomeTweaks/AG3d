@@ -190,7 +190,7 @@ Cosmetic, but they pollute the perf build log that the verification step greps.
 ## Test coverage
 
 `AG3dC++\v22r_n02_tests.cpp` (standalone `main()`, no framework) builds the
-following regression guards and passes **119/119** checks:
+following regression guards and passes **143/143** checks:
 
 * `PopulationSpawner` — anchor rotation is a round-robin (no restart at 0),
   anchors inside the separation radius are rejected, determinism for a fixed seed.
@@ -204,6 +204,11 @@ following regression guards and passes **119/119** checks:
   with nobody ahead reports no leader; two identical networks stay bit-identical.
 * `LPPE` — level 0 holds the source triangle count, later levels are strictly
   coarser and never grow, cluster ranges stay inside the mesh.
+* Security (round 2) — `LoadScene` rejects an empty, truncated, over-cap,
+  inconsistent and garbage AGSC file while a default scene still round-trips;
+  `DecodeMeshAsset` rejects a bad version, out-of-range byte counts and an
+  invalid index stride; `LoadAssetPackage` rejects overlapping payload ranges
+  and a directory that does not cover its entries.
 
 Build:
 
@@ -219,8 +224,137 @@ v22r_n02_tests.exe
 
 ## Next round
 
-Round 2 (security) and round 3+ continue from the same file list: input
-validation on the archive/scene loaders, the `AG3D_QUIT_AFTER`/env surface, the
-`ContentEntry` D&D payload (`EditorApp.cpp:10920`) and the `.rehuman`
-serializer. The P1 items above are the ones worth landing before the 30 FPS
-budget measurement is re-run.
+Round 2 (security) is complete — see the section above. Round 3+ continues from
+the same file list:
+1. Shader/HLSL round: the same `Render3D` pass order, but reading
+   `src\Shaders\*` for redundant work (fullscreen passes that can be folded,
+   double gamma, per-pixel `pow`/`sqrt` in the composite).
+2. PCG generation round: `CityRoadGridGenerator.cpp` + `BuildingGenerator.cpp`
+   + `ProceduralFoliageSystem.cpp`, with the generation cost measured as a
+   number (the tools in `tools\v22e\` already have the harness).
+3. Memory round: upload-heap churn (`CreateMesh`, `CreateUploadResource`),
+   `retiredTerrainMeshes` lifetimes and the `Texture2D` upload footprint.
+
+Landing order for this review: **P1-1** (sand-LOD rebuild) and **P1-2**
+(`getenv` in the render loop) are one-line-ish and directly move the frame
+time; **P1-3** (traffic O(V^2)) is the largest structural win and should be done
+before the 30 FPS measurement is re-run; **S2-1** is a two-line robustness fix
+that should land with them.
+
+---
+
+# Round 2 — security (`src\` + editor)
+
+Same file list as round 14, re-read for the trust boundaries instead of the hot
+paths. The editor has no network surface and no process-spawning calls, so the
+real attack surface is (a) the binary scene/asset loaders, (b) the file-system
+surface exposed by the content browser and drag-and-drop, and (c) the env-var
+configuration the build harness uses.
+
+## Findings
+
+**S2-1 (P2) `src\Editor\EditorApp.cpp:10919-10921` — ImGui drag-drop payload size is used unvalidated.**
+```cpp
+const std::string path(static_cast<const char*>(payload->Data),
+                       static_cast<size_t>(payload->DataSize) - 1);
+```
+`ImGuiPayload::DataSize` is an `int`. A payload of type `AG3D_ASSET` with
+`DataSize == 0` (legal in ImGui: `SetDragDropPayload(type, nullptr, 0, cond)`)
+makes `static_cast<size_t>(0) - 1` equal `SIZE_MAX`, so the `std::string`
+constructor is asked for `SIZE_MAX` bytes: either a `std::length_error` thrown
+out of `DrawScenePanel()` (which is not inside any try-block, i.e. `terminate`)
+or a multi-gigabyte read from a few bytes of payload. A non-NUL-terminated
+payload is read past its end for the same reason.
+Fix: `if (payload->DataSize < 1) break;` and build the path with an explicit
+bounded length, e.g.
+`const std::string path(static_cast<const char*>(payload->Data),
+                        static_cast<size_t>(payload->DataSize - 1));`
+plus a `path.c_str()[path.size()] == '\0'` check or `strnlen`.
+
+**S2-2 (P2) `src\Editor\EditorApp.cpp:11674-11694` and `11638-11771` — arbitrary file load from a data-driven path.**
+`DropAsset()` and `ActivateContentEntry()` hand any string they are given to
+`AddModelEntity()` / `AddAudioEntity()` / `LoadTexture()`, which open and parse
+it. There is no canonicalisation (`fs::weakly_canonical`), no confinement to
+`kAssetRoot`, and no extension/content cross-check beyond
+`ClassifyExtension()` on the file name. The path string itself comes from a
+drag-drop payload (see S2-1) or from a directory listing.
+Impact today: limited, because the only writer of those strings is the app's own
+content browser. It is however a one-line hardening away from a real hole if the
+payload source is ever widened (another window, a script, a modified scene file
+that stores `entity.sourcePath` — which `LoadSceneFromPath` *does* persist and
+re-load at 5606+).
+Fix: resolve the path, require `weakly_canonical(path)` to start with
+`weakly_canonical(kAssetRoot)`, and re-check the extension after resolution
+(not before) to defeat `model.obj.exe` and `..\..\` tricks.
+
+**S2-3 (P3) `src\Editor\EditorApp.cpp:11454-11462` — the content browser is confined by string length, not by path prefix.**
+```cpp
+fs::path parent = currentDirectory.parent_path();
+if (parent.empty() || parent.string().size() < assetRoot.string().size())
+    parent = assetRoot;
+```
+`fs::path::parent_path()` is purely lexical: it does not normalise `..`, and the
+comparison is a length test against `"F:/AG3D/assets"` rather than a prefix test.
+Any path that reaches `currentDirectory` with an unnormalised `..` component
+escapes the asset root. Directory listings never contain `..`, so the practical
+route is a symlink/junction inside the assets folder, or a future code path that
+sets `currentDirectory` from file content (a scene file already stores asset
+paths).
+Fix: `const fs::path root = fs::weakly_canonical(assetRoot);
+const fs::path here = fs::weakly_canonical(currentDirectory);
+if (here != root && here.native().compare(0, root.native().size(), root.native()) != 0)
+    currentDirectory = root; else currentDirectory = here.parent_path();`
+
+**S2-4 (P3) `src\Editor\EditorApp.cpp:101, 1650` — hard-coded absolute paths in a shipped binary.**
+`static const char* kAssetRoot = "F:/AG3D/assets";` and the shader-directory
+fallback `const std::string source = "F:/AG3D/AG3dC++/src/Shaders/";` (1650) make
+the editor non-relocatable and let it pick up shaders from a writable *source*
+directory. The env-var lookup directly above (1614-1643) is the correct
+mechanism and is used properly (size query, then resize).
+Fix: make both overridable by an env var / command-line argument and default to
+a path derived from `GetModuleFileNameA`.
+
+**S2-5 (P3) `src\Editor\EditorApp.cpp:623-787` (`LoadObjFile`) and `src\Assets\ModelImporter.cpp` — no file-size cap on model parsing.**
+Both loaders stream a whole OBJ line by line and grow `positions` / `vertices`
+plus a `std::unordered_map<std::string, uint32_t> dedup` without any bound, so a
+hostile multi-gigabyte OBJ placed in the assets folder is a memory-exhaustion
+vector (the D3D12 side is fine; the CPU side is not).
+Fix: cap `std::filesystem::file_size(path)` (e.g. 256 MiB) before opening, and
+bound the vertex/index counts against the D3D12 input-assembler limit.
+
+**S2-6 (P3) `src\Editor\EditorApp.cpp:5582` — a cache directory named with `std::hash<std::string>`.**
+The extracted asset cache directory uses `std::hash<std::string>` of the asset
+path. `std::hash` is not collision-resistant (and is randomised per process on
+some standard libraries), so two different asset names can map to the same
+directory and the wrong cached file can be served on a later run.
+Fix: use a stable hex-encoded FNV-1a/xxHash of the path, and store the original
+name plus its byte length next to the payload so a collision is detected.
+
+**S2-7 (P3) `src\Editor\Main\EditorMain.cpp:1598, 1613` — unchecked `std::atol` on environment values.**
+`AG3D_SCREENSHOT_FRAME` and `AG3D_QUIT_AFTER` are converted with `atol`, which
+returns 0 on overflow and has no error channel. Both call sites clamp (`> 0`),
+so the impact is limited to a silently ignored value, but the headless harness
+depends on these numbers.
+Fix: `strtol` with an `endptr` and an `errno` check.
+
+## Claims disproven (already hardened — do not re-open)
+
+* `src\Core\SceneSerializer.cpp` is the strongest part of the attack surface and
+  it is already tight: `ReadFile` caps at `kMaxFileBytes` (2 GiB, line 156), the
+  `Reader` is bounds-checked on every access (`Has()`, line 139-141), `String()`
+  rejects lengths above `kMaxStringBytes` and beyond the buffer (113), the
+  terrain sample count is capped at 2^24 and cross-checked against the declared
+  resolution (406-416), entity/road/lot/building counts all go through
+  `ValidCount(..., kMax...)` (472), the mesh payload validates version, strides,
+  divisibility and that `vertexBytes`/`indexBytes` fit the buffer (740-750),
+  and the AGPAK loader rejects out-of-range offsets, duplicate names and
+  overlapping payload ranges (925-951). Verified by the new tests.
+* `LoadSceneFromPath` (`EditorApp.cpp:5544-5560`) validates terrain dimensions
+  and rejects absolute or non-bare-file AGPAK references. Verified.
+* No `system` / `popen` / `ShellExecute` / `WinExec` / `CreateProcess` anywhere
+  in `src\` or `src\Editor\`. Verified by grep.
+* The crash handler (`EditorMain.cpp:1352-1400`) uses bounded
+  `_snprintf_s(..., _TRUNCATE, ...)` and fixed-size buffers. Verified.
+* The extracted-asset cache directory is built from the scene path, which the
+  user picks in a file dialog; it is not attacker-controlled from scene content.
+
