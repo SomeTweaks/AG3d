@@ -173,7 +173,8 @@ public:
                     if (outArm == inArm || m_outgoingNode[i * 4 + outArm] == 0xffffffffu) {
                         continue;
                     }
-                    const std::uint32_t from = m_incomingNode[i * 4 + inArm];
+                    const std::uint32_t from =
+                        m_incomingNode[i * 4 + inArm];
                     const std::uint32_t to = m_outgoingNode[i * 4 + outArm];
                     const CityPoint a = m_graph.nodes[from].position;
                     const CityPoint b = m_graph.nodes[to].position;
