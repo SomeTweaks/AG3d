@@ -13,6 +13,14 @@
 //       src\Core\Spline\SpatialSpline.cpp ^
 //       /Fe:F:\WinTemp\v22r_d10_tests.exe
 //
+//  CURRENT-TREE NOTE: TestBallisticsPenetrationBudget intentionally encodes the
+//  CONTRACT (one penetration + one embed for a 6 mm budget vs two 4 mm slabs)
+//  and FAILS on the live tree: BallisticsV22::Integrate's marched sweep seeds
+//  its second bisection with the *clear-side* point as the "hit" bracket, so
+//  entryPoint lands outside the slab, the region re-arms next tick, the budget
+//  is charged twice and the round embeds immediately (see REVIEW_v22_d10.md
+//  finding B1). 4 failures from this test are expected until B1 is fixed.
+//
 //  NOTE (known-bug repros NOT compiled here — see docs\REVIEW_v22_d10.md):
 //   * src\Gameplay\Animation\ProceduralAnimator.cpp  (fmod precedence + double
 //     timer increment + header does not compile: BipedParams/BipedParameters
@@ -460,6 +468,7 @@ int main() {
     std::printf("RESULT: FAILURES PRESENT\n");
     return 1;
 }
+
 
 
 

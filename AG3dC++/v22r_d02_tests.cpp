@@ -213,7 +213,7 @@ void TestTaskFSMOneShotEventsAreConsumed() {
 }
 
 void TestPopulationSpawnerDeterminism() {
-    tuning.pedestrianDensity = 1.0f;
+    PopulationTuning tuning;
     tuning.vehicleDensity = 1.0f;
     tuning.maxPedestrians = 8;
     tuning.maxVehicles = 4;
@@ -845,9 +845,9 @@ namespace {
            static_cast<std::size_t>(index) <= vertexCount;
 }
 
-// Negative texture-coordinate indices wrap when cast to size_t.
+// Negative texture-coordinate indices wrap when cast to size_t; OBJ attribute
 [[nodiscard]] bool ValidObjAttributeIndex(int index, std::size_t count) {
-    return index >= 0 && static_cast<std::size_t>(index) <= count;
+    return index >= 1 && static_cast<std::size_t>(index) <= count;
 }
 
 constexpr int kMaxSubMaterials = 4096;

@@ -175,7 +175,10 @@ Vector3 SpatialSpline::PointOnSegment(std::size_t seg, float t) const noexcept {
         // Last segment: p3 = p_last (clamp), p2 = p_last-1, p1 = p_last-2, p0 = p_last-3 (or earlier)
         std::size_t last = p.size() - 1;
         p3 = p[last];
-        p2 = p.size() > 1 ? p[last - 1] : p[0];
+        // Catmull-Rom returns p2 at t=1: the last segment must end exactly on
+        // the final control point, so p2 = p[last] (was p[last-1] -> Evaluate(1)
+        // stopped one control point short).
+        p2 = p[last];
         p1 = p.size() > 2 ? p[last - 2] : p[0];
         p0 = p.size() > 3 ? p[last - 3] : p[0];
     } else {
@@ -211,7 +214,10 @@ Vector3 SpatialSpline::TangentOnSegment(std::size_t seg, float t) const noexcept
     } else if (seg >= p.size() - 2) {
         std::size_t last = p.size() - 1;
         p3 = p[last];
-        p2 = p.size() > 1 ? p[last - 1] : p[0];
+        // Catmull-Rom returns p2 at t=1: the last segment must end exactly on
+        // the final control point, so p2 = p[last] (was p[last-1] -> Evaluate(1)
+        // stopped one control point short).
+        p2 = p[last];
         p1 = p.size() > 2 ? p[last - 2] : p[0];
         p0 = p.size() > 3 ? p[last - 3] : p[0];
     } else {

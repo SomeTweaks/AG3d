@@ -883,7 +883,6 @@ void TestGlbImporter() {
         WriteGlb(path, "{\"asset\":{\"version\":\"2.0\"},\"meshes\":[]}");
         GltfModel model;
         bool threw = false;
-        bool reported = false;
         try {
             Require(LoadGLB(path.string(), model));
         } catch (const std::exception&) {
@@ -907,7 +906,6 @@ void TestGlbImporter() {
         WriteGlb(path, json);
         GltfModel model;
         bool threw = false;
-        bool reported = false;
         try {
             static_cast<void>(LoadGLB(path.string(), model));
         } catch (const std::exception&) {

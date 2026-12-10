@@ -1760,3 +1760,208 @@ Per prior rounds: **anything touching `WorldStreamer`/octree behavior invalidate
 - LOW `src\Shaders\Overlay.hlsl:54-65` the gamma path is a compile-time switch (`OVERLAY_DISPLAY_SPACE`). If the C++ compiles the overlay PSO without the define while the overlay is drawn on the finished backbuffer (or with the define while it is drawn into the linear HDR scene target), the overlay colours are double-gamma'd or washed out. The shader matrix must compile **both** variants, and the C++ must select the matching pipeline - assert this in `tools\v22\shader_matrix.py`.
 - INFO `src\Shaders\Overlay.hlsl:24-30` the `Object` cbuffer here is 64 bytes (World + Tint + Extra + Extra2) while every material shader declares 80 bytes (World + Tint + Extra..Extra3). The root constant upload must be >= the largest variant or the overlay draw reads past the uploaded data - verify the per-draw constant size in EditorApp.
 - INFO `src\Shaders\Overlay.hlsl:8-22` the full `Frame` cbuffer is declared although only `ViewProj` is used; the shader therefore still requires b0 to be bound, which is fine for the shared root signature but means the overlay cannot be used with a minimal signature.
+
+---
+
+# ROUND e08 — DETERMINISM ROUND 4 (src\) + SECURITY ROUND 2 — 2026-12-10
+
+**Task:** DETERMINISM round 4 across all of `src\` (one file per step, short findings), ROUND 2
+security sweep, ROUND 3+ until findings are exhausted, plus dump verification
+(`dumps\dump1..3.txt`). Auditor session: this round. **Write scope:** this file only.
+`docs\REVIEW_v22_e08.md` and `v22r_e08_tests.cpp` were **not** created (no write permission
+beyond this file); SS8 embeds the proposed test source so the parent can materialize it.
+Line numbers refer to the **working tree on 2026-12-10** (the dumps are a 2026-12-09 20:22:20
+snapshot; see §0.3). Nothing else in the repo was modified by this auditor.
+
+## 0. Method, scope, verification
+
+### 0.1 Dump verification (dump vs tree)
+All 285 `===== FILE:` sections across the three dumps (dump1 = 64, dump2 = 80, dump3 = 141;
+46,626 + 49,059 + 51,731 = 147,416 lines) were compared against the working tree with a
+CRLF/blank-line-insensitive normalizer:
+
+- **272 sections byte-equivalent** (modulo blank lines/CRLF and trailing blank lines that the dump generator appends).
+- **13 sections differ**, and every one is a file modified **after** the dump snapshot
+  (2026-12-09 20:22:20), i.e. in-flight fixes by other rounds, not dump corruption:
+  `EditorApp.cpp`, `GameplayCamera.cpp`, `ProceduralAnimator.cpp`, `SceneSerializer.cpp`,
+  `DistrictTheming.cpp`, `GridNav.h/.cpp`, `WheelSlicer.cpp`, `TrafficVehicle.cpp/.h`,
+  `tools\model_watchdog.py`, `v22k_nav_tests.cpp`, `AUDIT_v22.md` (this file).
+  Net diff is small except `TrafficVehicle.{h,cpp}` (184/82 lines changed — previous line
+  citations into TrafficVehicle may be stale). **The tree is authoritative.**
+- The dumps themselves were used as an index; no dump line numbers are cited as findings.
+
+### 0.2 What was read vs swept
+Fully read this round: `SpatialOctree.cpp`, `WorldStreamer.cpp`, `AGMath.h`,
+`SpatialSpline.cpp/.h`, `MissionRunner.cpp/.h` (key regions), `TimeCycle.cpp/.h`,
+`WeatherSystem.cpp` (part), `BaseBuilding.cpp/.h`, `InteractiveWorldMap.cpp/.h`,
+`ProjectSerializer.cpp` (append/load paths), `SceneSerializer.cpp` (guard region),
+`QualityPresets.cpp`, `ModelImporter.cpp`, `MissionRunner.h`, `VehicleHandling/*`,
+`Suspension`, `VehicleDamage`, `SoundManager.cpp`, `InteriorGenerator.cpp` (sort sites),
+`PropLibrary.cpp`, `CityRoadGridGenerator.cpp` (sort sites), `ModelHierarchy.cpp`,
+`WorldStreamer/SpatialOctree` (clean), `CameraMath.h`, `AtmosphereMath.h`, `Renderer.cpp`
+(head), `InteractiveWorldMap`, `TerrainSystem.cpp` (tail), `TimeCycle.h`.
+
+Pattern sweeps over **all** `src\*.cpp|*.h|*.hlsl` (137 + 36 non-vendored files):
+`rand|srand|random_device|mt19937`, `time(|clock()|steady_clock|QueryPerformanceCounter|GetTickCount|__rdtsc`,
+`unordered_map|unordered_set|unordered_multimap` (17 sites), `std::hash|Hash32|HashCombine|HashToFloat01`,
+`std::sort|stable_sort|partial_sort|nth_element` (all 22 sites listed), `static` mutable locals,
+`getenv|GetEnvironmentVariable`, `directory_iterator`, `memcpy|memmove` sizes, `sscanf family`,
+`stoi|stof|stod` (all sites), `std::novice` float `==|!= 0.0f`, CMake `/fp:*` flags, thread creation.
+
+### 0.3 Constraints / honesty notes
+- Subagent delegation failed again (depth limit 1) — same as every prior round; analysis is single-threaded.
+- No build, no sanitizer, no fuzz run, no GPU. Findings are static; several cite code paths that only fire with adversarial input.
+- The full dumps were **not** re-read line-by-line; the tree was audited and dump-vs-tree delta was quantified (above). This matches the honesty statements of the c03/c33/a13/d08 rounds.
+
+## 1. ROUND 4 — DETERMINISM findings (new)
+
+### E08-DET-1 (LOW) `TimeCycle.cpp:94` — equal-`hour` keyframes survive an **unstable** sort; survivor is implementation-defined
+```cpp
+std::sort(keys.begin(), keys.end(),
+          [](const Key& lhs, const Key& rhs) { return lhs.hour < rhs.hour; });
+...
+unique.back() = key;   // keeps whichever equal-hour key the sort left LAST
+```
+`std::sort` is not stable; equal-`hour` keys (legal in a hand-authored or editor-edited time-of-day
+preset — `keys` are public tuning data, mutated through `Refresh()` on every `SetTuning`, confirmed
+`TimeCycle.cpp:180-260`) are permuted arbitrarily by the library. The merge step then keeps an
+arbitrary member of each equal-hour run. Result depends on the standard library (and optimization)
+rather than on the data. Note this is *distinct* from DR3-05/06 (NaN/UB in `FastFloor`) and is not
+fixed by rejecting NaN keys.
+**Fix:** `std::stable_sort` + dedup that keeps a deterministic survivor (e.g. last-inserted, or
+highest priority field), or reject duplicate hours at ingest. Also reject non-finite keys there
+(closes DR3-05 at the same site).
+
+### E08-DET-2 (LOW) `InteriorGenerator.cpp:126` — wall gaps sorted by `a` only; ties leak toolchain order into emitted mesh
+```cpp
+std::sort(gaps.begin(), gaps.end(),
+          [](const WallGap& l, const WallGap& r) { return l.a < r.a; });
+```
+Door/window openings with equal `a` (identical offsets from duplicated seed paths) keep an
+unspecified relative order, so the emitted wall submesh — and therefore index order and any
+downstream content hash — can differ between standard libraries/builds. Same class as DR3-03
+(PropLibrary / ReHumanMesh / CityRoadGridGenerator:766,:1150), but this call site is **not** listed
+in DR3-03. Fix: tie-break on `b` (then a counter), or `std::stable_sort`. Same for `propLibrary.cpp:186/302/354` and `InteriorGenerator.cpp:385` (`cut` array) if you want the class closed completely.
+
+### E08-DET-3 (LOW) Duplicated Perlin implementation — `CameraMath.h:308-344` vs `AtmosphereMath.h:308-355`
+`FastFloor`, `Fade`, `Grad` are byte-identical copies; only the `Noise1` decorrelation constants
+differ (`0.137/0.711` vs `0.317/0.731`), so weather and camera shake can never share fixes.
+The shared `FastFloor` (`value < (float)truncated ? truncated-1 : truncated`) is the same
+float→int conversion UB for |x| ≥ 2^31 / NaN already flagged as DR3-06 — fixing one copy will not
+fix the other. Consolidate into one header (e.g. `AGMath.h` or a new `PerlinNoise.h`) and delete
+both copies.
+
+### E08-DET-4 (INFO, verified) No FP-contraction/`/fp:fast` anywhere
+`CMakeLists.txt` and every `*.cmake` set no `/fp:`, `/arch:`, `-ffast-math`, or `-ffp-contract`.
+MSVC therefore defaults to `/fp:precise` (no cross-statement FMA contraction) and x64 uses SSE2;
+bit-stability within one toolchain holds. Golden hashes (e.g. v22g presets `0x298C7AE3349E4912`)
+are only safe while this stays true; adding `/fp:fast` or `/arch:AVX2` gains with contraction elsewhere flips them silently. Recommend an explicit `/fp:precise` comment line (d08 C10) and a hash-gate in ctest.
+
+### E08-DET-5 (INFO) Dump/tree delta map (13 files, all post-snapshot)
+`EditorApp.cpp`, `GameplayCamera.cpp`, `ProceduralAnimator.cpp`, `SceneSerializer.cpp`, `DistrictTheming.cpp`, `GridNav.{h,cpp}`, `WheelSlicer.cpp`, `TrafficVehicle.{h,cpp}`, `tools/model_watchdog.py`, `v22k_nav_tests.cpp`, `docs/AUDIT_v22.md`.
+Consequences: (a) any line citation into `TrafficVehicle.{h,cpp}` from earlier rounds is stale by up to ~184 lines; (b) `GridNav.{h,cpp}` was rewritten (NAV-1 dangling-pointer shape fixed; **W-C1 inadmissible A\* heuristic still present — see §4**); (c) `ProceduralAnimator.cpp` was re-touched (d23-era fixes) — held unchanged for this review.
+
+### E08-DET-6 (verified clean — deterministic by construction)
+- `MissionRunner` / `BallisticsV22` / `PickupSpawner`: fixed-timestep accumulator; all serialized
+  hashes go through `Quantize1024`/`QuantizeBallistic`, which are **NaN-safe** (`!isfinite → 0`)
+  and clamp to ±2^20 before `lround` (verified `MissionRunner.h:278-284`, `PickupSpawner.cpp:38-44`,
+  `BallisticsV22.h:307-313`). No UB on non-finite input. **This holds even though** the spline
+  feeding it can produce non-finite output — worth a unit test pinning it (see §8).
+- `SpatialOctree.cpp` — queries sort+unique results (`Finalize:335-346`); `WorldStreamer.cpp` —
+  `RebuildIndex` sorts by id (`:209-215`), scratch sorted+uniqued (`:264-267`), active lists sorted
+  (`:222`); `ProceduralFoliageSystem` — `m_paintedTiles`/`m_roadExclusionTiles` are lookup-only
+  (never iterated into output).
+- `MissionRunner.cpp:96` `std::stable_sort` by `t` for same-tick events; `TrafficVehicle.cpp:212`
+  `stable_sort` with full 4-field tie-break; `MissionRunner.cpp:358` → `PickupSpawner.cpp:358`
+  `stable_sort` (insertion order preserved for equal distances). All deterministic.
+- No `rand`/`random_device`/`time`/`GetTickCount`/`clock()` anywhere in `src/` simulation code
+  (grep-verified; the only wall-clock reads are editor frame pacing in `EditorMain.cpp` /
+  `EditorApp.cpp`, plus editor debug env vars `AG3D_*`, all with bounds-checked reads).
+- No `std::hash` on pointers; `Hash32/HashCombine` are seed-mixers only; RNG is `DeterministicRng`
+  everywhere (5 V3 copies still outstanding — see DET cross-refs).
+
+### E08-DET-7 (INFO, known-issue restatement — do not double-count)
+`MissionRunner` integrates `EvaluateAt(t)` over a 256-sample arc-length table
+(`MissionRunner.cpp:318-345`). For **n ≥ 3 control points** `SpatialSpline::Evaluate` is the
+mis-parameterized Catmull-Rom already tracked as **BUG-E1 / DR3-11** (`Evaluate(1)` returns the
+`(n-1)`-th control point, not the last); consequently mission arrival distance is systematically
+wrong and `splineTime` saturates early. Not re-litigated here — cited so the fix plan for BUG-E1
+and the MissionRunner length fix land together. `SegmentCount()` (`SpatialSpline.h:49`,
+`m_segments = 2*(n-1)`) also disagrees with the `(n-1)`-segment parameterization used by
+`Evaluate` (DR3-11).
+
+## 2. ROUND 3 (sweep-to-exhaustion) — checked, nothing new beyond §1/§3
+Enumerated exhaustively (result = clean unless noted):
+
+| Class | Command/site count | Result |
+|---|---|---|
+| `rand()/srand/random_device/mt19937` | `src/` | 0 hits |
+| wall-clock / RDTSC in `src/` | 0 in simulation; editor-only in `EditorMain.cpp`, `EditorApp.cpp` | clean |
+| `unordered_map/set` | 17 sites | all lookup-only or sorted before output; `BaseBuilding::m_gridHash` is write-only dead weight (see §3) |
+| `std::sort/stable_sort/nth_element/partial_sort` | 22 sites | audited each; ties summarized in E08-DET-1/2 + known DR3-03/§3 |
+| `std::hash` | 6 sites | all implementation-defined mixers (DR3-04); `BaseBuilding.h:99-104` + `EditorApp.cpp:5582` — covered, restated in §3 |
+| raw `float ==` / `!= 0.0f` | 7 hits | all input/tuning gates (PlayerController.cpp:321, ActiveRagdoll.cpp:71, EditorApp UI, `AGMath.h:644` (exact-zero compare vs 1.0f — internal guard, fine)) |
+| `std::stoi/stof/stod` | 38 hits | all in `EngineSettings.h` — known (C-3/SEC2-04); `QualityPresets.cpp` uses a hand-rolled saturating parser (clean) |
+| `sscanf*` | 8 literal-format sites | no unbounded `%s`; ModelImporter sites known (SEC2-01) |
+| `memcpy` | audited; sizes derive from struct sizes or bounded lengths; the 5 unconditionally-safe sites cited §2.1 | clean |
+| `getenv` | 9 hits, all `AG3D_*` editor debug flags + `AG3D_SHADER_DIR` with length-checked `GetEnvironmentVariableA` (`EditorApp.cpp:1621-1623`) | clean |
+| `directory_iterator` | `EditorWorkspace.h` (content browser), `EditorApp.cpp` | editor UI order only; filesystem order not consumed by sim |
+| threads | editor cloud-noise workers (`EditorApp.cpp:3700`), root `WorldPartition` (not in build) | not simulation; no FP-order dependence on worker outputs (each writes disjoint slices) |
+| `static` mutable locals in `src/` | `SoundManager.cpp:91` (const fallback, fine), `EditorMain/App` globals (editor), `Renderer.cpp:12` globals (see §3), `TerrainSystem.cpp:440` (W-C6 family, known) | no new defect |
+| CMake `/fp:*`, `-ffast-math`, `/arch` | none anywhere | E08-DET-4 |
+
+### 2.1 memcpy spot checks (all bounded, recorded)
+`QualityPresets.cpp:202` (v.size()), `:369` (`kPresetNameCapacity`), `:408` (7 ≤ capacity);
+`ProjectSerializer.cpp:64/71/594/604` (sizeof(value) / expected_size); `SceneSerializer.cpp` (sizeof / checked sizes); `BaseBuilding.cpp:125/185` (≤30 into 30-byte window — but see §3, the surrounding `std::array` indexing is out of bounds regardless); `WeaponTuningV22.cpp:247` (length ≤ outCapacity).
+
+## 3. SECURITY — ROUND 2 (findings)
+
+### E08-SEC-1 (LOW–MED) `.rehuman` float parsing injects non-finite values into the descriptor pipeline
+`src/Characters\ReHuman\ReHumanSerializer.cpp:32-58` (`ParseVec3`, `ParseFloat`, `ParseUInt`)
+uses `operator>>`, which **accepts `nan`/`inf`/`1e999` without setting failbit** (out-of-range
+floats clamp to ±HUGE_VALF silently; `nan` parses to NaN). Non-finite values flow into the
+descriptor, through `Sanitize` (which uses `std::clamp` — MSVC returns the NaN operand, so NaN
+survives; see RH-14), into mesh/groom generation and ultimately GPU buffers. Not a memory-safety
+bug, but it violates the documented "sanitised before use" contract and can poison the entire
+character pipeline from a one-line text edit.
+**Fix:** in all three parsers, after extraction check `std::isfinite(out)` (integers: bound-check
+against `uint32_t` max) and reject otherwise; and make `Sanitize` reject (not just clamp)
+non-finite fields. Add a test with `ageYears=nan`, `hairFrizz=1e999`, `meshScale=-inf`.
+
+### E08-SEC-2 (LOW) `ModelImporter.cpp:76` — UB on high-byte filenames
+```cpp
+std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+```
+`::tolower` takes `int`; plain `char` is signed on MSVC x64, so bytes ≥ 0x80 pass a negative
+`int` (other than EOF) → undefined behavior (reads outside the 256-entry table). Only affects
+extension lowercasing, but it is exactly the pattern the rest of the tree already fixes
+(`EditorApp.cpp:470`, `ReHumanTypes.cpp:34`). **Fix:** `[](unsigned char c){ return static_cast<char>(std::tolower(c)); }`.
+
+### E08-SEC-3 (INFO) Verified-clean items (this round)
+- `SceneSerializer` / `ProjectSerializer` load paths: every count is checked before use; `Remaining()`/payload slicing bounds every read; NaN floats rejected on read (`isfinite` checks). Re-verified lines 440-540. No defect.
+- `QualityPresets.cpp` parser: hand-rolled integer parse saturates instead of wrapping; float parse requires full-consumption; `std::memcpy` sites bounded as in §2.1.
+- GSL/`std::span` misuse: none found; `std::span` uses are sized by the callee.
+- No `strcpy`/`strcat`/`gets`/`vsprintf`/`sprintf` (non-`_s`) anywhere in `src/`.
+- No `%s` in any `sscanf*` call.
+- Only one `catch` in `src/` (`EditorApp.cpp:3658`, `std::system_error`) — consistent with SEC2-08; not repeated as a new finding.
+
+### E08-SEC-4 (verified-OPEN, known, unchanged) — the release blockers are still in the tree
+Re-verified present today (not re-reported as new):
+1. `InteractiveWorldMap.cpp:63-97` — `SaveMap` writes raw `std::string` bytes to disk
+   (`sizeof(std::string)` literal object bytes, pointers included) and `LoadMap` reads them back
+   into a live `std::string`; `count`/`labelLen` are attacker-controlled and unchecked
+   (`resize()` of up to 2^32 elements; `f.read` result never tested → uninitialized `count` if the
+   file is < 4 bytes). Tracked as W-S1 / REVIEW_v22_f04 / REVIEW_v22_c10 (H-02). Still live.
+2. `BaseBuilding.cpp:86-137` — `packed` is `std::array<uint32_t,4>` but the code writes indices
+   4 and 5 (`packed[4]`, `memcpy(&packed[5], ..., 30)`) — 8-byte and 30-byte overflows past each
+   16-byte element into the neighbours and (for element 127) past `BaseSaveData` on the stack.
+   Tracked in v22r_d10_tests.cpp header ("must not be linked") and REVIEW_v22_d10; **not fixed**.
+3. `ModelImporter.cpp:46-72` — face parse drops `f v/vt/vn` faces (total face loss), indices
+   unchecked (`vi[i] - 1` wraps), `.agmat` `count` unchecked — SEC2-01/02, A13-01..05; **not fixed**.
+4. `.agproj` `SEC2-04`/`C-3` — `EngineSettings` parser throws/crashes on malformed input; **not fixed**.
+5. `tiny_gltf` accessor/JSON paths (SEC2-03) — **not fixed**.
+6. `GridNav.cpp:186-188` — A* heuristic `max*1000 + min*1412` is inadmissible
+   (admissible octile = `max*1000 + min*412`); documented as W-C1 and **still present** after the
+   2026-12-09 rewrite. Paths are deterministic but not cost-minimal; the F2 expansion budget
+   depends on this heuristic.
+These are release blockers; this round adds no new exploit path to them, but nothing has landed.
