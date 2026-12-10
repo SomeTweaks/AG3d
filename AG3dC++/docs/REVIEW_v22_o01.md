@@ -166,3 +166,67 @@ Location: src/Characters/ReHuman/ReHumanLod.h, src/Editor/Tools/ReHumanPanel.cpp
 - Inconsistent with 33.3 ms Series S target (over-restrictive, not a breach)  
   
 Fix: Parameterize ReHuman budget per platform. 
+  
+---  
+  
+## 5. MEDIUM - Perf / Frame-Budget Risks (33.3 ms Target Not Demonstrated)  
+  
+| # | Location | Issue | Risk |  
+|----------|----------|------|------|  
+| P1 | EditorApp.cpp:11844-11882 | Every frame, every entity: rebuild world matrix, inverseWorld, conservative AABB from 8 corners - even for static entities | CPU bound |  
+  
+No automated 33.3 ms gate exists. Only CPU logs (EditorMain.cpp:1659-1673, EditorApp.cpp:11560-11578). Website/index.html:146 says vague 30-60 FPS (RDNA 2 / 3.5).  
+  
+---  
+  
+## 6. MEDIUM - Shader / Renderer Pipeline  
+  
+### SH1: v22rh/*.hlsl Are Not HLSL - src/Shaders/v22rh/*.hlsl  
+  
+Location: src/Shaders/v22rh/SkinV2.hlsl, EyeV2.hlsl, HairV2.hlsl, ClothV2.hlsl  
+- Each contains only comment block + <cstddef>  
+- dxc fails with fatal error: 'cstddef' file not found  
+- Excluded from matrix (no entry points) but will crash editor if wired via CreateShaderFromFile  
+  
+Fix: Land real HLSL or rename to .h before wiring.  
+  
+### SH2: v22fx / v22ui Shaders Compile But Unwired - src/Shaders/v22fx/, src/Shaders/v22ui/  
+  
+Location: src/Shaders/v22fx/*.hlsl, src/Shaders/v22ui/OverlayV2.hlsl  
+- 9 entry points (v22fx) + 2 (v22ui) compile green in matrix  
+- No PSO, vertex buffer, or draw calls exist in EditorApp.cpp  
+- Claimed features would not render  
+  
+Fix: Wire via checklists in docs/SHADERS_v22FX.md / docs/SHADERS_v22UI.md before claiming as shipped. 
+  
+---  
+  
+## 7. MEDIUM - Serialization / Asset Loading  
+  
+### SER1: ProjectSerializer TODO - Nine Sections Not Written - ProjectSerializer.cpp:86-95  
+  
+Location: src/Core/ProjectSerializer/ProjectSerializer.cpp  
+- Lines 86-95: Only TODO in src/  
+- Nine serialization sections (terrain chunks, model refs, interiors, map icons, buildings, road splines, vehicles, missions, audio) not written  
+- Corresponding parameters commented out at :66-74; archive.section_count = 0 at :79  
+- Saved .agproj files silently lose all scene content  
+  
+Fix: Implement the nine typed sections per docs/INTEGRATION_v22.md (Changelog v22: completed).  
+  
+### SER2: GLB/glTF Loader Accepts Malformed Assets - vendor/tinygltf/tiny_gltf.cpp  
+  
+Location: vendor/tinygltf/tiny_gltf.cpp  
+- Line 73: nlohmann::json::parse(jsonStr) with no try/catch -> unhandled exception -> terminate/DoS  
+- Lines 248,275,299,319: gltf.bufferViews[X.bufferView] where X.bufferView is int, defaults to -1, never validated -> UB  
+- Lines 258,280,304,323: vector::reserve(accessor.count) with attacker-controlled count (e.g., 0x7FFFFFFF) -> ~24 GB allocation request  
+- No componentType validation; byteOffset/byteStride not checked against bufferView.byteLength/buffer.data size  
+  
+Fix: Wrap load in try/catch; validate every index; cap totals; validate component types and offsets. 
+  
+### SER3: OBJ/AGMAT Importer Memory-Safety Defects - src/Assets/ModelImporter.cpp  
+  
+Location: src/Assets/ModelImporter.cpp  
+- Line 52: mesh.indices.push_back(vi[i] - 1); with vi[i] from strtol - vi[i] == 0 -> 0xFFFFFFFF (wrap); huge indices -> OOB in consumer  
+- Only f %d %d %d (position-only) face grammar parsed; f v/vt v/vt v/vt never matches -> textured faces silently dropped  
+- Lines 140-148: LoadAGMAT - int count; f >> count; outCtx.subMaterials.resize(static_cast<size_t>(count)); - negative count -> huge size_t -> bad_alloc/length_error  
+  
