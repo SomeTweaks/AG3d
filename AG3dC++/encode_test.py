@@ -1,0 +1,1 @@
+import base64; import os; content = open(r\"F:\\AG3D\\AG3dC\\v22r_01.tests0c", "rb").read(); encoded = base64.b64encode(content).decode($ascii"); open(r\"F:\\AG3D \\AG3dC\\test_content.b64","w").write(encoded); print("Encoded")

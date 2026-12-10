@@ -18,6 +18,7 @@
 #include "World/Map/InteractiveWorldMap.h"
 #include "Core/ProjectSerializer/ProjectSerializer.h"
 #include "Gameplay/Building/BaseBuilding.h"
+#include "Gameplay/Weapons/v22/WeaponTuningV22.h"
 
 #include <cstdio>
 #include <cstdint>
@@ -393,6 +394,44 @@ void TestBaseBuildingTruncated() {
 }
 
 // ---------------------------------------------------------------------------
+// 10. Weapon .def loader: a header-only payload must not load as "valid".
+//     DEFECT pin for C6 (WeaponTuningV22.cpp:778-781).
+// ---------------------------------------------------------------------------
+void TestWeaponDefHeaderOnly() {
+    using ag3d::gameplay::weapons::v22::WeaponArchetypeDef;
+    using ag3d::gameplay::weapons::v22::SerializeWeaponDef;
+    using ag3d::gameplay::weapons::v22::DeserializeWeaponDef;
+
+    const WeaponArchetypeDef& pistol =
+        ag3d::gameplay::weapons::v22::WeaponTable::Get(
+            ag3d::gameplay::weapons::v22::WeaponArchetypeId::Pistol);
+
+    std::string text;
+    if (!SerializeWeaponDef(pistol, text) || text.empty()) {
+        Check(false, "weapon def should serialize");
+        return;
+    }
+    // A payload that carries nothing but the magic header.
+    const std::string headerOnly(text.substr(0, text.find('\n')));
+
+    WeaponArchetypeDef restored{};
+    const bool accepted =
+        DeserializeWeaponDef(headerOnly.data(), headerOnly.size(), restored);
+    if (accepted)
+        Defect("WeaponTuningV22.cpp:778-781 accepts a header-only weapon def and "
+               "fills every field with defaults - truncated data is "
+               "indistinguishable from defaults");
+    else
+        Check(true, "weapon def rejects a payload without its mandatory keys");
+
+    // A well-formed def must round-trip.
+    WeaponArchetypeDef roundTrip{};
+    Check(DeserializeWeaponDef(text.data(), text.size(), roundTrip) &&
+              roundTrip.damage == pistol.damage &&
+              roundTrip.magazineCapacity == pistol.magazineCapacity,
+          "weapon def round-trips");
+}
+// ---------------------------------------------------------------------------
 // 9. BaseBuilding: the packed per-piece slot vs the format written into it.
 //    DEFECT pin (inherited S7 - stack buffer overrun in SaveBase).
 // ---------------------------------------------------------------------------
@@ -421,6 +460,7 @@ int main() {
     TestProjectSerializerArchive();
     TestBaseBuildingTruncated();
     TestBaseBuildingPieceSlotCapacity();
+    TestWeaponDefHeaderOnly();
 
     std::printf("v22r_r02: %d checks, %d FAIL, %d DEFECT\n",
                 g_checks, g_failures, g_defects);
@@ -431,6 +471,8 @@ int main() {
     std::printf("v22r_r02: OK (defects are known, see docs\\REVIEW_v22_r02.md)\n");
     return 0;
 }
+
+
 
 
 

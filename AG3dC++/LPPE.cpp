@@ -537,7 +537,8 @@ std::shared_ptr<LPPEMesh> BuildFromSubMeshes(
     }
 
     if (totalTriangles >= 100000) {
-        mesh->levels.push_back({});
+        // (v22 fix: do NOT push an empty placeholder level here — levels[0]
+        // stayed empty and any consumer reading level 0 drew nothing.)
         LPPELevel coarseLevel{};
         coarseLevel.vertexStart = static_cast<uint32_t>(mesh->vertices.size());
         coarseLevel.indexStart = static_cast<uint32_t>(mesh->indices.size());

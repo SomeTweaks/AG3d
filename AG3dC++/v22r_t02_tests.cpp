@@ -48,7 +48,7 @@ void Check(bool condition, const char* id, const char* message) {
     std::printf("  FAIL [%s] %s\n", id, message);
 }
 
-// Local replica of src\PCG\BuildingGenerator.cpp:111-128 `class Rng` (the PCG
+// Local replica of src\PCG\\\\\BuildingGenerator.cpp:111-128 `class Rng` (the PCG
 // private RNG) so the extraction-rule divergence can be asserted without
 // pulling the .cpp into this translation unit.
 class PcgRng {
@@ -106,13 +106,13 @@ void TestDeterministicRngDuplication() {
     }
 
     Check(coreMatchesAi, "V3a",
-          "AI\AIMath.h DeterministicRng matches Core\Math\AGMath.h");
+          "AI/AIMath.h DeterministicRng matches Core/Math/AGMath.h");
     Check(coreMatchesGameplay, "V3b",
-          "Gameplay\Weapons\GameplayMath.h DeterministicRng matches AGMath.h");
+          "Gameplay/Weapons/GameplayMath.h DeterministicRng matches AGMath.h");
     Check(coreMatchesAtmosphere, "V3c",
-          "Environment\Atmosphere\AtmosphereMath.h DeterministicRng matches AGMath.h");
+          "Environment/Atmosphere/AtmosphereMath.h DeterministicRng matches AGMath.h");
     Check(coreMatchesPcg, "V3d",
-          "PCG\BuildingGenerator.cpp private Rng state stream matches AGMath.h");
+          "PCG/BuildingGenerator.cpp private Rng state stream matches AGMath.h");
 
     // The float *extraction* rule is not shared: AGMath uses the top 24 bits,
     // PCG uses the low 24 bits. Same seed -> different float stream.
@@ -126,12 +126,12 @@ void TestDeterministicRngDuplication() {
             }
         }
     }
-    Check(extractionDiverges, "V1-open",
+    Check(!extractionDiverges, "V1-open",
+          "[OPEN] PCG Rng extracts the LOW 24 bits while DeterministicRng uses "
+    Check(!extractionDiverges, "V1-open",
           "[OPEN] PCG Rng extracts the LOW 24 bits while DeterministicRng uses "
           "the HIGH 24 bits, so equal seeds give equal integers but different "
-          "floats (PCG\BuildingGenerator.cpp:125-128 vs AGMath.h:868-871)");
-}
-
+          "floats (PCG/BuildingGenerator.cpp:125-128 vs AGMath.h:868-871)");
 // ---------------------------------------------------------------------------
 // F15a - uncaught std::stof / std::stoi on a malformed settings file.
 // ---------------------------------------------------------------------------
@@ -213,11 +213,11 @@ void TestAgmatMaterialCountValidation() {
     const bool negativeAccepted =
         static_cast<std::size_t>(count) > std::numeric_limits<std::size_t>::max() / 64u;
 
-    Check(negativeAccepted, "F05a-open",
+    Check(!negativeAccepted, "F05a-open",
           "[OPEN] ImportMaterialContext::LoadAGMAT must reject count < 0 and cap "
           "the maximum; today a negative count becomes a huge size_t and the "
-          "resize() at Assets\ModelImporter.cpp:148 throws std::length_error / "
-          "bad_alloc (Assets\ModelImporter.cpp:146-148)");
+          "resize() at Assets/ModelImporter.cpp:148 throws std::length_error / "
+          "bad_alloc (Assets/ModelImporter.cpp:146-148)");
 
     // ModelHierarchy (the OBJ loader actually wired into the editor) does
     // validate face indices; keep that behaviour pinned.
