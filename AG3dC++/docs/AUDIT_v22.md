@@ -1,4 +1,4 @@
-﻿# AG3D v22 Audit Report — Round 22 (AUDIT_v22)
+# AG3D v22 Audit Report — Round 22 (AUDIT_v22)
 
 
 **Scope:** C++20 / D3D12 engine audit. Dumps 1–3 read in full. EDITOR round 7 completed.
@@ -966,3 +966,115 @@ origin. (Related: `:133` requires the full `v/vt/vn` triple, so a UV-less
 `f 1//3` line is skipped entirely and such meshes fail to load.)
 **Fix:** resolve negative indices (`idx + positions.size() + 1`), reject out-of-range
 indices with an error return, and accept the `v//vn` / `v` face forms.
+---
+
+## ROUND 3 ADDENDUM — fix order & citation corrections
+
+**Corrections to citations in Round 3 (do not re-file):**
+- `MapIcon` is declared at `F:\AG3D\AG3dC++\src\World\Map\InteractiveWorldMap.h:73-79`
+  (S-08's citation of `:76-82` was off by three lines; the struct has
+  `sizeof == 88` on MSVC x64: 4B enum + 4B pad + 32B string + 12B Vector3 + 4B pad
+  + 32B string + 4B float, so the `:89` `resize(count)` DoS arithmetic in S-07 stands).
+
+**Round 3 items folded into the ranked order:**
+
+| # | Finding | Where | Severity | Effort | Why |
+|---|---------|-------|----------|--------|-----|
+| 1a | S-07 unvalidated `count` / `labelLen` | `src\World\Map\InteractiveWorldMap.cpp:88-94` | HIGH (DoS/crash from 16 bytes) | 2 h | Trivial exploit, one-file fix, reuse the `SceneSerializer` bounds pattern. |
+| 1b | X-05 `DebugLineBatcher` illegal map + OOB write | `src\Renderer\DebugLineBatcher.cpp:84,92,110,113` | HIGH (once wired) | 1 day or delete | Dead code today; fix or delete before anyone wires it up. |
+| 1c | S-08/S-09 map persistence truthfulness + wire format | `InteractiveWorldMap.cpp:81,90-108` | MED | 3 h | Silently corrupting maps is worse than a loud failure. |
+| 2 | R3-01 OBJ relative indices | `src\Characters\ReHuman\ReHumanMesh.cpp:144-154` | MED | 2 h | Every Blender-authored base mesh silently collapses. |
+
+**Round 3 files to modify (exact paths):**
+1. `F:\AG3D\AG3dC++\src\World\Map\InteractiveWorldMap.cpp` (+ `.h:73-79`) — S-07, S-08, S-09
+2. `F:\AG3D\AG3dC++\src\Renderer\DebugLineBatcher.cpp` — X-05 (or delete + drop from any future target)
+3. `F:\AG3D\AG3dC++\src\Characters\ReHuman\ReHumanMesh.cpp` — R3-01
+
+**Round 3 additions to the verification checklist:**
+- [ ] `.agmap` with `count = 0xFFFFFFFF` / `0x01000000` / `labelLen = 0xFFFFFFFF`: all
+  rejected with `LoadMap == false` and no exception (S-07).
+- [ ] Truncated `.agmap` (header + half an icon): `LoadMap == false`, `m_icons` empty (S-08).
+- [ ] `.agmap` round-trip: save -> load -> byte-identical for 10 k icons; magic/version
+  mismatch rejected (S-09).
+- [ ] A `f -1/-1/-1` OBJ loads with the correct (non-origin) face positions (R3-01).
+- [ ] `DebugLineBatcher`: D3D12 debug layer clean over 100 k `AddLine` + `Submit`;
+  either fixed per X-05 or the file is deleted and absent from every target.
+
+---
+
+## FINAL SUMMARY
+
+**Total findings this audit: 41** (19 PERF `P-*`, 5 correctness `C-*`, 2 determinism
+`D-*`, 5 dead/non-compiling `X-*`, 9 security `S-*`, 1 Round-3 correctness `R3-*`;
+plus 7 explicitly cleared non-findings).
+
+*Highest-severity, lowest-effort cluster (do first):*
+1. `src\Renderer\Renderer.cpp:18,74` — one-line `resize` removes an unconditional
+   start-up null write.
+2. `src\World\Map\InteractiveWorldMap.cpp:88-94` — two `count` caps remove a
+   16-byte-file DoS.
+3. `src\Core\ProjectSerializer\ProjectSerializer.cpp:404-411` — validate `size`/`data`
+   before `resize` to remove the heap-overflow primitive.
+4. `src\Editor\EditorApp.cpp:11754` + `:11750` — read the pose by reference; removes a
+   per-character per-frame struct copy.
+
+**Explicitly cleared** (recorded so nobody re-files them): `LPPE::SelectLevel`'s
+missing `break`, `LPPE::AppendClusters`' recursion depth, `EditorMain`'s
+`frameIndex` guard, `BuildingGenerator`'s RNG stream compatibility, the
+`EditorApp.cpp:13670` `std::find`, the `TerrainSystem` brush `sqrt`, and the
+`textureCache["__white"]` short-circuit.
+
+**Not touched:** no source file was modified by this audit. The only file written is
+`F:\AG3D\AG3dC++\docs\AUDIT_v22.md`.
+
+*End of audit append.*### 8.1.24 v22fx\ParticleV2.hlsl (212 lines) - v22 particles - FINDINGS
+- MEDIUM `src\Shaders\v22fx\ParticleV2.hlsl:146-149` `normalize(cross(worldUp, viewDir))` is evaluated **before** the degeneracy test at L147 - when the camera looks straight up/down the cross product is the zero vector, `normalize` returns NaN and the fallback never fires; the fallback path itself then produces `up = normalize(cross(viewDir, right)) = NaN` as well, so the whole billboard degenerates. **CARRIRED (prior N-06)**.
+- MEDIUM `src\Shaders\v22fx\ParticleV2.hlsl:67,168` the shader advertises soft particles ("`float depth : TEXCOORD4; // for soft particles`", `output.depth = output.sv.z / output.sv.w`) but **no scene-depth texture is bound anywhere in the file** and `input.depth` is never read by any shader in the tree (verified by grep: zero hits for `input.depth`). The advertised feature cannot work - the depth varying is dead. Either bind the depth buffer and implement the fade, or delete the varying and the claim.
+- LOW `src\Shaders\v22fx\ParticleV2.hlsl:217-219` the particle fog uses `HeightFog(...FogParams.y, FogParams.z)` but ignores `FogParams.w` (the global fog amount) and hard-codes `*0.5f` - particles fog differently from every other surface.
+- LOW `src\Shaders\v22fx\ParticleV2.hlsl:152-157` the six quad corners are rebuilt from `SV_VertexID % 6` - correct, but the array is a function-local `float2[6]` indexed dynamically (scratch memory).
+- INFO `src\Shaders\v22fx\ParticleV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.25 v22fx\ExplosionV2.hlsl (255 lines) - v22 explosion - FINDINGS
+- MEDIUM `src\Shaders\v22fx\ExplosionV2.hlsl:139-141` same `normalize(cross(...))`-before-check defect as the other v22fx billboards (**N-06**).
+- MEDIUM `src\Shaders\v22fx\ExplosionV2.hlsl:260` `HeightFog(...)` without `FogParams.w` - the same fog-amount inconsistency as `ParticleV2`.
+- LOW `src\Shaders\v22fx\ExplosionV2.hlsl` the `Extra2.w` heat-haze strength has no consumer: no distortion pass exists in the tree, so the value is uploaded and ignored (same as `MuzzleFlashV2`).
+- INFO `src\Shaders\v22fx\ExplosionV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.26 v22fx\MuzzleFlashV2.hlsl (256 lines) - v22 muzzle flash - FINDINGS
+- MEDIUM `src\Shaders\v22fx\MuzzleFlashV2.hlsl:155-157,184-185` the same `normalize(cross(...))`-before-check defect; at L184-185 the fallback `normalize(cross(float3(0,1,0), dir))` is itself unguarded (**N-06**).
+- LOW `src\Shaders\v22fx\MuzzleFlashV2.hlsl:256` fog without `FogParams.w`.
+- INFO `src\Shaders\v22fx\MuzzleFlashV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.27 v22rh\SkinV2.hlsl (376 lines) - v22 character skin - FINDINGS
+- MEDIUM `src\Shaders\v22rh\SkinV2.hlsl:109-112` `BoneMatrices[input.blendIndices.*]` with **no clamp** against the 64-entry array (**CARRIRED M3**).
+- MEDIUM `src\Shaders\v22rh\SkinV2.hlsl:55,420-421` this file **documents the real `SkyParams` layout** (`x=intensity, y=underwater, z=water exists, w=cloud coverage`) and applies `HeightFog` - it is the contract reference for the whole shader set.
+- LOW `src\Shaders\v22rh\SkinV2.hlsl` 459 lines differ from `ReHumanSkin.hlsl` (426 vs 347) - a third maintenance fork.
+- INFO `src\Shaders\v22rh\SkinV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.28 v22rh\HairV2.hlsl (311 lines) - v22 character hair - FINDINGS
+- HIGH **the semantic contract is real and the live shader does not implement it** (see 8.6.1 for the full chain): `src\Shaders\v22rh\HairV2.hlsl:23,70,234-237` defines `Extra2.z` as the **strand thickness in microns** (35..140) and maps it to a card coverage, while the shader the editor actually loads (`ReHumanHair.hlsl:29,108-110`) treats the same slot as an **alpha cutoff** - with the uploaded value of 70 (default `ReHumanTypes.h:191`) **every hair fragment is discarded**. This file is the one that implements the documented behaviour and it is never loaded.
+- MEDIUM `src\Shaders\v22rh\HairV2.hlsl:117-120` unclamped `BoneMatrices[blendIndices.*]` (**M3**).
+- MEDIUM `src\Shaders\v22rh\HairV2.hlsl:252` `normalize(cross(normal, strand))` - the strand tangent can be parallel to the normal, giving a NaN bitangent (the same defect family as N-06 but not flagged by it).
+- LOW `src\Shaders\v22rh\HairV2.hlsl` 355 lines differ from `ReHumanHair.hlsl` (353 vs 182).
+- INFO `src\Shaders\v22rh\HairV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.29 v22rh\EyeV2.hlsl (316 lines) - v22 character eye - FINDINGS
+- MEDIUM `src\Shaders\v22rh\EyeV2.hlsl:120-123` unclamped `BoneMatrices[blendIndices.*]` (**M3**).
+- MEDIUM `src\Shaders\v22rh\EyeV2.hlsl:293` `pow((ior - 1.0f) / (ior + 1.0f), 2.0f)` - safe (the base is positive for any sane IOR), but `ior` comes from `Extra2.w` which is not clamped: `ior <= -1` or `ior == -1` makes the base negative/undefined -> NaN. Clamp `ior` to [1.0, 2.5].
+- LOW `src\Shaders\v22rh\EyeV2.hlsl` 394 lines differ from `ReHumanEye.hlsl` (354 vs 194).
+- INFO `src\Shaders\v22rh\EyeV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.30 v22rh\ClothV2.hlsl (361 lines) - v22 character cloth - FINDINGS
+- MEDIUM `src\Shaders\v22rh\ClothV2.hlsl:111-114` unclamped `BoneMatrices[blendIndices.*]` (**M3**).
+- LOW `src\Shaders\v22rh\ClothV2.hlsl` 382 lines differ from `ReHumanCloth.hlsl` (410 vs 270); the v22 file adds the weave LOD that the legacy file lacks (8.1.17).
+- INFO `src\Shaders\v22rh\ClothV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.31 v22ui\OverlayV2.hlsl (331 lines) - v22 editor overlay - FINDINGS
+- MEDIUM `src\Shaders\v22ui\OverlayV2.hlsl:18-38` the shader owns a **completely different `b0` layout** (`OverlayV2CB`, 208+ bytes: 7 float4 + 4 uint + 4 float) than the engine `FrameCB` - binding it through the shared root signature would silently corrupt every later pass that expects `FrameCB` at b0. It therefore needs its own root signature and PSOs; `docs\INTEGRATION_v22.md` says so, but no C++ does it (8.3.1).
+- MEDIUM `src\Shaders\v22ui\OverlayV2.hlsl:77-79` `SceneDepth` (t0) and `LabelAtlas` (t1) are declared unconditionally while the comment says "bind only when the matching flag is enabled" - D3D12 has no optional descriptor slots: either the root signature always declares t1 (and a dummy must be bound) or the shader must not reference it. The flag-gated design as written cannot be implemented.
+- LOW `src\Shaders\v22ui\OverlayV2.hlsl:69` `OVERLAY_V2_FLAG_DEPTH_REVERSED` exists for a reverse-Z scene; the engine is forward-Z (8.4.2) so the flag must stay 0 - document it next to the flag.
+- INFO `src\Shaders\v22ui\OverlayV2.hlsl` **dead code at runtime** (8.3.1).
+
+### 8.1.32 src\Shaders\SkyShaderSource.h (656 lines) - GENERATED copy of AtmosphereSky.hlsl - FINDINGS
+- LOW `src\Shaders\SkyShaderSource.h:9` `kSkyShaderSource` is a generated copy of `AtmosphereSky.hlsl` (`tools\sync_sky_shader.py`), but `src\Editor\EditorApp.cpp:51` only **includes** it - the editor compiles the shader from the file on disk (`CreateShaderFromFile("AtmosphereSky.hlsl", ...)` at L2604-2608), and `kSkyShaderSource` has **no consumer**. The generated copy is 656 lines of maintenance surface with no reader; the header comment at `EditorApp.cpp:2600-2602` explains that it was the *old* mechanism. Either delete the header (and the include) or restore it as the single source of truth.
+- INFO the generated copy is byte-identical to the shader as of the last sync (the embedded header block still shows the **stale** feature list "56-step ... Six sunward extinction samples" and "ACES filmic tonemapping", i.e. the file it mirrors is itself stale - see 8.1.9).

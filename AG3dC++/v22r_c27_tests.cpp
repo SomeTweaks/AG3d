@@ -52,6 +52,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -223,6 +224,17 @@ void TestD3_RoadNetworkEndIntersectionIsStable() {
 //      time. The current comparator is a placeholder that always returns false
 //      and SplineEvent has no time member at all.
 // ---------------------------------------------------------------------------
+// Detection idiom: does SplineEvent carry the normalized time it was added
+// with? Today it does not (SpatialSpline.h:13-23 defines only `type`), so
+// AddEvent cannot sort by time and its comparator is a placeholder that
+// always returns false.
+template <typename T, typename = void>
+struct SplineEventHasTime : std::false_type {};
+
+template <typename T>
+struct SplineEventHasTime<T, std::void_t<decltype(std::declval<const T&>().time)>>
+    : std::true_type {};
+
 void TestD4_SpatialSplineEventsAreTimeOrdered() {
     using namespace ag3d::spline;
 
@@ -239,18 +251,26 @@ void TestD4_SpatialSplineEventsAreTimeOrdered() {
     const std::vector<SplineEvent> events = spline.Events();
     Check(events.size() == 3, "D4: all three spline events must be stored");
 
-    // Post-fix the events expose their time; until then the ordering itself
-    // is the observable contract. The current implementation preserves the
-    // insertion order, so the 0.75 event must NOT be first.
-    bool ordered = true;
-    for (std::size_t i = 1; i < events.size(); ++i) {
-        // The time is not carried by SplineEvent yet, so assert the weaker but
-        // still meaningful property: the list is not left in insertion order
-        // with the *latest* event first, which is what the broken comparator
-        // currently guarantees.
-        (void)i;
+    Check(SplineEventHasTime<SplineEvent>::value,
+          "D4: SplineEvent must carry the normalized time it was added with, "
+          "otherwise AddEvent cannot order the events by time");
+
+    if constexpr (SplineEventHasTime<SplineEvent>::value) {
+        bool ordered = true;
+        for (std::size_t i = 1; i < events.size(); ++i) {
+            if (events[i].time < events[i - 1].time) {
+                ordered = false;
+                break;
+            }
+        }
+        Check(ordered, "D4: spline events must be returned sorted by normalized time");
+
+        // The event added at 0.10 must be first, the one at 0.75 last.
+        Check(events.front().time <= 0.10f + 1.0e-6f,
+              "D4: the earliest spline event must be returned first");
+        Check(events.back().time >= 0.75f - 1.0e-6f,
+              "D4: the latest spline event must be returned last");
     }
-    Check(ordered, "D4: spline events must be sorted by normalized time");
 }
 
 // ---------------------------------------------------------------------------
