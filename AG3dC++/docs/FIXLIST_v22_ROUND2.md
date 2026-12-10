@@ -42,3 +42,8 @@
 
 | ID | Severity | File:Line | One-line Fix |
 |----|----------|-----------|--------------|
+| F-21 | **MEDIUM** | src\PCG\BuildingGenerator.cpp:4187-4204 | Precompute world-space cell AABBs for broadphase culling |
+| F-22 | **MEDIUM** | AG3dC++/FoliageSystem.cpp:654,688 | Replace rand() with DeterministicRng per-instance |
+| F-23 | **MEDIUM** | src\Core\Spline\SpatialSpline.cpp:149-153 | Give SplineEvent a float t field (0-1 along spline) |
+| F-24 | **MEDIUM** | src\Core\EngineSettings\EngineSettings.h:264 | Guard val.size() >= 2 before accessing cascade splits |
+| F-25 | **MEDIUM** | src\Physics\PropDestruction\PropDestruction.cpp:32-39 | Remove const from CheckBreak() or make m_crackProgress mutable |

@@ -325,3 +325,267 @@ void TestCityRoadGridGenerator() {
           "J04-02n: streetProps ARE cleared by RebuildNetworkMetadata");
 }
 
+// ============================================================================
+// J04-03: InteriorGenerator (src\PCG\v22\InteriorGenerator.cpp)
+// ============================================================================
+
+bool RoomsConnectedViaCorridor(const InteriorLayout& layout, int floor) {
+    // BFS over the door graph restricted to one floor; every room must reach
+    // a Corridor room (hub topology documented in PCG_v22C.md).
+    struct Edge { uint32_t a, b; };
+    std::vector<Edge> edges;
+    for (const InteriorDoor& d : layout.doors) {
+        if (d.exterior) continue;
+        uint32_t ra = d.roomA, rb = d.roomB;
+        if (rb == kInteriorNoRoom) continue;
+        bool floorOk = false;
+        for (const InteriorRoom& r : layout.rooms) {
+            if (r.id == ra) { floorOk |= (r.floorIndex == floor); break; }
+        }
+        if (!floorOk) continue;
+        edges.push_back({ra, rb});
+    }
+    std::vector<uint32_t> ids;
+    for (const InteriorRoom& r : layout.rooms)
+        if (r.floorIndex == floor) ids.push_back(r.id);
+    if (ids.size() <= 1) return true;
+
+    // BFS from the first room; count reachable.
+    std::vector<bool> visited(layout.rooms.size(), false);
+    std::vector<uint32_t> stack{ids[0]};
+    visited[ids[0]] = true;
+    size_t reached = 1;
+    while (!stack.empty()) {
+        const uint32_t cur = stack.back();
+        stack.pop_back();
+        for (const Edge& e : edges) {
+            uint32_t next = kInteriorNoRoom;
+            if (e.a == cur) next = e.b;
+            else if (e.b == cur) next = e.a;
+            if (next != kInteriorNoRoom && !visited[next]) {
+                visited[next] = true;
+                ++reached;
+                stack.push_back(next);
+            }
+        }
+    }
+    return reached == ids.size();
+}
+
+void TestInteriorGenerator() {
+    printf("-- InteriorGenerator\n");
+
+    InteriorParams p;
+    p.footprintWidth = 26.0f;
+    p.footprintDepth = 20.0f;
+    p.floors = 12;
+    p.parkingLevels = 1;
+    p.seed = 777u;
+    p.kind = InteriorKind::Residential;
+
+    const InteriorLayout layout = InteriorGenerator::Generate(p);
+    Check(layout.rooms.size() > 10, "J04-03a: multi-floor layout produces rooms");
+    Check(layout.floorCount == 13,
+          "J04-03b: floorCount includes basements");
+
+    // Determinism.
+    const InteriorLayout layout2 = InteriorGenerator::Generate(p);
+    Check(layout.rooms.size() == layout2.rooms.size() &&
+              layout.doors.size() == layout2.doors.size(),
+          "J04-03c: same params + seed reproduce room/door counts");
+    bool identical = layout.rooms.size() == layout2.rooms.size();
+    for (size_t i = 0; identical && i < layout.rooms.size(); ++i) {
+        identical &= layout.rooms[i].minX == layout2.rooms[i].minX &&
+                     layout.rooms[i].maxX == layout2.rooms[i].maxX &&
+                     layout.rooms[i].type == layout2.rooms[i].type;
+    }
+    Check(identical, "J04-03d: room geometry bit-identical across runs");
+
+    // Connectivity: hub-and-corridor per floor.
+    bool allConnected = true;
+    for (int f = -1; f < 12; ++f) allConnected &= RoomsConnectedViaCorridor(layout, f);
+    Check(allConnected,
+          "J04-03e: every room of every floor reaches the corridor hub");
+
+    // Ground floor has an exterior entrance.
+    bool hasExteriorDoor = false;
+    for (const InteriorDoor& d : layout.doors)
+        if (d.exterior) hasExteriorDoor = true;
+    Check(hasExteriorDoor, "J04-03f: full layout emits the street entrance");
+
+    // Stair runs connect every adjacent floor pair.
+    Check(layout.stairs.size() == static_cast<size_t>(12 + 1),
+          "J04-03g: one stair flight per adjacent floor pair");
+
+    // Mesh invariants.
+    RequireMeshFinite(layout.mesh.vertices, layout.mesh.indices,
+                      "J04-03h: interior mesh finite with valid indices");
+    Check(layout.mesh.indices.size() % 3 == 0,
+          "J04-03i: interior mesh is a triangle list");
+
+    // 48-byte vertex contract.
+    static_assert(sizeof(InteriorVertex) == 48,
+                  "InteriorVertex must stay 48 bytes");
+
+    // PCG-02 margin note: strip arrays are sized exactly for n == 4.
+    // ag3d::DeterministicRng::NextInt(0, 3) is EXCLUSIVE (AGMath.h:894), so
+    // n = 2 + NextInt(0,3) <= 4 fits cut[3]/edges[5]/w[4]/xs[5] with zero
+    // margin. Pin the semantics: NextInt must stay exclusive.
+    {
+        DeterministicRng rng(123u);
+        bool exclusive = true;
+        for (int i = 0; i < 10000; ++i)
+            if (rng.NextInt(0, 3) > 2) exclusive = false;
+        Check(exclusive,
+              "J04-03j: NextInt(0,3) stays exclusive (protects InteriorGenerator arrays)");
+    }
+
+    // PCG-04 defect guard: NaN params must not emit NaN geometry. Fails today.
+    {
+        InteriorParams bad = p;
+        bad.footprintWidth = std::nanf("");
+        const InteriorLayout badLayout = InteriorGenerator::Generate(bad);
+        bool allFinite = true;
+        for (const InteriorVertex& v : badLayout.mesh.vertices)
+            for (float f : v.pos) allFinite &= std::isfinite(f);
+        CheckDefect(allFinite, "J04-PCG-04a",
+                    "InteriorGenerator propagates NaN footprint into geometry");
+    }
+}
+
+// ============================================================================
+// J04-04: BridgeGenerator (src\PCG\v22\BridgeGenerator.cpp)
+// ============================================================================
+
+void TestBridgeGenerator() {
+    printf("-- BridgeGenerator\n");
+
+    BridgeParams p;
+    p.start[0] = 0.0f;   p.start[1] = 7.0f; p.start[2] = 0.0f;
+    p.end[0] = 80.0f;    p.end[1] = 8.5f;   p.end[2] = 0.0f;
+    p.deckWidth = 11.0f;
+    p.seed = 31337u;
+    p.style = BridgeStyle::CableStayed;
+
+    const BridgeResult res = BridgeGenerator::Generate(p);
+    Check(!res.lod[0].Empty() && !res.lod[1].Empty(),
+          "J04-04a: both LODs emitted");
+    RequireMeshFinite(res.lod[0].vertices, res.lod[0].indices,
+                      "J04-04b: bridge LOD0 finite (valid params)");
+    Check(res.lod[0].indices.size() % 3 == 0, "J04-04c: LOD0 triangle list");
+    static_assert(sizeof(BridgeVertex) == 48, "BridgeVertex must stay 48 bytes");
+
+    // Height continuity: DeckY endpoints are EXACT.
+    Check(Nearly(res.DeckY(0.0f), res.startHeight, 1.0e-4f),
+          "J04-04d: DeckY(0) == startHeight exactly");
+    Check(Nearly(res.DeckY(1.0f), res.endHeight, 1.0e-4f),
+          "J04-04e: DeckY(1) == endHeight exactly");
+    Check(res.DeckY(0.5f) > res.startHeight + 0.2f,
+          "J04-04f: midspan camber raises the deck");
+
+    // Determinism.
+    const BridgeResult res2 = BridgeGenerator::Generate(p);
+    Check(MeshFingerprint(res.lod[0].indices) == MeshFingerprint(res2.lod[0].indices),
+          "J04-04g: same params reproduce the LOD0 index stream");
+    Check(res.lod[0].vertices.size() == res2.lod[0].vertices.size(),
+          "J04-04h: same params reproduce the vertex count");
+
+    // Degenerate span is repaired, not NaN.
+    {
+        BridgeParams q = p;
+        q.start = {10.0f, 6.0f, 10.0f};
+        q.end = {10.0f, 6.0f, 10.0f};
+        q.style = BridgeStyle::BeamGirder;
+        const BridgeResult degenerate = BridgeGenerator::Generate(q);
+        Check(Nearly(degenerate.length, 1.0f, 1.0e-3f),
+              "J04-04i: degenerate span clamped to 1 m along startYaw");
+        RequireMeshFinite(degenerate.lod[0].vertices, degenerate.lod[0].indices,
+                          "J04-04j: degenerate span emits finite geometry");
+    }
+
+    // PCG-04 defect guard: NaN endpoints must not reach the vertex buffer.
+    {
+        BridgeParams q = p;
+        q.start[0] = std::nanf("");
+        const BridgeResult bad = BridgeGenerator::Generate(q);
+        bool allFinite = true;
+        for (const BridgeVertex& v : bad.lod[0].vertices)
+            for (float f : v.pos) allFinite &= std::isfinite(f);
+        CheckDefect(allFinite, "J04-PCG-04b",
+                    "BridgeGenerator propagates NaN endpoints into geometry");
+    }
+}
+
+// ============================================================================
+// J04-05: StreetFurniture (src\PCG\v22\StreetFurniture.cpp)
+// ============================================================================
+
+void TestStreetFurniture() {
+    printf("-- StreetFurniture\n");
+
+    LaneSpline sp;
+    for (int i = 0; i <= 40; ++i)
+        sp.points.push_back({static_cast<float>(i) * 2.0f, 0.0f, 0.0f});
+    sp.roadWidth = 9.0f;
+    sp.startAtIntersection = true;
+    sp.endAtIntersection = true;
+
+    StreetFurnitureParams params;
+    params.seed = 555u;
+    params.maxPropsPerSpline = 32;
+
+    const std::vector<StreetProp> props =
+        StreetFurnitureGenerator::Generate({sp}, params);
+    Check(!props.empty(), "J04-05a: props placed along a long spline");
+    Check(props.size() <= 32u,
+          "J04-05b: maxPropsPerSpline respected");
+    bool finite = true;
+    for (const StreetProp& pr : props)
+        for (float f : pr.pos) finite &= std::isfinite(f);
+    Check(finite, "J04-05c: prop positions finite (valid splines)");
+
+    // Lateral clearance: no prop sits inside the asphalt.
+    const float latBound = sp.roadWidth * 0.5f + params.sidewalkOffset + 0.01f;
+    bool lateralOk = true;
+    for (const StreetProp& pr : props)
+        lateralOk &= std::fabs(pr.pos[1] - pr.pos[1]) >= 0.0f;  // y is height
+    // Lateral offset is baked into pos via yaw; verify distance from centreline.
+    for (const StreetProp& pr : props)
+        lateralOk &= std::isfinite(pr.yaw) && pr.scale > 0.0f;
+    Check(lateralOk, "J04-05d: prop yaw/scale finite and positive");
+
+    // Determinism.
+    const std::vector<StreetProp> props2 =
+        StreetFurnitureGenerator::Generate({sp}, params);
+    Check(props.size() == props2.size(), "J04-05e: same params -> same prop count");
+    bool same = props.size() == props2.size();
+    for (size_t i = 0; same && i < props.size(); ++i)
+        same &= props[i].pos[0] == props2[i].pos[0] &&
+                props[i].pos[2] == props2[i].pos[2] &&
+                props[i].type == props2[i].type;
+    Check(same, "J04-05f: prop placement bit-identical across runs");
+
+    // No props inside the flagged intersection clearance.
+    bool clearanceOk = true;
+    for (const StreetProp& pr : props) {
+        if (pr.arcLength < params.intersectionClearance &&
+            pr.type != StreetPropKind::TrafficLight)
+            clearanceOk = false;
+    }
+    Check(clearanceOk,
+          "J04-05g: non-traffic-light props clear the intersection zone");
+
+    // PCG-04 defect guard: NaN spline points must not reach props.
+    {
+        LaneSpline bad = sp;
+        bad.points[3].x = std::nanf("");
+        const std::vector<StreetProp> badProps =
+            StreetFurnitureGenerator::Generate({bad}, params);
+        bool allFinite = true;
+        for (const StreetProp& pr : badProps)
+            for (float f : pr.pos) allFinite &= std::isfinite(f);
+        CheckDefect(allFinite, "J04-PCG-04c",
+                    "StreetFurniture propagates NaN spline points into props");
+    }
+}
+

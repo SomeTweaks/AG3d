@@ -682,3 +682,183 @@ ports from `hybrid_engine.cpp:5484-5541` as if it were the shipping vehicle mode
 include at namespace scope in the middle of a translation unit. Harmless, but it is the
 kind of ordering that breaks when a header starts using `std::apply`.
 **Fix:** move to the include block at `:1-12`.
+---
+
+## SECURITY ROUND 2 — THREAT MODEL: MALICIOUS / CORRUPT INPUT FILES
+
+Inputs reachable from a file dialog, a project file, a downloaded asset or a
+network package. Triaged by attackability from a *content* file (no debugger, no
+code execution).
+
+### S-01 (HIGH) `ProjectSerializer::AppendSection` resizes before it validates `size`
+**File:** `F:\AG3D\AG3dC++\src\Core\ProjectSerializer\ProjectSerializer.cpp:404-411`
+```cpp
+uint32_t AppendSection(AgprojArchive& archive, AgprojSection section,
+                       const uint8_t* data, uint32_t size) {
+    const uint32_t offset = static_cast<uint32_t>(archive.payload.size());
+    archive.payload.resize(offset + size);          // :406 — 32-bit wrap, resize before copy
+    if (size != 0) std::copy(data, data + size, archive.payload.begin() + offset);
+```
+**Attack:** a `.agproj` (or a memory-corrupted archive) with a section whose
+`size` is close to `UINT32_MAX` makes `offset + size` wrap, `resize()` to a small
+value, and then `std::copy` writes `data + size` past the end of the payload buffer.
+`data` itself is unvalidated (`nullptr` with a non-zero `size` is a straight null
+write). **Impact:** heap overflow -> controlled write primitive.
+**Fix:** take `size` as `uint64_t` (or `std::size_t`), reject
+`offset > max - size`, `data == nullptr && size != 0`, and `size > kMaxSectionBytes`
+before the `resize`; then `insert(end, data, data + size)` so a bad size cannot
+overshoot.
+
+### S-02 (MED) `AppendVector` truncates the payload to 32 bits and never checks `bytes`
+**File:** `F:\AG3D\AG3dC++\src\Core\ProjectSerializer\ProjectSerializer.cpp:387-396`
+`static_cast<uint32_t>(archive.payload.size())` (`:393`) and
+`static_cast<uint32_t>(bytes.size())` (`:395`) silently truncate once the archive
+passes 4 GiB, producing a valid-looking section table that points at the wrong
+offsets. There is no cap on the number of items either — `SaveArchive` only caps
+individual collections at `:37-40`, but the payload sum is unbounded.
+**Fix:** `uint64_t` offsets, an explicit `kMaxArchiveBytes` (e.g. 2 GiB, matching the
+`SceneSerializer` cap at `src\Core\SceneSerializer.cpp:148-167`), and a total-size
+check before the loop at `:574-582`.
+
+### S-03 (MED) `ProjectSerializer` `memcpy`s `EngineSettings` straight onto disk
+**File:** `F:\AG3D\AG3dC++\src\Core\ProjectSerializer\ProjectSerializer.cpp:591-605`
+**Impact** (carried over from the previous audit, re-verified): compiler padding bytes
+are embedded in a persisted format, no endianness handling, and any struct layout
+drift between builds silently corrupts a stale `.agproj`. `SceneSerializer` already
+implements the correct field-by-field pattern with `ValidCount`/`isfinite`/magic
+checks — reuse it here instead of a struct blob.
+
+### S-04 (INFO) `SceneSerializer` remains the reference pattern
+**File:** `F:\AG3D\AG3dC++\src\Core\SceneSerializer.cpp` (throughout)
+`ValidCount(count, kMaxEntities)` on every count, `Reader::Has/Remaining` bounds
+checks, `std::isfinite` on every float, string length capped at `kMaxStringBytes`,
+section offset/size validated against the payload size. Use it as the template for
+S-01/S-02/S-03 fixes and for any new loader (GLTF/AGMAT).
+
+### S-05 (LOW) LPPE throws on hostile mesh metadata — an unhandled exception crosses a C boundary
+**File:** `F:\AG3D\AG3dC++\LPPE.cpp:303-305`, `:439-445`, `:487-489`
+`AppendClusters` throws `std::invalid_argument` for an absurd triangle count,
+`SelectLevel` throws for non-finite/out-of-range camera values, and
+`BuildFromSubMeshes` throws for bad settings. All three are reachable from mesh
+content (index count, camera params, build settings) and none is documented as
+`noexcept`-bounded to the editor boundary; an exception escaping through the Win32
+window proc or the D3D12 callback is a hard crash, and `LPPEGpuMesh::Upload`
+(`LPPEGpuMesh.cpp`) has no try/catch either.
+**Fix:** catch at the `EditorApp` call sites (`src\Editor\EditorApp.cpp:4572`,
+`:4677`) and convert to a `Log` + `return false`; document the throwing contract on
+the three functions.
+
+### S-06 (LOW) `SpatialOctree` accepts an unvalidated `maxDepth`
+**File:** `F:\AG3D\AG3dC++\src\World\Streaming\SpatialOctree.h:44-46`,
+`F:\AG3D\AG3dC++\src\World\Streaming\SpatialOctree.cpp:43-50`
+`SetTuning` clamps `maxDepth` to `>= 1` but never clamps it above; a tuning file with
+`maxDepth = 1000` makes `CreateNode` (`:136-141`) build an unbounded number of nodes
+and `EraseIndex` (`:215-231`) recurse to that depth (stack exhaustion).
+**Fix:** clamp `maxDepth` to a sane maximum (e.g. 32) and cap total nodes; convert
+`EraseIndex`/`Query*Node` recursion to an explicit stack.
+
+---
+
+## VERIFIED NON-FINDINGS (claims that did NOT reproduce — recorded so they are not re-filed)
+
+1. **`SelectLevel` "picks the last qualifying level, not the coarsest"** — false.
+   `LPPE.cpp:450-454` picks the highest (coarsest) level that still satisfies the
+   pixel-error budget, which is the intended behaviour; the missing `break` is
+   deliberate. Only the unchecked monotonicity assumption is a defect (C-04).
+2. **`AppendClusters` has "unbounded recursion / stack overflow"** — false. The
+   recursion depth is `log2(triangleCount / triangleLimit)` (`LPPE.cpp:329-369`,
+   `triangleLimit = 128` per `LPPE.h:9`), so a 1 M-triangle mesh needs ~13 frames.
+   The real cost there is the per-cluster `unordered_map` and the `std::function`
+   indirection, both LOW.
+3. **`EditorMain::RenderFrame` has no `frameIndex < kBackBufferCount` guard** — false.
+   `frameIndex` is always refreshed from `swapchain->GetCurrentBackBufferIndex()`
+   (`src\Editor\Main\EditorMain.cpp:609`, `:823`) immediately before the
+   `allocators[frameIndex]`/`fenceValues[frameIndex]` uses (`:636-637`, `:517`, `:822`),
+   and the editor separately guards `frameIndex < kFrameCount` in
+   `src\Editor\EditorApp.cpp:12235`.
+4. **"`BuildingGenerator.cpp` uses a different RNG, so PCG breaks determinism"** —
+   false. `src\PCG\BuildingGenerator.cpp:111-140` is a duplicate, not a divergence:
+   same xorshift32 shifts, same zero-seed remap, same 24-bit float extraction. The
+   defect is the duplication and the ad-hoc seed derivations (D-01, D-02), not a
+   stream mismatch.
+5. **`std::find` at `src\Editor\EditorApp.cpp:13670` is an O(n^2) loop** — false. It
+   is a single O(n) membership test over a vector capped at
+   `kMaxCityBoundaryNodes = 512` (`:106`), executed once per frame.
+6. **`TerrainSystem` brush `sqrt` is a per-frame hotspot** — false. It runs on a
+   sculpt/brush event, not per frame; it is only worth simplifying for the reason in
+   P-18 (the call itself is on the interactive path and is trivially removable).
+7. **`textureCache["__white"]` is a null deref** — false. `count()` short-circuits
+   the `&&` (`src\Editor\EditorApp.cpp:3432`); reported only as a fragility (C-05).
+
+---
+
+## RANKED FIX ORDER
+
+| # | Finding | Where | Severity | Effort | Why this order |
+|---|---------|-------|----------|--------|----------------|
+| 1 | P-01 null write on `back_buffers[i]` | `src\Renderer\Renderer.cpp:18,74,86-92` | HIGH (crash) | 5 min | One-line `resize`; removes an unconditional start-up fault. |
+| 2 | S-01 unchecked `AppendSection` | `src\Core\ProjectSerializer\ProjectSerializer.cpp:404-411` | HIGH (heap overflow) | 1 h | Content-file-reachable write primitive. |
+| 3 | P-03 allocator reset without fence gating | `src\Renderer\Renderer.cpp:141-171` | HIGH (device removal) | 2 h | Correct pattern already exists in `EditorMain.cpp`. |
+| 4 | P-09 discarded `ReHumanPose` copy | `src\Editor\EditorApp.cpp:11750,11754` | MED | 30 min | Per-frame struct copy per character. |
+| 5 | P-08 `std::string` kind tag | `src\Editor\EditorApp.cpp:260,11735,12370,12765` | MED | 1 h | 3 string compares per entity per frame. |
+| 6 | P-05 `GetDeviceRemovedReason` x2/frame | `src\Editor\Main\EditorMain.cpp:678,779` | MED | 30 min | Driver round-trips inside the 33.3 ms budget. |
+| 7 | P-06 `Present(0,0)` without tearing flag | `src\Editor\Main\EditorMain.cpp:365,792` | MED | 30 min | Makes the "no vsync" claim in the comment real. |
+| 8 | P-11 always-loaded map walk | `src\World\Streaming\WorldStreamer.cpp:253-257` | MED | 1 h | O(registered) per update. |
+| 9 | P-13/P-14 octree duplicate insert + O(n) erase | `src\World\Streaming\SpatialOctree.cpp:159-170,198-231` | MED | 4 h | Two defects in the same structure; fix together. |
+| 10 | P-15/P-16/P-17 nav grid + cache + heuristic | `src\World\Pathfinding\v22\GridNav.cpp` | HIGH (integration) | 1 day | Currently test-only; fix before gameplay wiring. |
+| 11 | P-02/P-04 renderer globals + shutdown | `src\Renderer\Renderer.cpp:96-108,129-139` | MED | 1 h | Dangling/null globals. |
+| 12 | S-02/S-03 32-bit truncation + `memcpy` settings | `ProjectSerializer.cpp:387-396,591-605` | MED | 4 h | Format robustness. |
+| 13 | C-01 border smear in nav grid | `GridNav.cpp:50-51,69-70` | MED | 1 h | Wrong walkability at city edges. |
+| 14 | D-01 five RNG copies | 5 files | MED | 2 h | Silent desync risk once all systems are wired. |
+| 15 | X-01/X-02/X-03 delete dead roots, fix doc line refs | `FoliageSystem*`, `TerrainSystem.cpp`(root), `WorldPartition.cpp`, `hybrid_engine.cpp`, `FIXLIST_v22.md:46` | LOW-MED | 2 h | Stops future ports from mock code. |
+| 16 | C-02/C-03/C-04/C-05, P-07, P-10, P-12, P-16, P-18, P-19, S-05, S-06, X-04 | see above | LOW | 1 day | Hardening. |
+
+---
+
+## FILES TO MODIFY (exact paths)
+
+1. `F:\AG3D\AG3dC++\src\Renderer\Renderer.cpp` — P-01, P-02, P-03, P-04
+2. `F:\AG3D\AG3dC++\src\Editor\Main\EditorMain.cpp` — P-05, P-06, P-07
+3. `F:\AG3D\AG3dC++\src\Editor\EditorApp.cpp` — P-08, P-09, P-10, P-19, C-05
+4. `F:\AG3D\AG3dC++\src\World\Streaming\WorldStreamer.cpp` — P-11, P-12
+5. `F:\AG3D\AG3dC++\src\World\Streaming\SpatialOctree.cpp` (+ `.h`) — P-13, P-14, C-02, S-06
+6. `F:\AG3D\AG3dC++\src\World\Pathfinding\v22\GridNav.cpp` (+ `.h`) — P-15, P-16, P-17, C-01
+7. `F:\AG3D\AG3dC++\src\World\Terrain\TerrainSystem.cpp` — P-18
+8. `F:\AG3D\AG3dC++\LPPE.cpp` — C-04, S-05, X-04
+9. `F:\AG3D\AG3dC++\src\Core\ProjectSerializer\ProjectSerializer.cpp` — S-01, S-02, S-03, C-03
+10. `F:\AG3D\AG3dC++\src\Core\Math\AGMath.h`, `src\AI\AIMath.h`,
+    `src\Environment\Atmosphere\AtmosphereMath.h`, `src\Gameplay\Weapons\GameplayMath.h` — D-01
+11. `F:\AG3D\AG3dC++\src\PCG\BuildingGenerator.cpp` — D-02
+12. `F:\AG3D\AG3dC++\OpenWorldProject.cpp` — C-03
+13. `F:\AG3D\AG3dC++\FoliageSystem.cpp`, `FoliageSystem.h`, `TerrainSystem.cpp` (root),
+    `WorldPartition.cpp` (root), `hybrid_engine.cpp` — X-01, X-03
+14. `F:\AG3D\AG3dC++\docs\FIXLIST_v22.md`, `docs\REVIEW_v22_b12.md` — X-02
+
+## VERIFICATION CHECKLIST
+
+- [ ] `Renderer_Init` returns true and does not fault (fix P-01) — run the legacy
+  renderer behind a smoke test binary.
+- [ ] `Renderer_BeginFrame`/`EndFrame` x 10 000 with `CommandList`/allocator debug
+  layer on: no "allocator still in use" error, no device-removed (P-03).
+- [ ] `Present` path: `GetFrameStatistics().PresentCount` advances at the display
+  rate with no vsync stall (P-06); measure `presentMs` from
+  `EditorMain.cpp:802-805` before/after P-05.
+- [ ] `.agproj` with `section.size = 0xFFFFFFF0` and with `{nullptr, 4096}`: both
+  rejected, no crash (S-01). `.agproj` > 4 GiB of sections: rejected with a clear
+  message (S-02).
+- [ ] `v22k_nav_tests` unchanged golden hashes after C-01/D-02 — the nav and PCG
+  pins must not move unless the fix explicitly changes the semantics.
+- [ ] New determinism pins: `DeterministicRng{0}` state == `0x6D2B79F5u`, first 16
+  outputs identical across `AGMath`, `AIMath`, `AtmosphereMath`, `GameplayMath`,
+  `BuildingGenerator::Rng` (D-01).
+- [ ] Octree: insert a straddling AABB, assert every query returns each id exactly
+  once (P-13); 100 k Insert/Remove cycles, assert
+  `m_entries.size()` stays bounded after `Compact()` (P-14).
+- [ ] Streaming: `Update` with 100 k registered / 2 k active entities, assert the
+  per-update cost no longer scales with `registered` (P-11).
+- [ ] Regression: `tools\v22_verify.cmd` and `python tools\v22\shader_matrix.py`
+  still report 0 failures; headless run `AG3D_DEMO_CITY=1 AG3D_RAYTEST=1
+  AG3D_QUIT_AFTER=240 AG3D_SCREENSHOT=1` writes `F:\AG3D\Release\editor_log.txt`
+  with no new `ERROR:` lines.
+
+*End of Round 13 + Security Round 2 append.*
