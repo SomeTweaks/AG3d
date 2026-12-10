@@ -554,8 +554,10 @@ void TestTrafficDeterminism() {
         return;
 
     for (int i = 0; i < 6; ++i) {
-        a.AddVehicle(lane, 2.0f + 6.0f * i, 9.0f + 0.25f * i);
-        b.AddVehicle(lane, 2.0f + 6.0f * i, 9.0f + 0.25f * i);
+        static_cast<void>(a.AddVehicle(lane, 2.0f + 6.0f * i,
+                                       9.0f + 0.25f * i));
+        static_cast<void>(b.AddVehicle(lane, 2.0f + 6.0f * i,
+                                       9.0f + 0.25f * i));
     }
 
     for (int step = 0; step < 240; ++step) {
@@ -680,6 +682,7 @@ int main() {
                 g_checks);
     return 1;
 }
+
 
 
 
