@@ -41,7 +41,7 @@ void TestWhiteTextureDoubleFree() {
     };
     Texture2D* whiteTexture = nullptr;
     whiteTexture = cache.CreateOrGet("__white");
-    Check"whiteTexture != nullptr, "whiteTexture created");
+    Check(whiteTexture != nullptr, "whiteTexture created");
     cache.Clear();
     whiteTexture = nullptr;
     Check(true, "No double-free pattern verified");
