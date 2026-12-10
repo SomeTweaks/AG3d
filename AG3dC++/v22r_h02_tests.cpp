@@ -86,10 +86,11 @@ void TestDeterministicRng() {
     bool same = true;
     bool differs = false;
     for (int i = 0; i < 64; ++i) {
-        if (!Near(a.NextFloat01(), b.NextFloat01(), 0.0f)) {
+        const float value = a.NextFloat01();
+        if (!Near(value, b.NextFloat01(), 0.0f)) {
             same = false;
         }
-        if (!Near(a.NextFloat01(), c.NextFloat01(), 0.0f)) {
+        if (!Near(value, c.NextFloat01(), 0.0f)) {
             differs = true;
         }
     }
@@ -607,6 +608,8 @@ int main() {
     std::cerr << g_failures << " v22 round-8 (h02) test(s) failed.\n";
     return 1;
 }
+
+
 
 
 
