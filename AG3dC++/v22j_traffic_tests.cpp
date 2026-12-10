@@ -380,6 +380,7 @@ void TestLaneKeeping() {
     }
 
     float maxLateralError = 0.0f;
+    float maxLaneDistance = 0.0f;
     bool allFinite = true;
     for (int tick = 0; tick < 900; ++tick) {
         network.Step(1.0f / 60.0f);
@@ -390,11 +391,54 @@ void TestLaneKeeping() {
                 allFinite = false;
             }
             maxLateralError = std::max(maxLateralError, std::fabs(state.lateralError));
+            maxLaneDistance = std::max(maxLaneDistance, vehicle.DistanceToNearestLane());
         }
     }
     Check(allFinite, "all vehicle states stay finite");
     Check(maxLateralError < 0.5f, "vehicles stay inside their lane (lateral error < 0.5 m)");
-    std::cout << "  info: max lateral error = " << maxLateralError << " m\n";
+    Check(maxLaneDistance < 0.5f, "vehicles never leave the lane corridor");
+    std::cout << "  info: max lateral error = " << maxLateralError
+              << " m, max distance to a lane centre = " << maxLaneDistance << " m\n";
+}
+
+void TestNoSameLaneOverlap() {
+    Section("no same lane overlap");
+
+    const Scenario scenario = BuildRingScenario();
+    TrafficTuning tuning;
+    TrafficNetwork network(scenario.graph, tuning, 29u);
+    // A dense queue on one lane plus the circulating fleet.
+    const std::uint32_t lane = scenario.spawns.front().first;
+    for (int i = 0; i < 6; ++i) {
+        (void)network.AddVehicle(lane, 2.0f + 9.0f * static_cast<float>(i), 9.0f);
+    }
+    for (const auto& spawn : scenario.spawns) {
+        (void)network.AddVehicle(spawn.first, spawn.second + 45.0f, 8.0f);
+    }
+
+    float minSameLaneGap = 1.0e9f;
+    bool overlapped = false;
+    for (int tick = 0; tick < 1200; ++tick) {
+        network.Step(1.0f / 60.0f);
+        const auto& vehicles = network.Vehicles();
+        for (std::size_t i = 0; i < vehicles.size(); ++i) {
+            for (std::size_t j = i + 1; j < vehicles.size(); ++j) {
+                if (vehicles[i].State().lane != vehicles[j].State().lane) {
+                    continue;
+                }
+                const float dx = vehicles[i].State().position.x - vehicles[j].State().position.x;
+                const float dz = vehicles[i].State().position.z - vehicles[j].State().position.z;
+                const float gap = std::sqrt(dx * dx + dz * dz);
+                minSameLaneGap = std::min(minSameLaneGap, gap);
+                if (gap < 4.5f) {
+                    overlapped = true;
+                }
+            }
+        }
+    }
+    Check(!overlapped, "no two vehicles on the same lane ever overlap");
+    Check(minSameLaneGap >= 4.0f, "same lane vehicles keep the enforced minimum gap");
+    std::cout << "  info: min same lane gap = " << minSameLaneGap << " m\n";
 }
 
 void TestCarFollowingGap() {
@@ -402,9 +446,12 @@ void TestCarFollowingGap() {
 
     const Scenario scenario = BuildRingScenario();
     TrafficTuning tuning;
+    // The lane change is disabled here so that the test isolates the pure
+    // car following behaviour: the follower has to brake down to the speed of
+    // the leader and must never rear end it.
+    tuning.enableLaneChanges = false;
     TrafficNetwork network(scenario.graph, tuning, 11u);
-    // A slow leader and a fast follower on the same lane. The follower has to
-    // brake down to the speed of the leader and must never rear end it.
+    // A slow leader and a fast follower on the same lane.
     const std::uint32_t lane = scenario.spawns.front().first;
     (void)network.AddVehicle(lane, 40.0f, 3.0f);   // slow leader
     (void)network.AddVehicle(lane, 8.0f, 12.0f);   // fast follower
@@ -582,6 +629,7 @@ int main() {
     std::cout << "AG3D v22 traffic vehicle tests\n";
     TestDeterminismAndGoldenHash();
     TestLaneKeeping();
+    TestNoSameLaneOverlap();
     TestCarFollowingGap();
     TestIntersectionReservation();
     TestSpeedLimits();

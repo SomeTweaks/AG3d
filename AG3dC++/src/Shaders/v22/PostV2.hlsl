@@ -4,7 +4,7 @@
 
 #pragma pack_matrix(row_major)
 
-#include "AG3DCommon.hlsli"
+#include "../AG3DCommon.hlsli"
 
 cbuffer Frame : register(b0)
 {

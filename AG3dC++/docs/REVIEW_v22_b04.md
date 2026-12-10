@@ -201,10 +201,14 @@ RebuildNetworkMetadata **like streetProps**". The implementation clears
 collections are now inconsistent with each other: `streetProps` is destroyed
 (losing the dressing, B04-CR3) while `roadMarkings` survives with
 `roadIndex` / `intersectionIndex` values that point into the *pre-rebuild*
-road and intersection arrays (R2-CR3 - stale indices, verified: a marking
-with `roadIndex = 57005` / `intersectionIndex = 48879` survived a rebuild
-that left only 1 intersection). Both halves must be fixed together: clear
-both and regenerate both, or clear neither and repair the indices.
+road and intersection arrays (R2-CR3 - stale indices). **Measured** on the
+editor's own load path (`EditorApp.cpp:5888-5892` replaces `cityRoadGrid.roads`
+with the saved set and then rebuilds): after one road disappears from the
+saved set, **201 of the 1646 index-carrying markings hold a `roadIndex` that
+is now out of range**, so any consumer that dereferences
+`marking.roadIndex` into `grid.roads` reads out of bounds. Both halves must
+be fixed together: clear both and regenerate both, or clear neither and
+repair the indices.
 
 **Fix (pick one):**
 1. Make the rebuild path re-derive the dressing. Because `AddStreetProps` is
@@ -788,5 +792,6 @@ non-functional across a save/reload cycle.
 AGSC version), or delete the fields from `CityLot` and stop advertising them
 in `docs/PCG_v22D.md` - an unused, non-persisted field that silently changes
 behaviour on reload is worse than no field at all.
+
 
 

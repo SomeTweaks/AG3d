@@ -32,7 +32,6 @@
 #include <map>
 #include <optional>
 #include <sstream>
-#include <regex>
 #include <string>
 #include <vector>
 
@@ -227,10 +226,17 @@ Result T04_ValidateShadersEntriesExist(const std::string& root) {
     if (script.empty()) return {false, "tools/validate_shaders.py not found"};
     std::string missing;
     int hits = 0;
-    static const std::regex tupleRe(R"(\(\s*"([A-Za-z0-9_./-]+\.hlsl)"\s*,)",
-                                     std::regex::icase);
-    for (std::sregex_iterator it(script.begin(), script.end(), tupleRe), end; it != end; ++it) {
-        const std::string candidate = (*it)[1].str();
+    size_t scan = 0;
+    while ((scan = script.find("(\"", scan)) != std::string::npos) {
+        const size_t nameStart = scan + 2;
+        const size_t nameEnd = script.find('"', nameStart);
+        if (nameEnd == std::string::npos) { ++scan; continue; }
+        const std::string candidate = script.substr(nameStart, nameEnd - nameStart);
+        scan = nameEnd;
+        if (candidate.size() < 6) continue;
+        if (candidate.find_first_of(" \t[") != std::string::npos) continue;  // not a bare filename
+        const std::string ext = candidate.substr(candidate.size() - 5);
+        if (ext != ".hlsl") continue;
         ++hits;
         if (!FileExists(JoinPath(root, candidate))) {
             if (!missing.empty()) missing += ", ";
@@ -303,8 +309,18 @@ Result T09_DoubleTintAlpha(const std::string& root) {
     for (const char* f : files) {
         const std::string s = ReadFile(JoinPath(root, f));
         if (s.empty()) { bad += std::string(f) + " missing; "; continue; }
-        if (Contains(s, "output.col = input.col * Tint") && Contains(s, "color.a * Tint.a"))
-            bad += std::string(f) + " multiplies Tint.a twice (VS and PS); ";
+        if (s.find("output.col = input.col * Tint") == std::string::npos) continue;
+        std::istringstream lines(s);
+        std::string line;
+        while (std::getline(lines, line)) {
+            if (line.find("color.a") != std::string::npos &&
+                line.find("Tint.a") != std::string::npos) {
+                bad += std::string(f) + ": alpha scaled by Tint.a again in '";
+                bad += line.substr(0, line.find_first_of('\n'));
+                bad += "' ";
+                break;
+            }
+        }
     }
     if (!bad.empty()) return {false, bad};
     return {true, ""};

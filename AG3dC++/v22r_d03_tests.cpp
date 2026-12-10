@@ -509,19 +509,25 @@ void TestShaderTreeInvariants(const Tree& tree) {
             Check(false, name + ": shader source is not empty");
             continue;
         }
-        // Every shader that multiplies by a matrix must pin the packing.
+        // Every STANDALONE shader (one that declares its own entry point)
+        // that multiplies by a matrix must pin the packing. Shared .hlsli
+        // headers inherit the pragma from the shader that includes them.
+        bool hasEntryPoint = false;
         bool usesMatrix = false;
         for (const std::string& line : lines) {
+            if (line.find("VSMain(") != std::string::npos ||
+                line.find("PSMain(") != std::string::npos) {
+                hasEntryPoint = true;
+            }
             if (line.find("mul(") == std::string::npos) continue;
             if (line.find("ViewProj") != std::string::npos ||
                 line.find("LightViewProj") != std::string::npos ||
                 line.find("InvViewProj") != std::string::npos ||
                 line.find("World") != std::string::npos) {
                 usesMatrix = true;
-                break;
             }
         }
-        if (usesMatrix) {
+        if (hasEntryPoint && usesMatrix) {
             Check(Has(lines, "pack_matrix(row_major)"),
                   name + ": declares '#pragma pack_matrix(row_major)'");
         }

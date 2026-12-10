@@ -321,6 +321,7 @@ FabricParams GetFabricParams(uint fabricID)
             p.baseRoughness = 0.7f; p.sheenWeight = 0.25f; p.anisotropy = 0.15f;
             p.weaveVisibility = 0.6f; p.fuzzVisibility = 0.3f;
             p.specularTint = float3(1.0f, 0.95f, 0.9f);
+            break;
     }
     return p;
 }

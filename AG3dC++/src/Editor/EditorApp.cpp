@@ -1220,8 +1220,10 @@ struct EditorApp::Impl {
     std::vector<std::vector<std::array<float, 5>>> buildingImpactHistory;
     ag3d::CityParams buildingCityParams;
     ag3d::BuildingParams buildingTestParams;
-    float buildingLod0Distance = 110.0f;
-    float buildingLod1Distance = 320.0f;
+    // Tighter LOD distances: fewer high-detail blocks visible at once.
+    float buildingLod0Distance = 70.0f;
+    float buildingLod1Distance = 220.0f;
+    int buildingLodUploadsThisFrame = 0;  // per-frame budget for LOD GPU uploads
     float buildingBlastRadius = 12.0f;
     float buildingBlastImpulse = 2500.0f;
     int buildingStyleUI = 0;
@@ -2586,8 +2588,9 @@ bool EditorApp::Impl::CreatePipelines() {
                               treeShadowPS, nullptr, nullptr)) return false;
     if (!CreateShaderFromFile("RoadPBR.hlsl", "VSMain", "vs_5_0", roadVS, nullptr, nullptr)) return false;
     if (!CreateShaderFromFile("RoadPBR.hlsl", "PSMain", "ps_5_0", roadPS, nullptr, nullptr)) return false;
-    if (!CreateShaderFromFile("ProceduralWater.hlsl", "VSMain", "vs_5_0", waterVS, nullptr, nullptr)) return false;
-    if (!CreateShaderFromFile("ProceduralWater.hlsl", "PSMain", "ps_5_0", waterPS, nullptr, nullptr)) return false;
+    // v23: use the v22 water shader (Beer-Lambert + GGX glint + shore foam).
+    if (!CreateShaderFromFile("v22\\WaterV2.hlsl", "VSMain", "vs_5_0", waterVS, nullptr, nullptr)) return false;
+    if (!CreateShaderFromFile("v22\\WaterV2.hlsl", "PSMain", "ps_5_0", waterPS, nullptr, nullptr)) return false;
     if (!CreateShaderFromFile("WaterSimulation.hlsl", "VSMain", "vs_5_0",
                               waterSimVS, nullptr, nullptr)) return false;
     if (!CreateShaderFromFile("WaterSimulation.hlsl", "PSMain", "ps_5_0",
@@ -2601,11 +2604,12 @@ bool EditorApp::Impl::CreatePipelines() {
     // diverged from AtmosphereSky.hlsl - edits to the file had no effect on
     // the shader that actually ran. SkyShaderSource.h is now regenerated from
     // the file by tools/sync_sky_shader.py and kept only as a fallback.
-    if (!CreateShaderFromFile("AtmosphereSky.hlsl", "VSMain", "vs_5_0", skyVS))
+    // v23: use the v22 sky shader (horizon band, stars, richer clouds).
+    if (!CreateShaderFromFile("v22\\AtmosphereSkyV2.hlsl", "VSMain", "vs_5_0", skyVS))
         return false;
-    if (!CreateShaderFromFile("AtmosphereSky.hlsl", "PSMain", "ps_5_0", skyPS))
+    if (!CreateShaderFromFile("v22\\AtmosphereSkyV2.hlsl", "PSMain", "ps_5_0", skyPS))
         return false;
-    if (!CreateShaderFromFile("AtmosphereSky.hlsl", "PSCloud", "ps_5_0", cloudPS))
+    if (!CreateShaderFromFile("v22\\AtmosphereSkyV2.hlsl", "PSCloud", "ps_5_0", cloudPS))
         return false;
     // The half resolution cloud buffer is resolved into the scene target by a
     // separate pass that reads the cloud colour, the cloud depth and the
@@ -2621,12 +2625,13 @@ bool EditorApp::Impl::CreatePipelines() {
     // Post-processing chain.
     ComPtr<ID3DBlob> postVS, brightPS, downsamplePS, upsamplePS, compositePS,
         fxaaPS;
-    if (!CreateShaderFromFile("PostProcess.hlsl", "VSFullscreen", "vs_5_0", postVS, nullptr, nullptr)) return false;
-    if (!CreateShaderFromFile("PostProcess.hlsl", "PSBright", "ps_5_0", brightPS, nullptr, nullptr)) return false;
-    if (!CreateShaderFromFile("PostProcess.hlsl", "PSDownsample", "ps_5_0", downsamplePS, nullptr, nullptr)) return false;
-    if (!CreateShaderFromFile("PostProcess.hlsl", "PSUpsample", "ps_5_0", upsamplePS, nullptr, nullptr)) return false;
-    if (!CreateShaderFromFile("PostProcess.hlsl", "PSComposite", "ps_5_0", compositePS, nullptr, nullptr)) return false;
-    if (!CreateShaderFromFile("PostProcess.hlsl", "PSFxaa", "ps_5_0", fxaaPS, nullptr, nullptr)) return false;
+    // v23: use the v22 post chain (HBAO-lite SSAO, CAS sharpen, moon disc).
+    if (!CreateShaderFromFile("v22\\PostV2.hlsl", "VSFullscreen", "vs_5_0", postVS, nullptr, nullptr)) return false;
+    if (!CreateShaderFromFile("v22\\PostV2.hlsl", "PSBright", "ps_5_0", brightPS, nullptr, nullptr)) return false;
+    if (!CreateShaderFromFile("v22\\PostV2.hlsl", "PSDownsample", "ps_5_0", downsamplePS, nullptr, nullptr)) return false;
+    if (!CreateShaderFromFile("v22\\PostV2.hlsl", "PSUpsample", "ps_5_0", upsamplePS, nullptr, nullptr)) return false;
+    if (!CreateShaderFromFile("v22\\PostV2.hlsl", "PSComposite", "ps_5_0", compositePS, nullptr, nullptr)) return false;
+    if (!CreateShaderFromFile("v22\\PostV2.hlsl", "PSFxaa", "ps_5_0", fxaaPS, nullptr, nullptr)) return false;
 
     // ReHuman shaders
     ComPtr<ID3DBlob> rehumanSkinVS, rehumanSkinPS, rehumanEyeVS, rehumanEyePS;
@@ -11973,6 +11978,7 @@ void EditorApp::Impl::Render3D(ID3D12GraphicsCommandList* cmd,
     };
     // Reset the per-frame counters (the smoothed timings are kept).
     renderStats.drawCalls = 0;
+    buildingLodUploadsThisFrame = 0;
     renderStats.shadowDraws = 0;
     renderStats.triangles = 0;
     renderStats.terrainTriangles = 0;
@@ -12977,9 +12983,22 @@ void EditorApp::Impl::Render3D(ID3D12GraphicsCommandList* cmd,
                 buildingLod1Distance);
             BuildingGpuEntry& entry = buildingMeshes[i];
             const int lodIndex = static_cast<int>(lod);
-            if (!entry.lod[lodIndex])
+            // Budget LOD uploads per frame: CreateCommittedResource inside the
+            // render loop stalls the GPU; one upload per frame keeps 30+ FPS.
+            if (!entry.lod[lodIndex] && buildingLodUploadsThisFrame < 2) {
                 UploadBuildingLod(static_cast<uint32_t>(i), lod);
-            const std::shared_ptr<GpuMesh>& mesh = entry.lod[lodIndex];
+                ++buildingLodUploadsThisFrame;
+            }
+            std::shared_ptr<GpuMesh> mesh = entry.lod[lodIndex];
+            if (!mesh || mesh->indexCount == 0) {
+                // Fall back to any already-uploaded LOD this frame.
+                for (int fallback = lodIndex + 1; fallback < 3; ++fallback) {
+                    if (entry.lod[fallback] && entry.lod[fallback]->indexCount > 0) {
+                        mesh = entry.lod[fallback];
+                        break;
+                    }
+                }
+            }
             if (!mesh || mesh->indexCount == 0)
                 continue;
 

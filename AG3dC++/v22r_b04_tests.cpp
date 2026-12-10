@@ -373,6 +373,24 @@ int main() {
                        "benches, bins and parked cars "
                        "(CityRoadGridGenerator.cpp:1632; the editor consumes "
                        "cityRoadGrid.streetProps at EditorApp.cpp:7694)");
+            // The complementary half: roadMarkings are NOT cleared, so they
+            // keep indices into the pre-rebuild road/intersection arrays.
+            bool staleIndices = false;
+            for (const CityRoadMarking& mk : g.roadMarkings) {
+                if (mk.roadIndex != 0xffffffffu &&
+                    mk.roadIndex >= g.roads.size())
+                    staleIndices = true;
+                if (mk.intersectionIndex != 0xffffffffu &&
+                    mk.intersectionIndex >= g.intersections.size())
+                    staleIndices = true;
+            }
+            KnownIssue(staleIndices,
+                       "R2-CR3: RebuildNetworkMetadata leaves stale "
+                       "roadMarkings whose roadIndex / intersectionIndex no "
+                       "longer address the rebuilt arrays "
+                       "(CityRoadGridGenerator.cpp:1625-1633; the header "
+                       "contract at CityRoadGridGenerator.h:195-197 says "
+                       "roadMarkings are cleared like streetProps)");
         }
 
         // --- Lane dividers must sit BETWEEN lanes, not on the centreline.
@@ -874,5 +892,6 @@ int main() {
     std::cout << "v22r_b04_tests: " << g_failures << " FAILURES\n";
     return 1;
 }
+
 
 
