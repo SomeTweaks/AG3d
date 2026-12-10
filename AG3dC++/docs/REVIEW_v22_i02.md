@@ -11,7 +11,7 @@
    line number is a **live-tree** line number.
 
 **Artifacts.** Regression tests for the findings: `AG3dC++\v22r_i02_tests.cpp`
-(documenting S1..S3, A1, A5, E1). Build + run (from `F:\AG3D\AG3dC++`):
+(documenting S1, S2, S3, A1, A5, E1, L1, L2). Build + run (from `F:\AG3D\AG3dC++`):
 
 ```bat
 "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
@@ -67,13 +67,21 @@ hides the defect from `Evaluate(0/1)` tests.
 assert to `v22r_i02_tests.cpp` (already present as deviation S3).
 
 ### A1 — `SpatialOctree::Update()` leaks an entry slot per move (P3)
-`src/World/Streaming/SpatialOctree.cpp:115-130`, `:99-113`
-`Update` calls `Remove(id)` (which only flips `alive` and erases the id map
-entry) and then `Insert(updated)`, which always `push_back`s a new
-`StoredEntry`. `m_entries` therefore grows by one entry for every moved entity
-and is never compacted — for a streaming world where entities move every frame
-this is an unbounded monotonic memory leak, plus a growing `Rebuild`/`Clear`
-footprint.
+`src/World/Streaming/SpatialOctree.cpp:115-130`, `:99-113`, `:91-95`
+`Update` calls `Remove(id)` (which only flips `alive=false` and erases the id
+map entry) and then `Insert(updated)`, which always `push_back`s a new
+`StoredEntry` into `m_entries` (`:91-92`). `m_entries` therefore grows by one
+dead slot per moved entity and is never compacted — for a streaming world where
+entities move every frame this is an unbounded, monotonic memory leak, plus a
+growing `Rebuild`/`Clear`/`EraseIndex` footprint. `EraseIndex` (`:216-232`) then
+walks whole subtrees (including a `std::remove` on every node's item vector) for
+each removal.
+
+The growth is **not** observable through the public API: `Size()` returns the
+live counter `m_count` (`:77`) and `OctreeStats::entryCount` is also `m_count`
+(`:417`), so no test can see it — `v22r_i02_tests.cpp` therefore only asserts the
+behavioural half (count stays 1, the id survives, the query finds the entry at
+its new position). The memory growth itself was established by code reading.
 
 **Fix.** make `Update` reuse the existing slot: locate the index, overwrite
 `entry.bounds`, `EraseIndex` the old node membership and `InsertIndex` the new
@@ -399,3 +407,124 @@ counter.
   `src/PCG/v22{,b,c}/*`, `src/Gameplay/Weapons/v22/*`,
   `src/Core/SceneSerializer.cpp`, `src/Editor/EditorApp.cpp` (12,978 lines),
   `src/Editor/Tools/*`. These are the next round's first-party targets.
+
+---
+
+## 8. Round 4 — third pass (PCG, gameplay, AI, foliage, weapons)
+
+All line numbers are live-tree. Files read in full this round and found clean
+(no finding recorded): `src/AI/v22/TrafficVehicle.cpp`, `src/Camera/CameraEffects.cpp`,
+`src/Camera/GameplayCamera.cpp`, `src/Core/SceneSerializer.cpp`,
+`src/Gameplay/v22/PickupSpawner.cpp`, `src/World/Streaming/WorldStreamer.cpp`,
+`src/AI/Core/TaskFSM.cpp`, `src/World/Foliage/ProceduralFoliageSystem.cpp`
+(lattice perf work is correct and bounded), `src/World/Terrain/TerrainSystem.cpp`,
+`src/Gameplay/Weapons/Weapon.cpp`, `src/Gameplay/Weapons/v22/BallisticsV22.cpp`.
+
+### P1 — `PropLibrary::PlacePropsAlongSpline` pushes props past the road edge (P3)
+`src/PCG/v22c/PropLibrary.cpp:140-141`
+`lateralMag = std::max(cat.clearance, std::min(latClearance, params.maxLateralOffset))`.
+The comment above it says "capped by the road-edge bound", but `max` lets the
+catalog clearance win: for a 2 m road (`latClearance = 1.5 m`) every BusShelter /
+Planter (clearance 2.0-2.5 m) is placed 2.5 m from the centre line, i.e. in the
+opposite lane. Measured by the L1 check in `v22r_i02_tests.cpp`
+(`roadEdge=1.50 m, max lateral=2.50 m, props beyond the edge=42/287`).
+
+**Fix.** clamp instead of raising:
+`float lateralMag = std::min(cat.clearance, std::max(0.0f, std::min(latClearance, params.maxLateralOffset)));`
+and document that a clearance wider than the road is ignored (drop "at least").
+
+### P2 — fractional catalog weights delete prop types from the city (P3)
+`src/PCG/v22c/PropLibrary.cpp:121-124`
+`maxProps = std::max(1u, maxProps * static_cast<std::uint32_t>(cat.weight))`.
+Every catalog weight below 1.0 (`PalmTree 0.8`, `BusShelter 0.9`,
+`CafeUmbrella 0.9`) truncates to `0`, so `maxProps` becomes `1`; the single stray
+candidate is then removed by the O(n^2) de-dup pass at `:190-202`. Measured by
+the L2 check: types 5, 9 and 11 place **zero** props over a 200 m spline while
+the weight-1.0 types place 18-46.
+
+**Fix.** `maxProps = std::max(1u, static_cast<std::uint32_t>(std::lround(static_cast<float>(maxProps) * cat.weight)));`
+
+### P3 — `DistrictTheming::SelectArchetype` has unreachable dead code (P4)
+`src/PCG/v22b/DistrictTheming.cpp:299-309`
+An early `return static_cast<BuildingArchetype>(kArchetypeCount - 1);` at `:299`
+is followed by a duplicate "largest weight" fallback that can never run (and that
+duplicates `:277-286`). Delete it, or move the fallback before the return.
+
+### P4 — `PropDestruction` divides by an unvalidated threshold (P4)
+`src/Physics/PropDestruction/PropDestruction.cpp:32`, `:46`
+`float frac = impactForce / m_config.breakForceThreshold;` with no check that
+`breakForceThreshold > 0`. `SetConfig` (`:55-59`) accepts any caller-supplied
+config, so a zero threshold yields `inf` (the `frac > 0.0f && frac < 1.0f` guard
+then hides it, but `ApplyBendImpulse` returns `false` for a force that should
+have broken the prop — a force above the break threshold is silently ignored
+because only `frac < 1` is handled).
+
+**Fix.** guard `breakForceThreshold > kEpsilon` in `SetConfig`, and route
+`frac >= 1.0` in `ApplyBendImpulse` to a break result.
+
+### P5 — `BallisticSim` history trimming drops unconsumed events (P4)
+`src/Gameplay/Weapons/v22/BallisticsV22.cpp:417-425`
+When `m_history` exceeds `maxEvents`, the queue is trimmed by the same amount
+(`queueDrop = min(excess, m_queue.size())`), silently discarding the *oldest
+unconsumed* events. A host that drains once per frame is fine; a host that
+drains rarely (editor paused, unit test stepping 10k ticks) loses
+penetration/impact events before it ever sees them.
+
+**Fix.** cap `m_queue` independently (or document that it is a lossy ring) and
+expose `m_queue` size in the stats.
+
+### P6 — unbounded AI/perception bookkeeping (P4)
+- `src/AI/Core/Perception.cpp:110-176`: `m_memory` has no size cap; each new
+  target id adds a record that is only removed when confidence decays below
+  1e-3. A spawner that introduces unique ids every frame grows the vector, and
+  `FindMemory` (`:24-40`) is a linear scan per target per frame (O(n*m)).
+- `src/AI/Population/PopulationSpawner.cpp:213-249`: `RemoveExcess` re-scans the
+  whole entity list for every removal (O(n^2) per frame at the population cap).
+- `src/World/Foliage/ProceduralFoliageSystem.cpp:569-571`: `Paint` stores every
+  instance twice (`m_painted` + `m_paintedTiles`) and nothing reads `m_painted`.
+
+**Fix.** cap `m_memory` (LRU by confidence) or index by id; batch the population
+cull; drop `m_painted` and keep the tile map only.
+
+---
+
+## 9. Updated verification summary
+
+| Round | Files read | Findings | Tests |
+|---|---|---|---|
+| 1 (dump1) | 30+ engine regions of dump1 | S1-S4, A1-A5, D1-D5 | — |
+| 2 (dump2) | engine regions of dump2 | security addendum confirmed | — |
+| 3 (`src/` walk 1) | InteractiveWorldMap, DebugLineBatcher, VehicleHandling, GridNav | N1-N5 | — |
+| 4 (`src/` walk 2) | TrafficVehicle, CameraEffects, GameplayCamera, SceneSerializer, PickupSpawner, WorldStreamer, PopulationSpawner, Perception, TaskFSM, PropLibrary, DistrictTheming, ProceduralFoliageSystem, TerrainSystem, Weapon, BallisticsV22, PropDestruction | P1-P6 (+ L1/L2 tested) | L1, L2 |
+
+Final test run (`F:\WinTemp\opencode\v22r_i02_tests.exe`):
+
+```
+regression failures : 0
+open deviations     : 6      (S1, S2, S3, A5, L1, L2)
+E1: sizeof(EngineSettings) = 204 (BuildArchive scratch buffer = 256)
+ALL REGRESSION CHECKS PASSED
+```
+
+## 10. Fix plan (final, ordered)
+
+| # | Finding | Action |
+|---|---|---|
+| 1 | D4 (crash) | `deviceLost = true` on `ResizeBuffers` failure — 1 line |
+| 2 | A5 (gameplay) | only report `moved` when the axis actually displaced |
+| 3 | S3 (spline) | last-segment `p1 = p[last-1]`, `p0 = p[last-2]` in both functions |
+| 4 | P2 (PCG) | `lround` the weight product — restores PalmTree/BusShelter/CafeUmbrella |
+| 5 | P1 (PCG) | clamp the lateral offset to the road edge |
+| 6 | S1/S2 (spline API) | store the event time; honour `max_t` |
+| 7 | A1 (leak) | in-place `SpatialOctree::Update` (also bounds `EraseIndex` cost) |
+| 8 | E1 (data loss) | `static_assert` + `std::vector` scratch buffer for the settings payload |
+| 9 | E2 (robustness) | `SanitizeEngineSettings` on every load path |
+| 10 | A2/A3/A4 | named ray constant; `ApproxEqual` input gates; bound cone corrections |
+| 11 | N1/N2 (security) | bounds checks + length-prefixed `id` in `InteractiveWorldMap` |
+| 12 | N3 (renderer) | upload-heap vertex buffer + element indexing in `DebugLineBatcher` |
+| 13 | P3/P4/P5/P6 | dead-code removal (`SelectArchetype` tail, `RenderVisibleCells` locals, root-level legacy `FoliageSystem`/`TerrainSystem`), `<cmath>` include, key de-dup policy, PropDestruction guards, ballistic queue semantics, AI caps |
+| 14 | D4 | ring allocator -> frame-aware, log path from exe dir, VEHandler code filter |
+
+Items 1, 2 and 4 are the highest value per line changed: each is a one-to-three
+line fix that removes a crash, an unreachable gameplay branch, or three missing
+prop types from every generated city.
