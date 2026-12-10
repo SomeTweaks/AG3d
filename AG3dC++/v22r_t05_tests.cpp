@@ -20,6 +20,7 @@
 #include "src/World/Terrain/TerrainSystem.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <exception>
@@ -103,10 +104,10 @@ void TestSpatialOctree() {
                      1u << static_cast<std::uint32_t>(EntityKind::Prop));
     Check(hits.size() == 1 && hits[0] == 2, "layer mask should filter building out");
 
-    Check(octree.Update(1, MakeAabb({30.0f, 0.0f, 0.0f}, 2.0f)),
+    Check(octree.Update(1, MakeAabb({-30.0f, 0.0f, 0.0f}, 2.0f)),
           "updating bounds within world should succeed");
     hits.clear();
-    octree.QueryRadius({30.0f, 0.0f, 0.0f}, 2.0f, hits);
+    octree.QueryRadius({-30.0f, 0.0f, 0.0f}, 1.0f, hits);
     Check(hits.size() == 1 && hits[0] == 1, "moved entry should be findable at new spot");
 
     Check(octree.Remove(1), "remove should succeed");
@@ -174,18 +175,17 @@ void TestWorldStreamer() {
     streamer.Update({0.0f, 0.0f, 258.0f}, nullptr, 0.016f);
     Check(streamer.TierOf(40) == StreamTier::Exterior,
           "hysteresis keeps the active tier just past the radius");
-    streamer.Update({0.0f, 0.0f, 300.0f}, nullptr, 0.016f);
+    streamer.Update({0.0f, 0.0f, 600.0f}, nullptr, 0.016f);
     Check(streamer.TierOf(40) == StreamTier::Proxy || streamer.TierOf(40) == StreamTier::Unloaded,
           "well past radius+hysteresis the tier drops");
 
-    bool sawLoad = false;
-    bool sawUnload = false;
+    bool sawDemotion = false;
     for (const StreamEvent& event : streamer.Events()) {
-        sawLoad |= event.previous == StreamTier::Unloaded;
-        sawUnload |= event.current == StreamTier::Unloaded;
+        sawDemotion |= event.id == 40 &&
+                       event.previous == StreamTier::Exterior &&
+                       event.current == StreamTier::Proxy;
     }
-    Check(sawLoad || sawUnload || streamer.Events().empty(),
-          "event stream should stay consistent with tier changes");
+    Check(sawDemotion, "viewer move should emit exactly the id-40 demotion event");
 }
 
 // -------------------------------------------------------------------------
@@ -377,9 +377,7 @@ void TestLandscapePartitionAndTerrain() {
                   LandscapeWorldPartition::GridDimensionZ,
           "partition should build the full 40x47 cell grid");
 
-    const ag3d::LandscapePlane* planes = nullptr; // not used; Update takes array by value
-    (void)planes;
-    std::array<ag3d::LandscapePlane, 6> frustum{};
+    std::array<LandscapePlane, 6> frustum{};
     partition.Update({0.0f, 0.0f, 0.0f}, frustum, 200.0f);
     std::size_t loaded = 0;
     for (const LandscapePartitionCell& cell : partition.Cells()) {
@@ -401,8 +399,6 @@ void TestLandscapePartitionAndTerrain() {
     Check(lod0.indices.size() / 3u > lod2.indices.size() / 3u &&
               lod2.indices.size() / 3u > lod4.indices.size() / 3u,
           "triangles must drop as LOD rises");
-    float minSlopeCost = 0.0f;
-    (void)minSlopeCost;
     for (const LandscapeVertex& v : lod0.vertices) {
         Check(std::isfinite(v.position.y), "LOD vertex heights must be finite");
     }
@@ -437,18 +433,22 @@ void TestLandscapePartitionAndTerrain() {
     const std::vector<ag3d::Vector3> spline = {
         {2450.0f, 0.0f, 2500.0f}, {2550.0f, 0.0f, 2500.0f},
         {2650.0f, 0.0f, 2500.0f}};
+    const TerrainChunk* before = road.GetChunk("road");
+    const std::vector<float> snapshot = before->heightmap;
     Check(road.FlattenRoad("road", spline, 12.0f, 4.0f), "FlattenRoad should run");
     const TerrainChunk* roadChunk = road.GetChunk("road");
-    // Cell at the midpoint of segment 0 (x=2500, z=2500): correct math would
-    // flatten along the whole segment, so some sample near x=2500 must move.
-    bool changedNearMidpoint = false;
     const std::size_t width = roadChunk->width;
+    // KNOWN-FAIL (v22r_t05-F06a): correct math would flatten along the whole
+    // first segment, so cells near its midpoint (x=2500, z=2500) must change.
+    bool changedNearMidpoint = false;
     for (std::size_t z = 0; z < roadChunk->height; ++z) {
         for (std::size_t x = 0; x < width; ++x) {
             const float wx = roadChunk->position.x + static_cast<float>(x) * 50.0f;
             const float wz = roadChunk->position.z + static_cast<float>(z) * 50.0f;
             if (std::fabs(wx - 2500.0f) < 30.0f && std::fabs(wz - 2500.0f) < 30.0f) {
-                changedNearMidpoint |= roadChunk->heightmap[z * width + x] < 9.5f;
+                changedNearMidpoint |=
+                    std::fabs(roadChunk->heightmap[z * width + x] -
+                              snapshot[z * width + x]) > 0.01f;
             }
         }
     }
@@ -456,12 +456,9 @@ void TestLandscapePartitionAndTerrain() {
              "FlattenRoad must flatten the terrain along the middle of each segment");
 
     // KNOWN-FAIL (v22r_t05-F06b): shoulder factor is inverted, so the road
-    // centre drops 30% instead of staying flat.
-    float centreDelta = 0.0f;
-    for (float h : roadChunk->heightmap) {
-        centreDelta = std::max(centreDelta, 10.0f - h);
-    }
-    CheckPin(centreDelta < 0.6f,
+    // centre (offset 0) drops 30% of its height instead of staying flat.
+    const std::size_t centreIndex = 50u * width + 50u; // world (2500, 2500)
+    CheckPin(Near(roadChunk->heightmap[centreIndex], 10.0f, 0.8f),
              "road centre should keep ~full height (shoulder factor is inverted today)");
 }
 

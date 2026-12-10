@@ -186,7 +186,8 @@ static void GuardSceneRoundTrip() {
     scene.terrain.heightScale = 2.0f;
     scene.terrain.resolution = 17;
     scene.terrain.heightmap.assign(17 * 17, 0.0f);
-    scene.terrain.splatmap.assign(4 * 4, {0.5f, 0.2f, 0.3f, 1.0f});
+    // SceneSerializer.cpp:213 requires an exact 256x256 splatmap.
+    scene.terrain.splatmap.assign(256 * 256, {0.5f, 0.2f, 0.3f, 1.0f});
     scene.cameraPosition = {10.0f, 20.0f, 30.0f};
     scene.cameraYaw = 0.5f;
     scene.cameraPitch = -0.2f;
