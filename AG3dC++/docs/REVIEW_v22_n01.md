@@ -357,3 +357,5 @@ No measured evidence that 33.3 ms budget is met (see Contract Violations).
 - EditorApp.cpp:8506,10122,11506,11531 — LoadTexture(...) results discarded; deliberate prefetches but undocumented — add PrefetchTexture() wrapper or comment
 
 ---
+END
+END

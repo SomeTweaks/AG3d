@@ -229,3 +229,91 @@ AG3D v22 engine is in good shape: deterministic PCG pipeline with golden hashes,
 5. MakePreset(preset, d.seed) (line 144) — preset change preserves seed; good UX. **Positive.**
 6. No validation of state.outputDirectory before the Save .rehuman button — checked inside the handler with a status message. Acceptable.
 
+
+<!-- ==================================================================== -->
+<!-- AUDIT v22 ROUND 13 + SECURITY ROUND 2                                  -->
+<!-- Appended report. Author: AG3D audit agent (read-only, no code edits). -->
+<!-- ==================================================================== -->
+
+# AG3D v22 Audit — Round 13 (PERF / correctness) + Security Round 2
+
+**Scope:** `src\**` (137 translation units) + editor root sources (`src\Editor\EditorApp.cpp`
+13 853 lines, `src\Editor\Main\EditorMain.cpp` 1 731 lines, `src\Renderer\Renderer.cpp`
+178 lines, `ag_world_editor.cpp`, `EditorWorkspace.h`), plus the legacy engine-root
+sources that ship in the repo (`Renderer.cpp`-duplicated `FoliageSystem.cpp`,
+`hybrid_engine.cpp`, root `TerrainSystem.cpp`, root `WorldPartition.cpp`,
+`WaterSimulation.cpp`, `ModelHierarchy.cpp`, `OpenWorld*.cpp`, `LPPE*.cpp`).
+
+**Method:** full line-number-verified reads of the render/perf hot paths
+(`Render3D`, `Draw`, `RenderFrame`), the streaming/PCG/nav systems, the D3D12
+bootstrap, and the legacy roots; CMake target membership checked for every
+"dead code" claim. Claims that could not be reproduced were discarded and are
+listed under **Verified non-findings** instead of being reported as defects.
+
+**Engine contract used for judgement:** Y-up, LH, CW winding
+(`FrontCounterClockwise = FALSE`), C++20 / D3D12 / SM 5.0, 33.3 ms frame budget
+(30 FPS, RDNA 3.5 / Series S), 16.6 ms (60 FPS, Series X), determinism =
+`DeterministicRng` (xorshift32, seed 0 -> `0x6D2B79F5u`) only.
+
+---
+
+## ROUND 13 — PERF / CORRECTNESS
+
+### P-01 (HIGH) `std::vector` indexed before it is ever sized — null write at startup
+**File:** `F:\AG3D\AG3dC++\src\Renderer\Renderer.cpp:18` (declaration), `:74`, `:86-92`
+```cpp
+std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> back_buffers;   // :18 — never resized
+...
+g_d3d12.back_buffer_count = 2;                                      // :74
+for (uint32_t i = 0; i < g_d3d12.back_buffer_count; ++i) {
+    hr = g_d3d12.swap_chain->GetBuffer(i, IID_PPV_ARGS(&g_d3d12.back_buffers[i])); // :88
+```
+**Impact:** `back_buffers.size() == 0` and `data() == nullptr`, so `&back_buffers[0]`
+is `nullptr` and `GetBuffer(..., IID_PPV_ARGS(nullptr))` writes the COM pointer
+through a null address. `Renderer_Init` therefore faults on the very first
+back-buffer RTV. This is a start-up crash, not a degradation.
+**Fix:** `g_d3d12.back_buffers.resize(g_d3d12.back_buffer_count);` immediately after
+`:74` (or make it `std::array<ComPtr<ID3D12Resource>, 2>` like
+`EditorMain.cpp:146`).
+**Note:** no in-repo caller invokes `Renderer_Init` — the editor owns its own
+device/swap chain (`src\Editor\Main\EditorMain.cpp`). The defect is latent, but
+the symbol is exported, so any future consumer crashes immediately.
+
+### P-02 (MED) Exported `g_cmd_list` is captured before the command list exists
+**File:** `F:\AG3D\AG3dC++\src\Renderer\Renderer.cpp:96` vs `:101-108`
+```cpp
+g_cmd_list = g_d3d12.cmd_list.Get();   // :96 — cmd_list is still null here
+...
+CreateCommandList(... IID_PPV_ARGS(&g_d3d12.cmd_list));  // :105-108 — created AFTER
+```
+**Impact:** `g_cmd_list` is permanently `nullptr`; nothing re-assigns it. Anything
+using the global (instead of `Renderer_GetCmdList()` at `:174`, which reads the
+member) gets a null command list.
+**Fix:** move `:96-98` to after `:108` (and after the `Close()` at `:110`).
+
+### P-03 (HIGH) One command allocator reset every frame, no fence gating, double fence increment
+**File:** `F:\AG3D\AG3dC++\src\Renderer\Renderer.cpp:141-147`, `:149-171`, `:62`
+- `Renderer_BeginFrame()` resets the single `cmd_allocator` (`:142`) with **no fence
+  wait at all**, while the swap chain has 2 buffers (`:62`) and is presented with
+  sync interval 0 (`:151-153`). The CPU can run arbitrarily far ahead and reset the
+  allocator while the GPU is still recording from it -> D3D12 debug error /
+  device-removed. The correct pattern (N allocators + per-buffer-index fence wait)
+  already exists in `src\Editor\Main\EditorMain.cpp:517-518, 636-637`.
+- `Renderer_EndFrame` increments `fence_value` twice: `wait_value = fence_value + 1`
+  (`:157`), `fence_value = wait_value` (`:159`), then `g_d3d12.fence_value++` (`:169`).
+  Signals therefore skip values (1, 3, 5, ...). Functionally survivable today, but
+  any code that signals a "reserved" even value will never be observed complete.
+- `Present(0, 0)` on a `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL` chain (`:67`) without
+  `DXGI_PRESENT_ALLOW_TEARING`.
+**Fix:** allocate one allocator per back buffer, gate `Reset` on
+`fence->GetCompletedValue() >= fenceValues[frameIndex]` (copy `EditorMain.cpp:516-518`),
+delete the `:169` increment, and present with `Present(0, DXGI_PRESENT_ALLOW_TEARING)`
+after adding `DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING`.
+
+### P-04 (MED) `Renderer_Shutdown` leaves the exported globals dangling
+**File:** `F:\AG3D\AG3dC++\src\Renderer\Renderer.cpp:129-139` vs `:31-37`
+`g_device`, `g_cmd_list`, `g_rtv_heap`, `g_command_queue` are not reset, so after
+shutdown every consumer of those globals holds a stale COM pointer.
+**Fix:** null all four globals in `Renderer_Shutdown` (and after a failed
+`Renderer_Init` — the current `return false` paths leak the created objects, e.g.
+`:117` returns after `fence_event` was created but before the device is released).

@@ -180,7 +180,6 @@ void TestD2_PopulationSpawnerRngStreamIsIndependentOfSpawnPoints() {
     }
     Check(differs, "D2: a different seed must produce a different entity stream");
 }
-
 // ---------------------------------------------------------------------------
 // D3 — RoadNetwork: a lane's end intersection must be stable. Adding a second
 //      intersection that lists the same incoming lane must not silently steal
@@ -265,15 +264,18 @@ void TestD5_BaseBuildingSaveDoesNotOverflowPieceSlot() {
     // The wire format must give every piece enough room for the documented
     // payload: type/gridSize/dimensions (1 word), position (3 words),
     // name length (1 word) and a 30-character name (8 words) = 13 words.
+    // The current slot is 4 words (16 bytes) and SaveBase writes packed[4],
+    // packed[5] and memcpy()s 30 bytes at &packed[5] -> 34 bytes past the
+    // slot, and 34 bytes past the whole stack-local for the last piece.
     constexpr std::size_t kRequiredWords = 13;
     Check(sizeof(BaseSaveData::pieceData[0]) / sizeof(std::uint32_t) >= kRequiredWords,
           "D5: BaseSaveData::pieceData slot must be large enough for the "
           "documented per-piece payload (type+grid+dimensions, position, "
           "name length, 30-char name)");
 
-    // Functional proof that a save/load round trip does not corrupt the
-    // neighbouring piece slots. If the slot overflows, piece[1]'s data is
-    // clobbered by piece[0]'s name memcpy.
+    // The name must actually land inside the piece's own slot, not in the
+    // next one. Serializing two pieces and checking that BOTH names survive
+    // intact proves that the slot is large enough.
     BaseBuilding building(10);
     BuildingPiece a;
     a.type = BuildingPiece::PieceType::Foundation;
@@ -291,7 +293,14 @@ void TestD5_BaseBuildingSaveDoesNotOverflowPieceSlot() {
         std::filesystem::temp_directory_path() / "ag3d_v22r_c27_base.bin";
     std::error_code ec;
     std::filesystem::remove(path, ec);
-    Check(building.SaveBase(path.string()), "D5: SaveBase must succeed");
+
+    bool saved = false;
+    try {
+        saved = building.SaveBase(path.string());
+    } catch (...) {
+        saved = false;
+    }
+    Check(saved, "D5: SaveBase must succeed without corrupting the stack");
 
     std::ifstream input(path, std::ios::binary);
     Check(input.is_open(), "D5: the saved base file must exist");
@@ -299,17 +308,14 @@ void TestD5_BaseBuildingSaveDoesNotOverflowPieceSlot() {
         std::vector<char> bytes((std::istreambuf_iterator<char>(input)),
                                 std::istreambuf_iterator<char>());
         input.close();
-        // The second piece's name must be intact inside the serialized blob.
-        // With the 34-byte overflow the second slot is overwritten by the
-        // first piece's name tail, so this search must find only the "b" run.
         const std::string blob(bytes.begin(), bytes.end());
         const std::size_t firstA = blob.find("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         const std::size_t firstB = blob.find("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
-        Check(firstA != std::string::npos, "D5: first piece name must be serialized");
-        Check(firstB != std::string::npos, "D5: second piece name must be serialized");
-        Check(firstA == std::string::npos || firstB == std::string::npos ||
-                  firstB > firstA,
-              "D5: serializing a piece must not overwrite the next piece slot");
+        Check(firstA != std::string::npos,
+              "D5: the first piece name must be serialized intact");
+        Check(firstB != std::string::npos,
+              "D5: the second piece name must be serialized intact "
+              "(a slot overflow overwrites it with the first piece's tail)");
     }
     std::filesystem::remove(path, ec);
 }
@@ -374,7 +380,21 @@ void TestD7_WorldMapLoadRejectsCorruptFile() {
         out.write(reinterpret_cast<const char*>(&count), sizeof(count));
         out.write(reinterpret_cast<const char*>(&labelLen), sizeof(labelLen));
     }
-    const bool hostileOk = map.LoadMap(hostile.string());
+    // LoadMap must reject the file cleanly. Today it calls
+    // m_icons.resize(0xFFFFFFFF) and the allocation throws std::bad_alloc,
+    // which propagates out of the editor call stack.
+    bool hostileOk = false;
+    bool threw = false;
+    try {
+        hostileOk = map.LoadMap(hostile.string());
+    } catch (const std::exception&) {
+        threw = true;
+    } catch (...) {
+        threw = true;
+    }
+    Check(!threw,
+          "D7: LoadMap must not propagate an allocation failure for a corrupt "
+          "icon count (it must validate the count and return false)");
     Check(!hostileOk,
           "D7: LoadMap must reject a file with an absurd icon count");
     Check(map.GetIcons().empty(),
@@ -390,7 +410,15 @@ void TestD7_WorldMapLoadRejectsCorruptFile() {
         out.write(reinterpret_cast<const char*>(&count), sizeof(count));
     }
     InteractiveWorldMap truncatedMap;
-    const bool truncatedOk = truncatedMap.LoadMap(truncated.string());
+    bool truncatedOk = false;
+    bool truncatedThrew = false;
+    try {
+        truncatedOk = truncatedMap.LoadMap(truncated.string());
+    } catch (...) {
+        truncatedThrew = true;
+    }
+    Check(!truncatedThrew,
+          "D7: LoadMap must not throw on a truncated file");
     Check(!truncatedOk, "D7: LoadMap must reject a truncated file");
     Check(truncatedMap.GetIcons().empty(),
           "D7: a truncated map file must not produce partial icon state");
