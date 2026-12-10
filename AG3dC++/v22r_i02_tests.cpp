@@ -1,7 +1,7 @@
 ﻿// v22r_i02_tests.cpp - AG3D v22 round i02 audit tests.
 // Focus: full re-read of Release\dumps\dump1.txt (this round) plus a live-tree
 // PERF round 9 walk over src\ + src\Editor\Main. Findings are reported in
-// docs\REVIEW_v22_i02.md (S1..S3, A1..A5, E1..E2).
+// docs\REVIEW_v22_i02.md (S1..S3, A1..A5, E1..E2, N1..N6, L1..L2).
 //
 // Two check classes are used on purpose:
 //   CHECK(...)          hard regression guard - a failure is a real contract
@@ -13,7 +13,7 @@
 //
 // Standalone build (from F:\AG3D\AG3dC++):
 //   "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
-//   cl /nologo /std:c++20 /EHsc /W3 /I src v22r_i02_tests.cpp ^
+//   cl /nologo /std:c++20 /EHsc /W3 /I . /I src v22r_i02_tests.cpp ^
 //      src\Core\Spline\SpatialSpline.cpp ^
 //      src\Physics\Ragdoll\ActiveRagdoll.cpp ^
 //      src\Gameplay\Player\PlayerController.cpp ^
@@ -21,12 +21,14 @@
 //      src\Gameplay\v22\MissionRunner.cpp ^
 //      src\Core\ProjectSerializer\ProjectSerializer.cpp ^
 //      src\Core\EngineSettings\EngineSettings.cpp ^
+//      src\PCG\v22c\PropLibrary.cpp ^
 //      /Fe:F:\WinTemp\opencode\v22r_i02_tests.exe
 //   F:\WinTemp\opencode\v22r_i02_tests.exe
 //
 // Expected output: "ALL REGRESSION CHECKS PASSED" plus a DEVIATION summary.
 // Every DEVIATION line corresponds 1:1 to a finding in docs\REVIEW_v22_i02.md.
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -41,12 +43,15 @@
 #include "Physics/Ragdoll/ActiveRagdoll.h"
 #include "World/Streaming/SpatialOctree.h"
 #include "Gameplay/v22/MissionRunner.h"
+#include "PCG/v22c/PropLibrary.h"
 
 using namespace ag3d;                 // Vector3, LengthSquared, kPi, ...
 namespace world = ag3d::world;
 namespace player = ag3d::player;
 namespace ragdoll = ag3d::ragdoll;
 namespace gv22 = ag3d::gameplay::v22;
+namespace pcg = ag3d::pcg;
+namespace v22c = ag3d::pcg::v22c;
 
 using ag3d::spline::SpatialSpline;
 using ag3d::spline::SplineEvent;
@@ -285,7 +290,74 @@ void TestRagdollStability() {
 }
 
 // ---------------------------------------------------------------------------
-// E1: ProjectSerializer::BuildArchive serializes EngineSettings into a fixed
+// L1/L2: street-prop placement - the lateral offset is capped with max()
+// instead of min(), and the per-type prop budget truncates fractional catalog
+// weights to zero.
+// ---------------------------------------------------------------------------
+void TestStreetPropPlacement() {
+    using namespace ag3d::pcg;
+    using namespace ag3d::pcg::v22c;
+
+    const std::vector<CityPoint> centreline{{0.0f, 0.0f}, {200.0f, 0.0f}};
+    PropPlacementParams params;
+    params.seed = 7;
+    params.minSpacing = 0.5f;
+    params.maxLateralOffset = 6.0f;
+    params.maxPropsPerSpline = 64;
+
+    // L1: a 2 m road edge bound is roadWidth/2 + minSpacing = 1.5 m.
+    const float roadWidth = 2.0f;
+    const float roadEdge = roadWidth * 0.5f + params.minSpacing;
+    const std::vector<PlacedProp> narrow =
+        PlacePropsAlongSpline(centreline, roadWidth, params, 0u);
+    float maxLateral = 0.0f;
+    std::size_t outside = 0;
+    for (const PlacedProp& prop : narrow) {
+        const float lateral = std::fabs(prop.position[2]);
+        maxLateral = std::max(maxLateral, lateral);
+        if (lateral > roadEdge + 1.0e-3f) {
+            ++outside;
+        }
+    }
+    std::printf("L1: roadEdge=%.2f m, max lateral=%.2f m, props beyond the edge=%zu/%zu\n",
+                roadEdge, maxLateral, outside, narrow.size());
+    if (outside != 0) {
+        DEVIATION("L1",
+            "PlacePropsAlongSpline computes lateralMag with max(cat.clearance, "
+            "min(latClearance, maxLateralOffset)) so a catalog clearance wider "
+            "than the road pushes the prop past the road edge "
+            "(src/PCG/v22c/PropLibrary.cpp:140-141)");
+    }
+
+    // L2: every catalog entry with weight > 0 must contribute more than one
+    // candidate; maxProps * static_cast<uint32_t>(weight) truncates 0.8/0.9
+    // to 0 and the stray single prop is then eaten by the de-dup pass.
+    const std::vector<PlacedProp> all =
+        PlacePropsAlongSpline(centreline, 8.0f, params, 0u);
+    std::array<int, 13> perType{};
+    for (const PlacedProp& prop : all) {
+        const auto index = static_cast<std::size_t>(prop.type);
+        if (index < perType.size()) {
+            ++perType[index];
+        }
+    }
+    std::size_t starved = 0;
+    for (std::size_t t = 0; t < perType.size(); ++t) {
+        if (PropCatalog[t].weight > 0.0f && perType[t] < 2) {
+            ++starved;
+            std::printf("L2: type %zu (weight=%.2f) placed %d prop(s)\n",
+                        t, PropCatalog[t].weight, perType[t]);
+        }
+    }
+    if (starved != 0) {
+        DEVIATION("L2",
+            "PlacePropsAlongSpline scales maxPropsPerSpline by "
+            "static_cast<uint32_t>(cat.weight), which truncates weights below "
+            "1.0 to zero and deletes those prop types from the city "
+            "(src/PCG/v22c/PropLibrary.cpp:122-124)");
+    }
+}
+// ---------------------------------------------------------------------------\r\n// E1: ProjectSerializer::BuildArchive serializes EngineSettings into a fixed
 // 256-byte stack buffer. If sizeof(EngineSettings) ever exceeds it the settings
 // section is silently written with size 0 (round-trip data loss).
 // ---------------------------------------------------------------------------
@@ -371,6 +443,7 @@ int main() {
     TestPlayerControllerInvariants();
     TestRagdollStability();
     TestEngineSettingsPayloadCapacity();
+    TestStreetPropPlacement();
     TestProjectSerializerGuards();
 
     std::printf("\n---- summary ----\n");
