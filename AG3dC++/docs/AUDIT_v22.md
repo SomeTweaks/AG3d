@@ -199,3 +199,33 @@ AG3D v22 engine is in good shape: deterministic PCG pipeline with golden hashes,
 7. Global statics g_app and g_editor (lines 211–212) — acceptable for a Win32 entry point, but makes unit testing the editor harness impossible without process isolation. **Severity: low.**
 8. Log system (lines 57–120) uses buffered file I/O (_IOFBF, 64 KB buffer) with explicit fflush on errors — good balance of performance and crash-safety. **Positive.'
 
+
+### 2.7 src\Editor\Tools\WheelSlicer.h (72 lines)
+
+**Findings:**
+
+1. Clean data-oriented header. CylinderSlice::height is documented as half-height (the full height is 2 times height). The field name height is misleading since it reads as full height. **Severity: low (naming).**
+2. WheelSlicingResult::wheels[4] (line 38) — hardcoded to 4 wheels; no support for 6-wheeled vehicles. **Severity: low (feature limitation).**
+3. ComputeSuspensionAttachmentPoint() takes chassis_centre but not a full chassis transform — returns chassis local space by simple subtraction, which is only correct for identity transform. **Severity: medium (incorrect for transformed chassis).'
+
+
+### 2.5 src\Editor\Tools\ReHumanPanel.h (35 lines)
+
+**Findings:**
+
+1. Clean header with forward declarations and opaque ReHumanPanelState — avoids pulling engine math into EditorApp.cpp (as documented). **Positive.**
+2. CreateReHumanPanelState() returns std::shared_ptr — shared ownership appropriate for editor panel state. **Positive.**
+3. Functions take ReHumanPanelState& (non-const) — consistent with mutable UI state. No issues.
+
+
+### 2.6 src\Editor\Tools\ReHumanPanel.cpp (425 lines)
+
+**Findings:**
+
+1. GetReHumanCharacter() (line 421) returns std::make_shared<ReHumanCharacter>(std::move(state.preview)) — moves the preview out of the state. If called twice, the second call gets a moved-from empty character. Callers must treat this as destructive. **Severity: medium (logic bug risk).**
+2. DrawReHumanPanel() (line 131) uses ImGui::Combo with a const char* const[] array — type mismatch with ImGui::Combo expected signature. Compiles but is fragile if ImGui modifies pointers (it does not). **Severity: low.**
+3. SanitizeFileName() (line 109) replaces invalid chars with _ — good for filesystem safety. **Positive.**
+4. Dirty flag pattern (state.dirty) used consistently across all controls — rebuild only on change. **Positive.**
+5. MakePreset(preset, d.seed) (line 144) — preset change preserves seed; good UX. **Positive.**
+6. No validation of state.outputDirectory before the Save .rehuman button — checked inside the handler with a status message. Acceptable.
+
