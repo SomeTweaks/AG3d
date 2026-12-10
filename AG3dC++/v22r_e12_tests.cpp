@@ -354,6 +354,10 @@ void TestPopulationSpawner() {
     loadTuning.pedestrianSpeedMin = 0.0f;
     loadTuning.vehicleSpeedMax = 0.0f;
     loadTuning.vehicleSpeedMin = 0.0f;
+    // Zero spawn intervals so the population reaches the tuning maximum inside
+    // the warm-up (the interval is a separate, already-tested throttle).
+    loadTuning.pedestrianSpawnInterval = 0.0f;
+    loadTuning.vehicleSpawnInterval = 0.0f;
     ag3d::ai::PopulationSpawner load(loadTuning, 0x5EED5EEDu);
     for (int warm = 0; warm < 120; ++warm)
         load.Update(1.0f / 60.0f, view);

@@ -36,7 +36,7 @@ line-level verification against the live tree (line numbers in this report are *
 | E01-L1 | LOW-MED | `LPPE.cpp` `BuildLargeMeshLOD` throws `std::runtime_error` that the only caller does not catch | `LPPE.cpp:288-292` (caller `:539`) | OPEN |
 | E01-L2 | LOW | `DownscaleRgba` trusts caller `w/h` vs the real pixel-buffer size (packed-asset OOB read) | `src\Editor\EditorApp.cpp:1700-1740` (`:1705`), call sites `:4467`, `:5700` | OPEN |
 | E01-L3 | LOW | `.agproj` payload offset is cast to `uint32_t` (>4 GiB project → silently wrong offsets) | `src\Core\ProjectSerializer\ProjectSerializer.cpp:388-406` | OPEN |
-| E01-L4 | LOW | Legacy root-level `FoliageSystem.cpp` / `hybrid_engine.cpp` are outside CMake and violate the determinism contract (`random<double>()`, undeclared `randomDouble()`, `random` include) | `FoliageSystem.cpp:24-26,34-35,63-69,103-106,708-718` | OPEN (delete) |
+| E01-L4 | LOW | Legacy root-level `FoliageSystem.cpp` / `hybrid_engine.cpp` are outside CMake and violate the determinism contract (`random<double>()`, undeclared `randomDouble()`, `random` include) | `FoliageSystem.cpp:4, 33-35, 68-69, 96, 103-106` | OPEN (delete) |
 
 **Fixed since `docs\AUDIT_v22.md` (re-verified, no action):**
 `whiteTexture` double ownership (`src\Editor\EditorApp.cpp:1187` is now a raw alias),
@@ -211,10 +211,10 @@ loudly — but the saved file is corrupt).
 **Fix:** reject payloads `> UINT32_MAX` on save with a clear error.
 
 ### E01-L4 (LOW) — dead legacy files that violate the determinism contract
-`FoliageSystem.cpp:24-26, 34-35, 63-69, 103-106` uses `random<double>()` and an **undeclared**
+`FoliageSystem.cpp:4, 33-35, 68-69` uses `random<double>()` (from `<random>`, unseeded) and an **undeclared**
 `randomDouble()` (the file cannot compile as written), `WorldToCell({x, z})` passes a brace list
-to a `Vec3` parameter, and `RenderEditorUI` calls `clearAll()` (`:716`) while the API declares
-`ClearAll()` (`FoliageSystem.h:739`). `hybrid_engine.cpp` is a self-contained prototype with its
+to a `Vec3` parameter, and `RenderEditorUI` calls `clearAll()` (`:96`) while the API declares
+`ClearAll()` (`FoliageSystem.h:10`). `hybrid_engine.cpp` is a self-contained prototype with its
 own mock ImGui, and `build_all.py:3445,3447` compiles it with `-std:c++17` / `/std:c++17` against
 the C++20 contract. Neither file is referenced by `CMakeLists.txt`.
 **Fix:** delete both from the source tree (or move to `legacy\`) so the "no `rand()`, C++20"
