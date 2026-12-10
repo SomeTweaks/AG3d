@@ -849,6 +849,7 @@ void TrafficNetwork::ReleaseReservation(std::uint32_t vehicleId) noexcept {
         queue.erase(std::remove(queue.begin(), queue.end(), vehicleId), queue.end());
     }
     vehicle->m_requestedIntersection = kInvalidLane;
+    vehicle->m_reservationHoldTime = 0.0f;
     vehicle->m_state.hasReservation = false;
 }
 

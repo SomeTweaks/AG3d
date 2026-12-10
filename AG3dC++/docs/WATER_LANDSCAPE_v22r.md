@@ -54,3 +54,21 @@ dxc -nologo -Ges -T ps_5_0 -E PSMain -I src\Shaders -Fo F:\WinTemp\t.cso src\Sha
 dxc -nologo -Ges -T vs_5_0 -E VSMain -I src\Shaders -Fo F:\WinTemp\f.cso src\Shaders\TreeFoliage.hlsl  
 dxc -nologo -Ges -T ps_5_0 -E PSMain -I src\Shaders -Fo F:\WinTemp\f.cso src\Shaders\TreeFoliage.hlsl  
 \\\ 
+  
+---  
+  
+## ctest status  
+  
+????????? ?????? ? .hlsl ?????? - C++ ????? ?? ?????????.  
+Pre-existing C++ build errors ? TrafficVehicle.cpp (m_releaseIntersection) ? Renderer.cpp (uint64_t) ?? ??????? ? ?????????.  
+dxc matrix: **76/76 entry points, 0 failures** - ???????????? ??????????? ???? ??? HLSL-?????????, ???????.  
+  
+---  
+  
+## Files changed  
+  
+- src/Shaders/ProceduralWater.hlsl - turquoise shore, dark depth, dual-lobe sun glints, lacy foam, rain rings, Beer-Lambert  
+- src/Shaders/Terrain.hlsl - beach swash band, dry-sand boost, grass SSS 3-lobe, boulder rocks 3-scale  
+- src/Shaders/TreeFoliage.hlsl - volumetric crown AO, per-leaf hue, 3-lobe leaf SSS, wind sway in VS+VSShadow  
+  
+**End of WATER_LANDSCAPE_v22r.md** 
