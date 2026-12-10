@@ -470,3 +470,66 @@ They pollute the perf build log that `tools\v22_verify.cmd` greps.
 Highest-value fixes, in landing order: **P1-1** (sand-LOD rebuild snap),
 **P1-2** (`getenv` in the render loop), **S2-1** (drag-drop payload length),
 **P1-3** (traffic O(V^2)), **S3-1** (duplicate depth gate in the composite).
+
+---
+
+# Round 5 — coverage sweep over the remaining `src\` modules
+
+A pass over the modules not yet read in this review (`src\Assets`,
+`src\AI\Core`, `src\Core`, `src\Audio`, `src\World\Terrain`,
+`src\Gameplay`, `src\Characters`) looking for the same two classes of defect:
+per-frame asymptotics and memory-safety in a loader.
+
+**S5-1 (P2) `src\Assets\ModelImporter.cpp:55-69` — the OBJ importer under-fills `texcoords`.**
+```cpp
+size_t expectedNormals = mesh.indices.size() / 3 * 3;   // 3 per triangle: right
+size_t expectedUVs     = mesh.indices.size() / 3 * 2;   // 2 per triangle: wrong
+...
+if (mesh.texcoords.size() / 2 < numTris)
+    mesh.texcoords.resize(numTris * 2, Vector2{0.0f, 0.0f});
+```
+`indices` holds three corners per triangle, so the per-corner attribute arrays
+must hold `indices.size()` entries. Normals get `numTris * 3` (correct);
+texcoords get `numTris * 2`, so the third corner of every triangle reads past
+the end of the vector, and the two `while` loops at 58-61 that should keep the
+arrays filled compare `texcoords.size() / 2` (an already-per-UV count) against
+`indices.size() / 2`, which is wrong in the other direction.
+Symptom already visible in the tree: `v22r_b13_tests.cpp:104` has to bounds-guard
+`best->texcoords[i]` before using it.
+Fix:
+```cpp
+mesh.normals.resize(mesh.indices.size(), Vector3{0.0f, 1.0f, 0.0f});
+mesh.texcoords.resize(mesh.indices.size(), Vector2{0.0f, 0.0f});
+```
+and delete the two `while` loops; drop the `expectedUVs` local.
+Severity is P2 rather than P1 only because every current consumer is guarded.
+
+**S5-2 (P1-3b) `src\AI\v22\TrafficVehicle.cpp:1186-1202` — `FindVehicle()` is a linear scan, called from the per-substep path.**
+`HasReservation()` (762-770) calls `FindVehicle()`, and `UpdateVehicle()` calls
+`HasReservation()` for every vehicle every substep (1074). So the O(V^2) from
+P1-3 has a second, independent contributor, and the same scan also sits in
+`RequestReservation()` (749) and `ReleaseReservation()`.
+Fix: one `std::unordered_map<std::uint32_t, std::size_t>` id -> index built in
+`Rebuild()` fixes `FindVehicle`, `FindLeader` and the reservation API together.
+
+**S5-3 (P3) `src\Editor\EditorApp.cpp:792-809` — `ObjBuilder::End()` copies the whole stream to count newlines.**
+`base += std::count(out.str().begin(), out.str().end(), '\n')` materialises the
+accumulated text just to count lines. The struct is currently unused
+(`BuildCrateObj` builds its own stream), so either delete it or track the line
+count incrementally.
+
+**Claims disproven (round 5).**
+* `src\AI\Core\Perception.cpp:179` — `frame.stimuli.reserve(m_memory.size())`
+  is a correct, once-per-frame reservation. Verified.
+* `src\AI\Population\RoadNetwork.cpp:176, 261` — the `std::find` calls scan the
+  per-lane successor/branch lists, which are single-digit, from setup code.
+  Verified.
+* `src\World\Terrain\TerrainSystem.cpp:11` — the cell vector is reserved once
+  with the grid dimensions; `EditorApp.cpp:6045` resizes
+  `partitionMeshes` to the cell count only when the count changes. Verified.
+* `src\Audio\SoundManager.cpp:12, 37` — slot storage grows by 16 and is capped
+  by the mixer slot count. Verified.
+* `src\Core\Spline\SpatialSpline.cpp:149` — the event sort happens on save, not
+  per frame. Verified.
+* `src\AI\v22\TrafficVehicle.cpp:132-141, 180` — lane/base arrays are sized and
+  sorted once in `Rebuild()`. Verified.
