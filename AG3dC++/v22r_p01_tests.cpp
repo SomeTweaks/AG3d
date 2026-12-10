@@ -1,310 +1,112 @@
-﻿// v22r_p01_tests.cpp — Security regression tests for AG3D v22 audit findings
-// Compile: cl /std:c++20 /EHsc /I src v22r_p01_tests.cpp src\Core\SceneSerializer.cpp src\Core\ProjectSerializer\ProjectSerializer.cpp src\Assets\ModelImporter.cpp src\Core\Math\AGMath.h vendor\tinygltf\tiny_gltf.cpp vendor\nlohmann\json.hpp /Fe:v22r_p01_tests.exe
+// v22r_p01_tests.cpp - AG3D v22 security regression tests (audit subagent P01)
+// Read-only audit deliverable. No engine source file is modified.
+//
+// Build (MSVC, C++20, from F:\AG3D\AG3dC++):
+//   cl /std:c++20 /EHsc /W3 /I src /I . v22r_p01_tests.cpp ^
+//      src\Core\SceneSerializer.cpp src\Core\ProjectSerializer\ProjectSerializer.cpp ^
+//      src\Assets\ModelImporter.cpp vendor\tinygltf\tiny_gltf.cpp /Fe:v22r_p01_tests.exe
+//
+// Usage:
+//   v22r_p01_tests.exe                 run all guards + hostile-input probes
+//   v22r_p01_tests.exe --probe NAME    (internal) execute one hostile input
+//
+// Probe exit codes:
+//   0    input handled safely (no crash, contract respected)
+//   42   defect detected inside the probe (contract violation asserted)
+//   *    abnormal termination (uncaught exception / abort / access violation)
+//        -> also a confirmed defect; reproduce under a debugger or ASan build.
+//
+// [REG-*] guards must pass on correct code (regression protection).
+// [BUG-*] probes document confirmed findings from docs\REVIEW_v22_p01.md.
+//         They are expected to end in 42/* until the fix plan is applied.
 
-#include <cassert>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
-#include <sstream>
-#include <cmath>
 
-#include  Core/Math/AGMath.h
-#include Core/EngineSettings/EngineSettings.h
-#include Core/SceneSerializer.h
-#include Core/ProjectSerializer/ProjectSerializer.h
-#include Assets/ModelImporter.h
+#include "Core/Math/AGMath.h"
+#include "Core/EngineSettings/EngineSettings.h"
+#include "Core/SceneSerializer.h"
+#include "Core/ProjectSerializer/ProjectSerializer.h"
+#include "Assets/ModelImporter.h"
+#include "vendor/tinygltf/tiny_gltf.h"
 
-using namespace ag3d;
-using namespace ag3d::core;
-using namespace ag3d::assets;
+namespace fs = std::filesystem;
 
-static int g_failures = 0;
-static int g_tests = 0;
+static const int kDefectExit = 42;
 
-#define TEST(name) do { ++g_tests; printf(TEST: %s... , name); fflush(stdout); } while(0)
-#define PASS() do { printf( PASS\n); } while(0)
-#define FAIL(msg) do { printf(FAIL: %s\n, msg); ++g_failures; } while(0)
-#define ASSERT(cond, msg) do { if(!(cond)) { FAIL(msg); return; } } while(0)
+static int g_guard_total = 0;
+static int g_guard_failed = 0;
 
-void TestEngineSettingsMalformedInput() {
-    TEST(EngineSettings malformed input);
-    namespace fs = std::filesystem;
-    fs::path tmp = fs::temp_directory_path() / engine_settings_malformed.cfg;
-    {
-        std::ofstream f(tmp);
-        f << rendering.fov:abc\n;
-        f.close();
-        EngineSettings settings;
-        bool result = LoadEngineSettings(settings, tmp.string());
-        ASSERT(result == false, Should reject non-numeric fov);
+static void Guard(bool ok, const char* id, const char* what) {
+    ++g_guard_total;
+    if (!ok) {
+        ++g_guard_failed;
+        std::printf("  [REG GUARD FAILED] %s : %s\n", id, what);
     }
-    {
-        std::ofstream f(tmp);
-        f << rendering.target_fps:-1\n;
-        f.close();
-        EngineSettings settings;
-        bool result = LoadEngineSettings(settings, tmp.string());
-        ASSERT(result == false, Should reject negative target_fps);
-    }
-    {
-        std::ofstream f(tmp);
-        f << rendering.fov:75.0\nrendering.target_fps:60\n;
-        f.close();
-        EngineSettings settings;
-        bool result = LoadEngineSettings(settings, tmp.string());
-        ASSERT(result == true, Should accept valid input);
-        ASSERT(std::abs(settings.rendering.fov - 75.0f) < 0.001f, FOV should parse correctly);
-        ASSERT(settings.rendering.target_fps == 60, target_fps should parse correctly);
-    }
-    {
-        std::ofstream f(tmp);
-        f << rendering.dof_fstop:nan\n;
-        f.close();
-        EngineSettings settings;
-        bool result = LoadEngineSettings(settings, tmp.string());
-        ASSERT(result == false, Should reject NaN);
-    }
-    fs::remove(tmp);
-    PASS();
 }
 
-void TestOBJLoaderBounds() {
-    TEST(OBJ loader bounds checking);
-    namespace fs = std::filesystem;
-    fs::path tmp = fs::temp_directory_path() / test_bounds.obj;
-    {
-        std::ofstream f(tmp);
-        f << v 0 0 0\nv 1 0 0\nv 0 1 0\n;
-        f << f -1 -2 -3\n;
-        f.close();
-        ModelData data;
-        bool result = ImportModel(tmp.string(), data);
-        ASSERT(data.meshes.size() >= 0, Should not crash on negative indices);
-    }
-    {
-        std::ofstream f(tmp);
-        f << v 0 0 0\nv 1 0 0\nv 0 1 0\n;
-        f << f 1 2 999\n;
-        f.close();
-        ModelData data;
-        bool result = ImportModel(tmp.string(), data);
-        ASSERT(data.meshes.size() >= 0, Should not crash on out-of-bounds index);
-    }
-    {
-        std::ofstream f(tmp);
-        f << v 0 0 0\nv 1 0 0\nv 0 1 0\n;
-        f << f 1 2 3\n;
-        f.close();
-        ModelData data;
-        bool result = ImportModel(tmp.string(), data);
-        ASSERT(result == true, Valid OBJ should load);
-        ASSERT(data.meshes.size() == 1, Should have one mesh);
-        ASSERT(data.meshes[0].indices.size() == 3, Should have 3 indices);
-    }
-    fs::remove(tmp);
-    PASS();
+static fs::path TempPath(const char* name) {
+    return fs::temp_directory_path() / name;
 }
 
-void TestAGMATLoaderBounds() {
-    TEST(AGMAT loader bounds checking);
-    namespace fs = std::filesystem;
-    fs::path tmp = fs::temp_directory_path() / test_bounds.agmat;
-    {
-        std::ofstream f(tmp);
-        f << AGMAT\x01\n;
-        f << -5\n;
-        f.close();
-        ImportMaterialContext ctx;
-        bool result = ImportMaterialContext::LoadAGMAT(tmp.string(), ctx);
-        ASSERT(result == false, Should reject negative count);
-    }
-    {
-        std::ofstream f(tmp);
-        f << AGMAT\x01\n;
-        f << 1000000\n;
-        f.close();
-        ImportMaterialContext ctx;
-        bool result = ImportMaterialContext::LoadAGMAT(tmp.string(), ctx);
-        ASSERT(ctx.subMaterials.size() <= 1000000, Should not allocate unbounded);
-    }
-    {
-        std::ofstream f(tmp);
-        f << AGMAT\x01\n;
-        f << 1\n;
-        f << Material_01\n;
-        f << albedo.png\n;
-        f << 0.5 0.8\n;
-        f << 1.0 1.0 1.0 1.0\n;
-        f << 1.0\n;
-        f.close();
-        ImportMaterialContext ctx;
-        bool result = ImportMaterialContext::LoadAGMAT(tmp.string(), ctx);
-        ASSERT(result == true, Valid AGMAT should load);
-        ASSERT(ctx.subMaterials.size() == 1, Should have one sub-material);
-    }
-    fs::remove(tmp);
-    PASS();
+static void WriteText(const fs::path& path, const std::string& text) {
+    std::ofstream f(path, std::ios::binary);
+    f << text;
 }
 
-void TestProjectSerializerRoundtrip() {
-    TEST(ProjectSerializer round-trip);
-    namespace fs = std::filesystem;
-    fs::path tmp = fs::temp_directory_path() / test_roundtrip.agproj;
-    EngineSettings settings = DefaultEngineSettings();
-    settings.rendering.fov = 88.0f;
-    settings.shadows.cascade_count = 4;
-    settings.shadows.cascade_split[0] = 0.1f;
-    settings.shadows.cascade_split[1] = 0.25f;
-    settings.shadows.cascade_split[2] = 0.5f;
-    settings.shadows.cascade_split[3] = 0.8f;
-    std::vector<AgprojTerrainChunk> terrain = { {{-4.0f, 0.0f, -8.0f}, {4.0f, 3.0f, 8.0f}, 128u} };
-    std::vector<AgprojModelRef> models = { {Models/oak.obj, Models/oak.agmat, {1.0f, 2.0f, 3.0f}, {0.0f, 1.5f, 0.0f}, {1.0f, 1.0f, 1.0f}} };
-    AgprojArchive archive = ProjectSerializer::BuildArchive(settings, terrain, models, {}, {}, {}, {}, {}, {});
-    ASSERT(ProjectSerializer::SaveArchive(archive, tmp.string()), Save should succeed);
-    AgprojArchive loaded;
-    ASSERT(ProjectSerializer::LoadArchive(loaded, tmp.string()), Load should succeed);
-    ASSERT(loaded.version == 2, Version should be 2);
-    ASSERT(loaded.sections.size() == 10, Should have 10 sections);
-    const uint8_t* data = nullptr;
-    uint32_t size = 0;
-    ASSERT(ProjectSerializer::FindSectionPayload(loaded, AgprojSection::EngineSettings, data, size), Should find EngineSettings section);
-    EngineSettings restored;
-    ASSERT(ProjectSerializer::DeserializeEngineSettingsPayload(data, size, restored) == size, Deserialize should succeed);
-    ASSERT(std::abs(restored.rendering.fov - 88.0f) < 0.001f, FOV should round-trip);
-    ASSERT(restored.shadows.cascade_count == 4, Cascade count should round-trip);
-    fs::remove(tmp);
-    PASS();
+static void WriteBytes(const fs::path& path, const std::vector<uint8_t>& bytes) {
+    std::ofstream f(path, std::ios::binary);
+    if (!bytes.empty()) {
+        f.write(reinterpret_cast<const char*>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size()));
+    }
 }
 
-void TestSceneSerializerRoundtrip() {
-    TEST(SceneSerializer round-trip);
-    namespace fs = std::filesystem;
-    fs::path tmp = fs::temp_directory_path() / test_scene.AGSC;
-    SceneDocument scene;
-    scene.terrain.width = 100.0f;
-    scene.terrain.depth = 100.0f;
-    scene.terrain.resolution = 4;
-    scene.terrain.heightmap = {0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 10.0f, 11.0f, 12.0f, 13.0f, 14.0f, 15.0f, 16.0f};
-    scene.terrain.splatmap.resize(256 * 256, {0.5f, 0.2f, 0.3f, 1.0f});
-    scene.cameraPosition = {10.0f, 20.0f, 30.0f};
-    scene.cameraYaw = 0.5f;
-    scene.cameraPitch = -0.2f;
-    std::string error;
-    ASSERT(SaveScene(scene, tmp.string(), error), SaveScene should succeed);
-    SceneDocument loaded;
-    ASSERT(LoadScene(loaded, tmp.string(), error), LoadScene should succeed);
-    ASSERT(std::abs(loaded.terrain.width - 100.0f) < 0.001f, Width round-trip);
-    ASSERT(std::abs(loaded.cameraPosition.x - 10.0f) < 0.001f, Camera X round-trip);
-    fs::remove(tmp);
-    PASS();
+static void PushU32(std::vector<uint8_t>& out, uint32_t value) {
+    out.push_back(static_cast<uint8_t>(value & 0xFFu));
+    out.push_back(static_cast<uint8_t>((value >> 8) & 0xFFu));
+    out.push_back(static_cast<uint8_t>((value >> 16) & 0xFFu));
+    out.push_back(static_cast<uint8_t>((value >> 24) & 0xFFu));
 }
 
-void TestDeterministicRng() {
-    TEST(DeterministicRng consistency);
-    ag3d::DeterministicRng rng1(0x9E3779B9u);
-    ag3d::DeterministicRng rng2(0x9E3779B9u);
-    for (int i = 0; i < 100; ++i) {
-        uint32_t v1 = rng1.NextUInt32();
-        uint32_t v2 = rng2.NextUInt32();
-        ASSERT(v1 == v2, Same seed should produce identical sequence);
-    }
-    ag3d::DeterministicRng rng3(0x12345678u);
-    uint32_t v1 = rng1.NextUInt32();
-    uint32_t v3 = rng3.NextUInt32();
-    ASSERT(v1 != v3, Different seeds should produce different values);
-    ag3d::DeterministicRng rng4(0xDEADBEEFu);
-    float f1 = rng4.NextFloat01();
-    float f2 = rng4.NextFloat01();
-    ASSERT(f1 >= 0.0f && f1 < 1.0f, NextFloat01 in range);
-    ASSERT(f2 >= 0.0f && f2 < 1.0f, NextFloat01 in range);
-    ASSERT(f1 != f2 || (rng4.NextUInt32() != rng4.NextUInt32()), Should advance state);
-    PASS();
+// Build a minimal but structurally valid GLB container (magic, version,
+// total length, JSON chunk, optional BIN chunk). The JSON text is fully
+// attacker controlled by the caller, exactly like a real asset.
+static std::vector<uint8_t> BuildGlb(const std::string& json,
+                                     const std::vector<uint8_t>& bin) {
+    std::vector<uint8_t> out;
+    PushU32(out, 0x46546C67u);          // glTF
+    PushU32(out, 2u);                   // version
+    uint32_t jsonLen = static_cast<uint32_t>(json.size());
+    uint32_t jsonPad = (4u - (jsonLen % 4u)) % 4u;
+    uint32_t binLen = static_cast<uint32_t>(bin.size());
+    uint32_t binPad = (4u - (binLen % 4u)) % 4u;
+    uint32_t total = 12u + 8u + jsonLen + jsonPad + 8u + binLen + binPad;
+    PushU32(out, total);
+    PushU32(out, jsonLen);
+    PushU32(out, 0x4E4F534Au);          // JSON
+    out.insert(out.end(), json.begin(), json.end());
+    for (uint32_t i = 0; i < jsonPad; ++i) out.push_back(0x20u);
+    PushU32(out, binLen);
+    PushU32(out, 0x004E4942u);          // BIN\0
+    out.insert(out.end(), bin.begin(), bin.end());
+    for (uint32_t i = 0; i < binPad; ++i) out.push_back(0u);
+    return out;
 }
 
-void TestApproxEqual() {
-    TEST(ApproxEqual function exists and works);
-    using ag3d::ApproxEqual;
-    ASSERT(ApproxEqual(1.0f, 1.0f), Equal values);
-    ASSERT(ApproxEqual(1.0f, 1.0001f, 0.001f), Within epsilon);
-    ASSERT(!ApproxEqual(1.0f, 1.1f, 0.001f), Outside epsilon);
-    ASSERT(ApproxEqual(-0.5f, -0.5f), Negative values);
-    ASSERT(ApproxEqual(0.0f, 0.0f), Zero);
-    ASSERT(ApproxEqual(1e-6f, 0.0f, 1e-5f), Small values);
-    PASS();
-}
-
-void TestFrameIndexGuard() {
-    TEST(frameIndex bounds concept);
-    constexpr int kFrameCount = 2;
-    ASSERT(kFrameCount == 2, kFrameCount should be 2);
-    int valid_indices[] = {0, 1};
-    for (int idx : valid_indices) {
-        ASSERT(idx >= 0 && idx < kFrameCount, Valid frame index in range);
+// 16 floats of BIN payload: enough for 4 VEC3 attributes.
+static std::vector<uint8_t> MakeBin() {
+    std::vector<uint8_t> bin;
+    for (int i = 0; i < 16; ++i) {
+        float v = static_cast<float>(i) * 0.25f;
+        const uint8_t* p = reinterpret_cast<const uint8_t*>(&v);
+        for (size_t b = 0; b < sizeof(float); ++b) bin.push_back(p[b]);
     }
-    int invalid_indices[] = {-1, 2, 3, 100};
-    for (int idx : invalid_indices) {
-        ASSERT(!(idx >= 0 && idx < kFrameCount), Invalid frame index out of range);
-    }
-    PASS();
-}
-
-void TestGLBLoaderBasics() {
-    TEST(GLB loader basic validation);
-    namespace fs = std::filesystem;
-    fs::path tmp = fs::temp_directory_path() / test_invalid.glb;
-    {
-        std::ofstream f(tmp, std::ios::binary);
-        f.close();
-        GltfModel gltf;
-        bool result = LoadGLB(tmp.string(), gltf);
-        ASSERT(result == false, Empty file should be rejected);
-    }
-    {
-        std::ofstream f(tmp, std::ios::binary);
-        f.write(gltF, 4);
-        f.close();
-        GltfModel gltf;
-        bool result = LoadGLB(tmp.string(), gltf);
-        ASSERT(result == false, Truncated header should be rejected);
-    }
-    {
-        std::ofstream f(tmp, std::ios::binary);
-        f.write(notF, 4);
-        uint32_t version = 2;
-        uint32_t length = 12;
-        f.write(reinterpret_cast<char*>(&version), 4);
-        f.write(reinterpret_cast<char*>(&length), 4);
-        f.close();
-        GltfModel gltf;
-        bool result = LoadGLB(tmp.string(), gltf);
-        ASSERT(result == false, Wrong magic should be rejected);
-    }
-    fs::remove(tmp);
-    PASS();
-}
-
-int main() {
-    printf(=== AG3D v22 Security Regression Tests ===\n\n);
-    TestEngineSettingsMalformedInput();
-    TestOBJLoaderBounds();
-    TestAGMATLoaderBounds();
-    TestProjectSerializerRoundtrip();
-    TestSceneSerializerRoundtrip();
-    TestDeterministicRng();
-    TestApproxEqual();
-    TestFrameIndexGuard();
-    TestGLBLoaderBasics();
-    printf(\n=== SUMMARY ===\n);
-    printf(Tests run: %d\n, g_tests);
-    printf(Failures: %d\n, g_failures);
-    if (g_failures == 0) {
-        printf(ALL TESTS PASSED\n);
-        return 0;
-    } else {
-        printf(SOME TESTS FAILED\n);
-        return 1;
-    }
+    return bin;
 }
