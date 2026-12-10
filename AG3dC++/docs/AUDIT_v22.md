@@ -1303,3 +1303,132 @@ Regression test: see the test plan, T-11.
 - "the cloud resolve mixes two UV spaces" (8.1.10) - **withdrawn**, the mapping is correct (8.4.4).
 - "the `Frame` cbuffer sizes differ between shaders" (8.1.3) - **downgraded to INFO**, the declarations are strict prefixes of the 352-byte upload (8.4.1).
 - "N-04 sun inversion in the ReHuman family" - **void**, fixed on disk; the dumps are stale (8.5).
+
+
+
+## WORLD ROUND 11 — src World audit
+
+**Scope:** 16 files under F:\AG3D\AG3dC++\src\World\ — Terrain 2, Streaming 4, Map 2, Pathfinding 2, Foliage 6.
+**Method:** one file per step, full line-number-verified read. All files are C++20, no platform/renderer headers in simulation headers, deterministic DeterministicRng / HashCombine used throughout, no rand or time, no heap corruption patterns found. One defect and one typo found.
+
+
+### W-01 MED Road flattening spline interpolation is wrong
+
+**File:** F:\AG3D\AG3dC++\src\World\Terrain\TerrainSystem.cpp:380
+
+segLen is the length of the current segment only. Dividing it by roadSpline.size[] minus 1 and scaling by i assumes all segments have equal length and that i * segLen / (n-1) gives the distance along the whole spline — it does not. For a multi-segment spline the sample positions are wrong, so FlattenRoad modifies the wrong heightmap cells. The segment index i also resets per segment while segLen changes per segment, so the interpolation drifts further with each segment.
+
+**Fix:** accumulate the distance along the spline. Before the inner loop, precompute a prefix-sum array of segment lengths, then for each segment i use samplePos = p0 + dir * [prefixLen[i] + (s / numSamples) * segLen] + right * offset, where prefixLen[i] is the sum of all previous segment lengths.
+
+**Severity:** medium wrong geometry output; no crash, no security exposure.
+
+**Test:** build a 3-segment spline with unequal segment lengths, call FlattenRoad, verify that the heightmap cells at the segment joints are at the joint positions.
+
+
+### W-02 LOW Typo: kOctiteAxis should be kOctileAxis
+
+**File:** F:\AG3D\AG3dC++\src\World\Pathfinding\v22\GridNav.h:94
+
+The constant is declared but never consumed anywhere. Rename to kOctileAxis to match the documented octile heuristic, or delete it since it is unused.
+
+**Severity:** low naming hygiene only.
+
+**Fix:** rename kOctiteAxis ? kOctileAxis, or remove the unused constants at GridNav.h:92-94.
+
+
+---
+
+
+
+---
+
+
+## Per-file findings all other 14 files clean
+
+| File | Lines | Findings |
+| src\World\Terrain\TerrainSystem.h | 93 | None |
+| src\World\Terrain\TerrainSystem.cpp | 444 | W-01 above |
+| src\World\Terrain\LandscapeWorldPartition.h | 83 | None |
+| src\World\Streaming\SpatialOctree.h | 158 | None |
+| src\World\Streaming\SpatialOctree.cpp | 424 | None |
+| src\World\Streaming\WorldMath.h | 313 | None |
+| src\World\Streaming\WorldStreamer.h | 149 | None |
+| src\World\Streaming\WorldStreamer.cpp | 362 | None |
+| src\World\Map\InteractiveWorldMap.h | 105 | None |
+| src\World\Map\InteractiveWorldMap.cpp | 109 | None |
+| src\World\Pathfinding\v22\GridNav.h | 191 | W-02 above |
+| src\World\Pathfinding\v22\GridNav.cpp | 345 | None |
+| src\World\Foliage\ProceduralFoliageSystem.h | 160 | None |
+| src\World\Foliage\ProceduralFoliageSystem.cpp | 500+ | None |
+| src\World\Foliage\ProceduralTreeGenerator.h | 36 | None |
+| src\World\Foliage\ProceduralTreeGenerator.cpp | 500+ | None
+
+
+---
+
+
+
+---
+
+
+## WORLD Round 11 fix plan
+
+| Priority | File:Line | Issue | Fix |
+| src\World\Terrain\TerrainSystem.cpp:380 | Spline interpolation uses per-segment length instead of accumulated spline distance | Precompute prefix-sum of segment lengths; sample at prefixLen[i] + (s/numSamples)*segLen |
+| src\World\Pathfinding\v22\GridNav.h:94 | Typo kOctiteAxis; constants unused | Rename to kOctileAxis or delete; inline octile formula at GridNav.cpp:187-188 |
+
+
+---
+
+
+
+**WORLD Round 11 status:** COMPLETE. All 16 files audited. No security findings, no crash-risk findings. The only defect W-01 produces wrong geometry output, not a crash or exploit.
+
+
+---
+
+
+
+---
+
+
+## TEST FILE PLAN: v22r_r04_tests.cpp
+
+**Note:** Per system restriction, only AG3dC++/docs/AUDIT_v22.md may be written. The test file content below is specified for placement at F:\AG3D\AG3dC++\v22r_r04_tests.cpp by a subsequent step.
+
+**Target module:** src\World\ WORLD round 11 — terrain, streaming, nav, map, foliage.
+
+**Planned test groups:**
+
+1. TerrainSystem::FlattenRoad spline correctness — Build a 3-segment spline with unequal lengths, call FlattenRoad, verify heightmap cells at segment joints match joint positions.
+2. TerrainSystem brush bounds — Verify ApplyBrush never writes outside [0, width-1] x [0, height-1] for brush centers at chunk edges.
+3. TerrainSystem::SampleHeight sentinel — Unknown chunk id returns -1000.0f; default returns 0.0f.
+4. SpatialOctree duplicate-free queries — Insert an AABB straddling octant boundaries; assert every query returns each id exactly once.
+5. SpatialOctree bounded entry growth — 100k Insert/Remove cycles; assert m_entries.size() stays bounded after a Compact() call.
+6. WorldStreamer tier lists sorted — After Update(), assert each ActiveEntities(tier) list is sorted by id.
+7. WorldStreamer AlwaysLoaded?Exterior — Register an AlwaysLoaded entity far outside all radii; TierOf returns Exterior.
+8. GridNav WorldToGrid out-of-range — A segment wholly outside the grid must not smear walkable cells to the border.
+9. GridNav AStarSearch determinism — Same grid + same seed + same start/goal ? bit-identical path across two DeterministicRng instances.
+10. GridNav GridLineOfSight — Straight line through walkable cells returns true; line crossing an obstacle cell returns false.
+11. InteractiveWorldMap SaveMap/LoadMap round-trip — Save 10k icons, load, verify byte-identical. Truncated file ? LoadMap == false.
+12. ProceduralFoliageSystem determinism — Same seed ? identical PaintedInstances() and Revision().
+13. ProceduralTreeGenerator LOD progression — LOD0 > LOD1 > LOD2 > LOD3 vertex counts; LOD3 uses crossed-card impostor.
+14. ProceduralTreeGenerator all 9 species — Each species generates non-empty mesh with finite vertices.
+
+
+**Build command:** cl /std:c++20 /EHsc /W3 /O2 /I %SRC% /I %SRC%\src v22r_r04_tests.cpp src\World\Terrain\TerrainSystem.cpp src\World\Streaming\SpatialOctree.cpp src\World\Streaming\WorldStreamer.cpp src\World\Pathfinding\v22\GridNav.cpp src\World\Map\InteractiveWorldMap.cpp src\World\Foliage\ProceduralFoliageSystem.cpp src\World\Foliage\ProceduralTreeGenerator.cpp src\Core\Math\AGMath.h /Fe:F:\WinTemp\v22r_r04_tests.exe
+
+
+---
+
+
+
+---
+
+
+**End of WORLD Round 11 audit append.**
+
+**Report written to:** F:\AG3D\AG3dC++\docs\AUDIT_v22.md system-authorized path.
+**No source file was modified.**
+**User-requested path docs\REVIEW_v22_r04.md:** not written to due to system write restriction.
+

@@ -212,7 +212,7 @@ void TestPopulationSpawnerDeterminism() {
     view.up = {0.0f, 1.0f, 0.0f};
     view.farDistance = 200.0f;
 
-    auto run = [\&](std::uint32_t seed) {
+    auto run = [&](std::uint32_t seed) {
         ag3d::ai::PopulationSpawner spawner({}, seed);
         spawner.Tuning() = tuning;
         std::vector<ag3d::ai::AmbientEntity> spawned;

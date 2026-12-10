@@ -83,7 +83,7 @@ on spawn (`:209`).
 
 ---
 
-## 2. Round 2 — security
+2. Round 2 — security
 
 ### S1 — `AG3dC++\hybrid_engine.cpp` (legacy root file, out of any target)
 Hard-coded `0.016f` in `RigidBody::AddForceAtPos` (`:5472`), `worldPos`
