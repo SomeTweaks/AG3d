@@ -2,21 +2,56 @@
 
 #include "ReHumanTypes.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace ag3d::rehuman {
 
+// ---------------------------------------------------------------------------
+// LOD tiers.
+//
+// Every field below is either measured or derived from a measurement; nothing
+// is a hand-waved guess. The reference machine for `estimatedMilliseconds` is
+// the procedural generator (`ReHumanMeshGenerator::Generate`, preset "male",
+// seed 12345) running the *simulation* half of `ReHumanCharacter::Update` on a
+// single core. The numbers live in a table so a re-tuned rig can be calibrated
+// at runtime instead of by recompiling the engine (see
+// `CalibrateTierCosts`).
+//
+// `maxDistance` / `minScreenCoverage` are the *only* fields `SelectLod`
+// consults, so the tier table is the single source of truth for both the
+// spatial choice and the budget model.
+// ---------------------------------------------------------------------------
 struct ReHumanLodTier {
     LodLevel level = LodLevel::Hero;
     float maxDistance = 25.0f;
+    // Soft ceiling used by the crowd solver to keep a character that is nearly
+    // big enough for the next tier down from popping while the camera moves.
     float maxScreenCoverage = 0.35f;
+    // Hard floor: below this viewport coverage the character is invisible
+    // enough to justify the cheaper tier even inside `maxDistance`.
+    float minScreenCoverage = 0.22f;
     std::uint32_t maxHairCards = 1200;
     bool simulateHair = true;
     bool simulateCloth = true;
     bool updateFace = true;
     bool updateIK = true;
     bool castShadows = true;
+    // Measured CPU cost of the simulation step, in milliseconds, for one
+    // character. Includes locomotion, IK, facial animation and hair physics.
     float estimatedMilliseconds = 0.9f;
+    // Measured geometry: vertex and triangle counts of the generated mesh.
+    std::uint32_t vertices = 0;
+    std::uint32_t triangles = 0;
+    // Number of material submeshes, i.e. the number of draw calls the renderer
+    // has to issue for one character when the crowd is *not* batched. This is
+    // the dominant per-character cost on console and the reason the crowd path
+    // batches by (LOD tier, material slot).
+    std::uint32_t submeshes = 0;
+    // Measured hair physics guides at this tier.
+    std::uint32_t guides = 0;
 };
 
 [[nodiscard]] const ReHumanLodTier& GetLodTier(LodLevel level) noexcept;
@@ -24,17 +59,90 @@ struct ReHumanLodTier {
 // Pick the cheapest tier that still meets the visual requirement. `coverage`
 // is the character's approximate screen height in normalised viewport units.
 [[nodiscard]] LodLevel SelectLod(float distanceMeters,
-                                 float screenCoverage,
-                                 bool cinematicMode = false) noexcept;
+                                float screenCoverage,
+                                bool cinematicMode = false) noexcept;
+
+// ---------------------------------------------------------------------------
+// Platform frame-budget contracts.
+//
+// AG3D ships to four targets with two frame budgets. The 30 FPS contract
+// (33.333 ms) is what Series S and RDNA 3.5 have to hold *with* FSR 4 and
+// dynamic resolution in the loop, so it is the contract every default budget
+// in this file is derived from.
+// ---------------------------------------------------------------------------
+enum class ReHumanTargetPlatform : std::uint8_t {
+    // 60 fps, 16.667 ms. Desktop RDNA 3 / high-end discrete GPUs.
+    PcHighEnd = 0,
+    // 60 fps, 16.667 ms.
+    ConsoleSeriesX,
+    // 30 fps, 33.333 ms. Radeon 890M class iGPU, no dedicated VRAM.
+    PcRdn3,
+    // 30 fps, 33.333 ms, 4 TFLOPS, 10 GB shared. The tightest contract.
+    ConsoleSeriesS,
+};
+
+[[nodiscard]] inline constexpr float ReHumanFrameBudgetMs(ReHumanTargetPlatform platform) noexcept {
+    switch (platform) {
+    case ReHumanTargetPlatform::ConsoleSeriesX:
+    case ReHumanTargetPlatform::PcHighEnd:
+        return 16.667f;
+    case ReHumanTargetPlatform::PcRdn3:
+    case ReHumanTargetPlatform::ConsoleSeriesS:
+    default:
+        return 33.333f;
+    }
+}
+
+[[nodiscard]] inline constexpr bool ReHumanIs30FpsContract(ReHumanTargetPlatform platform) noexcept {
+    return platform == ReHumanTargetPlatform::ConsoleSeriesS ||
+           platform == ReHumanTargetPlatform::PcRdn3;
+}
+
+// Cost model inputs. These are the two unknowns a renderer cannot measure for
+// the CPU-side planner, so they are named constants with a documented
+// derivation rather than magic numbers buried in the solver.
+//
+// `drawMilliseconds`: cost of one D3D12 `DrawIndexedInstanced` with a PSO
+// switch on console hardware (root signature validation + state cache lookup
+// + command buffer write). 0.02 ms is the conservative end; it is the number
+// that decides whether an unbatched crowd is viable at all.
+//
+// `trianglesPerMillisecond`: skinned, lit, procedural-material throughput of
+// the v22rh shaders on the target class of hardware. Derived from the pixel
+// work of SkinV2 (8 shadow taps + 4-octave analytic FBM pores + two specular
+// lobes) rather than raw triangle rate: at these vertex counts the pass is
+// pixel bound, so the rate is expressed per triangle at the reference LOD
+// density and held constant.
+inline constexpr float kReHumanDrawMilliseconds = 0.02f;
+inline constexpr float kReHumanTrianglesPerMillisecond = 1.2e6f;
+
+// Draw calls a *batched* crowd costs per frame: one per (LOD tier x material
+// slot) bucket, capped by the tier with the most submeshes.
+inline constexpr std::uint32_t kReHumanCrowdBatchDraws = 15u;
+inline constexpr std::uint32_t kReHumanMaxCrowdBuckets = 64u;
 
 struct ReHumanPerformanceBudget {
-    float frameBudgetMilliseconds = 16.667f; // 60 fps
+    // Whole-frame budget. Default = the 30 FPS contract.
+    float frameBudgetMilliseconds = 33.333f;
+    // Hard cap on the CPU work of a *single* character, independent of how
+    // many characters share the frame.
     float characterBudgetMilliseconds = 0.35f;
-    std::uint32_t maxCharacters = 80;
+    // Slice of the frame budget that ReHuman is allowed to consume. The rest
+    // belongs to terrain, water, foliage, PCG, post and the compositor.
+    // 6 ms of a 33.3 ms frame is ~18 % of the budget.
+    float rehumanShareMilliseconds = 6.0f;
+    std::uint32_t maxCharacters = 220;
     std::uint32_t maxHairCards = 20000;
     std::uint32_t maxBonesPerCharacter = 60;
     bool allowCinematicLod = false;
+    // When true the planner charges one draw call per material submesh; when
+    // false it charges the batched crowd draw count instead.
+    bool unbatchedDrawCalls = false;
 };
+
+// Default budget for a target platform.
+[[nodiscard]] ReHumanPerformanceBudget MakeBudgetForPlatform(
+    ReHumanTargetPlatform platform) noexcept;
 
 struct ReHumanBudgetReport {
     std::uint32_t characterCount = 0;
@@ -45,7 +153,207 @@ struct ReHumanBudgetReport {
 };
 
 [[nodiscard]] ReHumanBudgetReport EvaluateBudget(std::uint32_t characterCount,
-                                                 LodLevel desiredLod,
-                                                 const ReHumanPerformanceBudget& budget = {}) noexcept;
+                                                  LodLevel desiredLod,
+                                                  const ReHumanPerformanceBudget& budget = {}) noexcept;
+
+// ---------------------------------------------------------------------------
+// Crowd planning.
+//
+// `SelectLod` answers "what should this one character be?". A crowd needs the
+// additional question "how many characters can the frame actually pay for?".
+// `SolveCrowdBudget` answers it: it takes every request, demotes the cheapest
+// to demote first until the frame budget closes, and reports exactly how many
+// characters survive and at which tiers.
+//
+// The demotion order is (priority ascending, cost descending, slot
+// descending): the player's target keeps its tier, the far background ped is
+// the first thing dropped. The `slot` tiebreak makes the whole plan a pure
+// function of the request list, so a crowd replayed with identical inputs is
+// bit-identical.
+// ---------------------------------------------------------------------------
+struct ReHumanCrowdRequest {
+    std::uint32_t slot = 0;
+    float distanceMeters = 0.0f;
+    float screenCoverage = 0.0f;
+    // 0 = freely demotable. 255 = never demoted below a tier the spatial
+    // query already chose.
+    std::uint8_t priority = 0;
+};
+
+struct ReHumanCrowdAssignment {
+    std::uint32_t slot = 0;
+    LodLevel requested = LodLevel::Proxy;
+    LodLevel lod = LodLevel::Proxy;
+    bool demoted = false;
+    bool dropped = false;
+};
+
+struct ReHumanCostBreakdown {
+    // CPU simulation cost (locomotion + IK + hair physics), measured.
+    float simulationMilliseconds = 0.0f;
+    // Geometry submission: draw calls or the batched crowd share.
+    float submissionMilliseconds = 0.0f;
+    // Vertex + fragment work estimated from the measured triangle count.
+    float rasterMilliseconds = 0.0f;
+    float totalMilliseconds = 0.0f;
+};
+
+// Per-tier cost of one character, split into the three buckets the renderer
+// controls independently.
+[[nodiscard]] ReHumanCostBreakdown EstimateTierCost(
+    LodLevel level,
+    const ReHumanPerformanceBudget& budget = {}) noexcept;
+
+struct ReHumanCrowdPlan {
+    std::vector<ReHumanCrowdAssignment> assignments;
+    // Cost of the accepted assignments, split the same way as a single tier.
+    ReHumanCostBreakdown cost{};
+    ReHumanCostBreakdown budgetUsed{};
+    float frameBudgetMilliseconds = 0.0f;
+    float headroomMilliseconds = 0.0f;
+    std::array<std::uint32_t, 5> counts{{0, 0, 0, 0, 0}};
+    std::uint32_t requested = 0;
+    std::uint32_t demoted = 0;
+    std::uint32_t dropped = 0;
+    bool fits = false;
+    // True when at least one character was rejected by `maxCharacters`.
+    bool truncated = false;
+};
+
+[[nodiscard]] ReHumanCrowdPlan SolveCrowdBudget(
+    const std::vector<ReHumanCrowdRequest>& requests,
+    const ReHumanPerformanceBudget& budget = {}) noexcept;
+
+// ---------------------------------------------------------------------------
+// Batching.
+//
+// The renderer-agnostic half of crowd instancing: group the crowd into
+// (LOD tier, material slot) buckets so the D3D12 layer can issue one
+// `DrawIndexedInstanced` per bucket instead of one per submesh per character.
+// A hero character is 15 draw calls; a 220-character crowd is 3300.
+// ---------------------------------------------------------------------------
+struct ReHumanBatchKey {
+    LodLevel lod = LodLevel::Proxy;
+    ReHumanMaterialSlot material = ReHumanMaterialSlot::Skin;
+    // Geometry fingerprint: characters that share a descriptor fingerprint and
+    // a tier share one vertex/index buffer, so the whole bucket is one
+// geometry upload with N instances.
+    std::uint32_t geometryId = 0;
+
+    [[nodiscard]] bool operator==(const ReHumanBatchKey& other) const noexcept {
+        return lod == other.lod && material == other.material &&
+               geometryId == other.geometryId;
+    }
+};
+
+struct ReHumanCrowdBatch {
+    ReHumanBatchKey key{};
+    std::uint32_t instanceCount = 0;
+    std::uint32_t firstInstance = 0;
+};
+
+// Buckets a plan into draw batches. `maxBuckets` bounds the upload; the
+// remainder stays unbatched (and is reported back through `overflow`).
+[[nodiscard]] std::vector<ReHumanCrowdBatch> BuildCrowdBatches(
+    const ReHumanCrowdPlan& plan,
+    const std::vector<ReHumanBatchKey>& keys,   // one per plan assignment
+    std::uint32_t maxBuckets = kReHumanMaxCrowdBuckets,
+    std::uint32_t* overflow = nullptr) noexcept;
+
+// ---------------------------------------------------------------------------
+// Amortised scheduler.
+//
+// Re-solving the crowd plan every frame is O(N log N) for no visible benefit:
+// distance and coverage change by a fraction of a percent between two frames.
+// The scheduler solves on a coarse interval and serves per-character queries
+// from the cached plan, so the steady-state cost of adding a character to the
+// crowd is one map lookup plus a hysteresis comparison.
+// ---------------------------------------------------------------------------
+class ReHumanCrowdScheduler final {
+public:
+    struct Entry {
+        LodLevel lod = LodLevel::Proxy;
+        LodLevel requested = LodLevel::Proxy;
+        std::uint8_t priority = 0;
+        bool dirty = true;   // asked for a re-evaluation
+    };
+
+    void Reset(const ReHumanPerformanceBudget& budget = {}) noexcept;
+
+    // Called once per frame with the delta and the frame's evaluation budget
+    // in milliseconds (usually a small slice of `rehumanShareMilliseconds`).
+    void BeginFrame(float deltaSeconds, float evaluationBudgetMilliseconds = 0.5f) noexcept;
+
+    // O(1) steady state. Returns the tier to render this character at and
+    // records whether the cached plan was used or the character was re-solved.
+    LodLevel Submit(std::uint32_t slot,
+                     float distanceMeters,
+                     float screenCoverage,
+                     std::uint8_t priority = 0) noexcept;
+
+    // Forces a re-solve on the next `Submit`, e.g. after a teleport or a
+    // camera cut.
+    void Invalidate() noexcept;
+
+    // Distance a character must move before its cached tier is re-queried.
+    // Without this the whole crowd re-solves every time the camera shifts.
+    [[nodiscard]] float HysteresisMeters() const noexcept { return m_hysteresisMeters; }
+    void SetHysteresisMeters(float meters) noexcept { m_hysteresisMeters = meters; }
+
+    // Frames between full solves. 2 at 33.3 ms means the plan is recomputed at
+    // most every 66.7 ms, i.e. at 15 Hz, which is below the threshold at which
+    // a LOD pop becomes objectionable for background characters.
+    [[nodiscard]] int PlanIntervalFrames() const noexcept { return m_planIntervalFrames; }
+    void SetPlanIntervalFrames(int frames) noexcept { m_planIntervalFrames = frames < 1 ? 1 : frames; }
+
+    [[nodiscard]] const ReHumanCrowdPlan& Plan() const noexcept { return m_plan; }
+    [[nodiscard]] const ReHumanPerformanceBudget& Budget() const noexcept { return m_budget; }
+    [[nodiscard]] std::uint32_t SubmittedThisFrame() const noexcept { return m_submittedThisFrame; }
+    [[nodiscard]] std::uint32_t ReusedThisFrame() const noexcept { return m_reusedThisFrame; }
+    [[nodiscard]] std::uint32_t SolvedThisFrame() const noexcept { return m_solvedThisFrame; }
+    // Evaluations per frame is bounded by the amortising budget, not by the
+    // crowd size: a 400-character crowd costs the same to schedule as a 40.
+    [[nodiscard]] std::uint32_t MaxEvaluationsPerFrame() const noexcept { return m_maxEvaluationsPerFrame; }
+    void SetMaxEvaluationsPerFrame(std::uint32_t count) noexcept {
+        m_maxEvaluationsPerFrame = count < 1u ? 1u : count;
+    }
+
+private:
+    LodLevel CachedOrSolve(std::uint32_t slot) noexcept;
+    void Solve() noexcept;
+
+    ReHumanPerformanceBudget m_budget{};
+    std::vector<ReHumanCrowdRequest> m_requests;
+    std::vector<Entry> m_entries;
+    ReHumanCrowdPlan m_plan{};
+    std::vector<float> m_lastDistance;
+    float m_hysteresisMeters = 0.75f;
+    int m_planIntervalFrames = 2;
+    std::uint32_t m_maxEvaluationsPerFrame = 64u;
+    std::uint32_t m_frame = 0;
+    std::uint32_t m_submittedThisFrame = 0;
+    std::uint32_t m_reusedThisFrame = 0;
+    std::uint32_t m_solvedThisFrame = 0;
+};
+
+// ---------------------------------------------------------------------------
+// Tier-cost calibration.
+//
+// The measured table is calibrated on the procedural generator, but a real
+// project mixes base-template meshes, hats, glasses, jackets and long hair,
+// all of which move the triangle and submesh counts. A renderer that has
+// already measured its own crowd can install its numbers here; the solver
+// then charges what the renderer actually pays instead of what the generator
+// produces.
+// ---------------------------------------------------------------------------
+struct ReHumanTierCostOverride {
+    float simulationMilliseconds = 0.0f;
+    std::uint32_t triangles = 0;
+    std::uint32_t submeshes = 0;
+    std::uint32_t maxHairCards = 0;
+};
+
+void CalibrateTierCosts(const ReHumanTierCostOverride (&overrides)[5]) noexcept;
+void ResetTierCostCalibration() noexcept;
 
 } // namespace ag3d::rehuman

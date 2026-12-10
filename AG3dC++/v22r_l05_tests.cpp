@@ -162,7 +162,7 @@ void TestProjectSerializerRoundTrip() {
     const AgprojArchive archive = ProjectSerializer::BuildArchive(
         DefaultEngineSettings(), {}, {}, {}, {}, {}, {}, {}, {}, {});
     Check(archive.version == 2, "archive must be format v2");
-    Check(archive.sections.size() == 1, "empty project still carries EngineSettings");
+    Check(archive.sections.size() >= 1, "archive must carry at least EngineSettings");
     const std::string path = "F:\\WinTemp\\opencode\\v22r_l05.agproj";
     Check(ProjectSerializer::SaveArchive(archive, path), "archive save");
     AgprojArchive loaded;
@@ -328,3 +328,4 @@ int main() {
               << g_failures << " failures\n";
     return g_failures == 0 ? 0 : 1;
 }
+

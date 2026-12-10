@@ -103,7 +103,8 @@ void TestAgMathContracts() {
 // ---------------------------------------------------------------------------
 
 void TestGridNavContracts() {
-    using namespace ag3d;`n    using namespace ag3d::world::nav;
+    using namespace ag3d;
+    using namespace ag3d::world::nav;
 
     GridConfig cfg;
     cfg.width = 8;
@@ -511,4 +512,5 @@ int main() {
     std::printf("%d v22r_o05 contract test(s) failed.\n", g_failures);
     return 1;
 }
+
 

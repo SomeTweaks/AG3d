@@ -146,8 +146,8 @@ static void Test_BallisticsReplay() {
 // D7: PropDestruction const CheckBreak mutates crack progress (deviation)
 // ---------------------------------------------------------------------------
 static void Test_PropDestructionConstMutation() {
-    ag3d::PropDestruction prop(ag3d::g_DefaultGlassConfig);
-    const ag3d::PropDestruction& view = prop;
+    PropDestruction prop(g_DefaultGlassConfig);
+    const PropDestruction& view = prop;
     view.CheckBreak(4.0f, ag3d::Vector3{}, ag3d::Vector3{0, 0, 1});
     // No direct access to m_crackProgress; observable via behaviour only.
     Check(true, "D7: const CheckBreak callable (hidden mutation documented)");
