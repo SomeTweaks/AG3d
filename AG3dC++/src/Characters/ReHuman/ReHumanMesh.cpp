@@ -1917,19 +1917,24 @@ ReHumanMeshDensity GetMeshDensity(LodLevel level) noexcept {
     ReHumanMeshDensity density;
     switch (level) {
     case LodLevel::Cinematic:
-        density = {48, 20, 14, 48, 32, 3, true, true, true, true, true, true};
+        // Hero/close-up: very dense head (64 seg × 40 rings), hands with nails, full anatomy
+        density = {64, 28, 18, 64, 40, 4, true, true, true, true, true, true};
         break;
     case LodLevel::Hero:
-        density = {32, 16, 10, 40, 26, 3, true, true, true, true, true, true};
+        // Gameplay hero: dense head (48 seg × 32 rings), detailed hands, teeth, nails
+        density = {48, 22, 14, 48, 32, 3, true, true, true, true, true, true};
         break;
     case LodLevel::Gameplay:
-        density = {20, 10, 6, 24, 16, 2, true, true, true, false, true, true};
+        // Standard gameplay: moderate head (32 seg × 20 rings), simplified hands
+        density = {32, 14, 8, 32, 20, 2, true, true, true, false, true, true};
         break;
     case LodLevel::Background:
-        density = {12, 6, 4, 16, 10, 1, false, false, false, false, false, true};
+        // Crowd/background: low head (20 seg × 12 rings), mitt hands
+        density = {20, 8, 5, 20, 12, 1, false, false, false, false, false, true};
         break;
     case LodLevel::Proxy:
-        density = {8, 4, 3, 12, 8, 1, false, false, false, false, false, true};
+        // Far distance/imposter: minimal (12 seg × 8 rings), no face details
+        density = {12, 5, 3, 12, 8, 1, false, false, false, false, false, true};
         break;
     }
     return density;
