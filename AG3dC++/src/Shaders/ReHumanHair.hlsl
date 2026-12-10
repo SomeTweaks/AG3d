@@ -105,9 +105,13 @@ float4 PSMain(VSOut input) : SV_TARGET
 {
     const float alpha =
         CardAlpha.Sample(LinearSampler, input.uv).r * input.color.a;
-    if (alpha < Extra2.z)
+    // Extra2.z carries strandThicknessMicrons (35..140) from the editor, NOT an
+    // alpha cutoff — using it directly made alpha < 70 always true and every
+    // fragment was discarded (hair was invisible). Map microns to a sane cutoff.
+    const float alphaCutoff = (Extra2.z > 1.0f) ? 0.35f : Extra2.z;
+    if (alpha < alphaCutoff)
         return float4(0.0f, 0.0f, 0.0f, 0.0f);
-    clip(alpha - Extra2.z);
+    clip(alpha - alphaCutoff);
 
     const float3 viewDirection =
         normalize(CameraPos.xyz - input.worldPosition);

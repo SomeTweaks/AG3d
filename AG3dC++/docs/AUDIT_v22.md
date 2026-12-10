@@ -1,4 +1,4 @@
-﻿# AG3D v22 Audit — crash root-cause, contracts, dead code, perf, determinism
+# AG3D v22 Audit — crash root-cause, contracts, dead code, perf, determinism
 
 Scope: read-only audit of `F:\AG3D\AG3dC++\src` (133 files), `F:\AG3D\AG3dC++\ENGINE_DOCS.md`, `CMakeLists.txt`, `tools\`, `docs\`, and `F:\AG3D\Release\editor_crash.txt`. No source file was modified; this document is the only file written.
 
