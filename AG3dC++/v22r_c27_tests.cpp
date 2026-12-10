@@ -67,6 +67,10 @@ void Check(bool ok, const char* message) {
     }
 }
 
+// Forward declaration: the const-overload guard helper is defined after the
+// test that uses it.
+void constActiveRagdollGuard(const ag3d::ragdoll::ActiveRagdoll& ragdoll);
+
 // ---------------------------------------------------------------------------
 // D1 — ActiveRagdoll::Bone() shares one static fallback bone across all
 //      instances. Two independent ragdolls must not observe each other's
