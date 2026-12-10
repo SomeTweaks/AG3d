@@ -1728,7 +1728,9 @@ Coverage note: tests 1–7, 12–14 are **mandatory pre-merge**; 8/9/10/15/19 re
 
 **P3 / docs:** W-D3 (float drift doc), W-H1/H3/H5 (deletions/consolidation), W-C8/C9/C10/C15/C16 doc clarifications, this file’s cross-reference table kept in sync.
 
-Per prior rounds: **anything touching `WorldStreamer`/octree behavior invalidates golden hashes in `v22d_streaming_tests.cpp` / `Streaming_tests.cpp` / `v22k_nav_tests.cpp`** — re-pin intentionally, with a changelog entry in each affected test file.## Coverage, limitations, and exhaustion statement
+Per prior rounds: **anything touching `WorldStreamer`/octree behavior invalidates golden hashes in `v22d_streaming_tests.cpp` / `Streaming_tests.cpp` / `v22k_nav_tests.cpp`** — re-pin intentionally, with a changelog entry in each affected test file.
+
+## Coverage, limitations, and exhaustion statement
 
 **What was read in full:** all 16 WORLD source files (10 modules) listed in the audit inventory; `WorldMath.h`, `LandscapeWorldPartition.h`, `EngineTypes.h`; `TerrainPartition_tests`, `Streaming_tests`, `v22d_streaming_tests`, `v22k_nav_tests`, `ProceduralFoliage_tests`; `CMakeLists.txt` (World targets); `ENGINE_DOCS.md` (determinism contract); prior reviews `REVIEW_v22_f04.md`, `REVIEW_v22_a02_SECURITY.md` (WORLD-relevant sections); dump file inventories (all three) with every WORLD file verified byte-identical to the working tree (GridNav.cpp excepted — stale dump; audited tree version instead).
 
@@ -1967,3 +1969,30 @@ Re-verified present today (not re-reported as new):
    2026-12-09 rewrite. Paths are deterministic but not cost-minimal; the F2 expansion budget
    depends on this heuristic.
 These are release blockers; this round adds no new exploit path to them, but nothing has landed.
+---
+
+## E12 addendum - PERF Round 5 audit (2026-12-10)
+
+Subagent run for lead: full audit of `src\` + editor using `Release\dumps\dump1-3.txt`
+(149 k lines indexed) plus on-disk sources. Findings are NOT duplicated here.
+
+**Primary deliverable (read-only, no source changes):**
+- `docs\REVIEW_v22_e12.md` - 5 rounds: PERF (P1-P23), SECURITY (S1-S8),
+  CORRECTNESS (C1-C10), priority summary, test results.
+- `v22r_e12_tests.cpp` - new, compiles + runs clean (`PASS: 967 checks, 0 failures`).
+
+**Top items carried over from this round (see the review for path:line + fix plans):**
+1. `EditorApp.cpp` 505-542 `WriteBmp` - heap over-read, no `rgb.size()` check (S1).
+2. `ModelImporter.cpp` 46-53 - unvalidated OBJ indices from untrusted files (S2).
+3. `EditorApp.cpp` 7764-7868 / 8053-8128 - 8 m camera snap grid rebuilds the near-field
+   sand patch (83 205 height samples + fresh GPU buffers) and up to 2 grass cells
+   (~17 k clumps each) - recurring frame hitch (P6/P7).
+4. `SpatialOctree.cpp` 348-394 + `WorldStreamer.cpp` 226-267 - temp vector + sort +
+   dedupe + copy per query, full scratch sort per update (P10/P11).
+5. `PopulationSpawner.cpp` 47-62/84-92/107-133/213-249 - view basis rebuilt per entity,
+   `CountType` rescans, O(N^2) despawn/spawn scans (P12-P14).
+6. `GridNav.cpp` 181-188 - A* octile heuristic uses `min*1412`, admissible is `min*412`
+   (over-estimate => non-minimal paths). Same as W-C1; reconfirmed, still present.
+7. `TerrainSystem.cpp` - `SampleHeight` stub, string-keyed chunk map in a query API,
+   three declared-but-undefined functions (W-C6) (P19/C4/C9).
+

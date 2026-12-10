@@ -138,3 +138,59 @@ spawn-rate/`CountType` semantics.
   (`grassBuildsRemaining = 2`). The 98 304 cap at 8121 only binds for cells far larger
   than 22 m x 22 m.
 
+
+---
+
+## ROUND 5 - ADDITIONAL CONFIRMATIONS + TEST RESULTS
+
+- C9 (M, link landmine, reconfirmed): `src\World\Terrain\TerrainSystem.h` declares
+  `SampleHeightLocal` (53), `GetChunkIdForPosition` (76) and `BuildCoastline` (87) but
+  none of the three is defined anywhere in the tree (this round hit it directly: the
+  new test binary fails with LNK2019 on `SampleHeightLocal` until the call is removed).
+  This is the previously reported W-C6 (`docs\AUDIT_v22.md`), still unfixed. Impact: any
+  new caller of the height API breaks the build; the API surface also misleads readers
+  into thinking the terrain is queryable. Fix: implement the three functions or delete
+  the declarations (see also C4/P19 which already show the whole module is a stub).
+- C10 (M, inadmissible A* heuristic, reconfirmed): `src\World\Pathfinding\v22\GridNav.cpp`
+  181-188 - `heuristic` returns `max(dx,dz) * 1000 + min(dx,dz) * 1412`. The true
+  octile distance in the same x1000 units is `(max - min) * 1000 + min * 1412`
+  = `max * 1000 + min * 412`, so the current version overestimates by `min * 1000`
+  whenever the target is diagonal. A* therefore stops at the first goal it pops rather
+  than the cheapest path: paths stay deterministic (and the unit tests pass, because
+  they only check reachability) but they are **not cost-minimal**, and the F2 expansion
+  budget that depends on the heuristic is inflated. Same defect as W-C1 in
+  `docs\AUDIT_v22.md`, still present after the 2026-12-09 rewrite.
+  Fix: `min * 1412` -> `min * 412` and add a test asserting that the returned path cost
+  equals the octile lower bound (or is within one step of it).
+- Measured note for P12 (so the severity stays honest): with a *full* population of
+  144 entities the new `v22r_e12_tests.exe` measures `PopulationSpawner::Update` at
+  **0.006 ms/call**, and the whole 600-update loop at 3.3 ms. At the current tuning the
+  quadratic scans are not a frame-budget problem; they become one when
+  `maxPedestrians + maxVehicles` grows into the thousands (the city-scale intent), which
+  is why the fix is still worth landing before the population caps are raised.
+
+### Test run (`v22r_e12_tests.cpp`, MSVC 19+ /std:c++20 /W4)
+
+```
+cl /nologo /std:c++20 /EHsc /W4 /I F:\AG3D\AG3dC++\src ^
+   F:\AG3D\AG3dC++\v22r_e12_tests.cpp ^
+   F:\AG3D\AG3dC++\src\AI\Population\PopulationSpawner.cpp ^
+   F:\AG3D\AG3dC++\src\World\Streaming\SpatialOctree.cpp ^
+   F:\AG3D\AG3dC++\src\World\Streaming\WorldStreamer.cpp ^
+   F:\AG3D\AG3dC++\src\World\Terrain\TerrainSystem.cpp ^
+   /Fe:v22r_e12_tests.exe
+v22r_e12_tests.exe
+  [info] PopulationSpawner::Update: 144 entities, 600 updates, 3.30 ms (0.006 ms/update)
+  [info] grass clumps for a 64 m cell: 17004
+PASS: 967 checks, 0 failures
+```
+
+Coverage: `SpatialOctree` QueryRadius/QueryAabb/QueryFrustum vs brute force + sorted/unique
++ determinism + `clearOutput=false`; `WorldStreamer::Update` idempotence/determinism +
+AlwaysLoaded stability; `PopulationSpawner` determinism, count invariants, spawn cap,
+coarse time budget; `TerrainSystem` chunk-id contract and the documented `SampleHeight`
+stub; plus contract mirrors for the 8 m snap-grid rebuild trigger (6 rebuilds per 50 m of
+travel), the sand-patch vertex/sample/index arithmetic, the grass clump formula
+(17 004 clumps for a 64 m cell), the `WriteBmp` bounds rule, the `res - 1` paint guards and
+the degenerate-face normal guard.
+

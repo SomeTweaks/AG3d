@@ -86,6 +86,37 @@ is still reachable via `ImportModel()`).
 Fix: reject `vi[i] <= 0` unless negative-relative handling is added, and clamp
 `vi[i]-1 < verts.size()` before push_back (fail the import).
 
+### B1 — HIGH (NEW, live tree only) — BallisticsV22 entry-point bisection is
+broken; penetration budget is charged twice per region
+File: `src\Gameplay\Weapons\v22\BallisticsV22.cpp`, `BallisticSim::Integrate()`
+marched-sweep block ("Marched sweep: probe the segment every maxSubstepMeters").
+The **dump snapshot** (dump3:38050-38090) used a single bisection with the
+invariant low = clear / high = hit, and `entryPoint = high` (a hit point) —
+correct. The **live file has since been rewritten** by a parallel agent into a
+march + double bisection, and the rewrite is wrong:
+1. The first bisection mutates `low` (last-clear march point) into a
+   near-boundary **clear** point.
+2. The `if (found)` block then re-runs a *second* bisection seeded with
+   `hi2 = low` — a clear point — as the "hit" bracket. `hi2` can never move
+   (no mid in [lo2, hi2] hits), so `entryPoint = hi2 = low` lands **outside**
+   the region.
+3. `projectile.insideMaterial = true` is set, but the next tick's start-of-tick
+   probe at that outside entry point returns false → the region re-arms →
+   the *same* region is entered and charged again: penetration budget is
+   double-spent and the round embeds at the second entry instead of punching
+   through.
+Current test status: 1258 checks / 4 failures — all four are B1 (the contract
+test pins correct behaviour and fails until it is fixed).
+Repro: `v22r_d10_tests.cpp::TestBallisticsPenetrationBudget` (6 mm budget vs
+two 4 mm Flesh slabs) — expects 1 Penetration + 1 Impact + 2.0 mm remaining;
+live tree yields 1 Penetration + 1 Impact on the FIRST slab and 0 mm remaining.
+Fix plan: delete the second re-run bisection and use the first bisection's
+`hi` as the entry point; additionally, after a penetration, place the round a
+confirmed-inside epsilon along velocity (or derive `insideMaterial` from
+`probe(entry + dir * eps)`), so a boundary-converged entry can never re-arm
+the region next tick. Keep `TestBallisticsPenetrationBudget` as the pinned
+contract test.
+
 ### G5 — LOW — GameplayMath duplicates determinism primitives
 `GameplayMath.h` re-implements `DeterministicRng`, `SampleCone`, constants
 (dump3:37440-37675); `WeaponTuningV22.cpp` re-implements the same cone sampler
@@ -95,8 +126,9 @@ RNG vs v22 RNG differ; keep the split documented in WEAPONS_v22.md so a future
 unification regenerates golden hashes in the same commit.
 
 ### G6 — LOW / INFO (verified-good)
-- `BallisticsV22.cpp` — bisection entry-point capture, bounded pool recycling
-  with explicit `ExpireReason::Stopped`, quantized rolling hash: clean.
+- `BallisticsV22.cpp` (dump snapshot) — single-bisection entry capture,
+  bounded pool recycling with explicit `ExpireReason::Stopped`, quantized
+  rolling hash: clean. **The live file regressed after the snapshot — see B1.**
 - `WeaponSim` — whole-tick fire/reload, cumulative-pattern recoil with
   `MoveTowards` recovery, snapshot round-trip: clean (dump1:30170-30483).
 - `MissionRunner` — 2-point-spline fallback correctly avoids the
@@ -244,3 +276,4 @@ Findings (beyond G/S above):
   extend `v22r_d10_tests.cpp` with the BaseBuilding round-trip and
   ProceduralAnimator progress-advance checks (placeholders are marked in the
   file header).
+
