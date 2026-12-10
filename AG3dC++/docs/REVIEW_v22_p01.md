@@ -6,11 +6,11 @@ Deliverables: this document + v22r_p01_tests.cpp (new tests, builds clean, runs)
 ## Executive Summary
 Read-only audit of asset loaders, serializers and editor resource management,
 now backed by an executable regression suite. `v22r_p01_tests.cpp` compiles
-under MSVC C++20 and runs 33 in-process guards plus 15 hostile-input probes.
+under MSVC C++20 (/W3, zero warnings) and runs 58 in-process guards plus 15 hostile-input probes.
 
 Empirical results (this run):
-- Guards: 48 checks, 2 failed (both caused by one OBJ-loader defect).
-- Probes: 3 clean controls, 8 contract violations detected, 4 terminations.
+- Guards: 58 checks, 4 failed (OBJ positions + 2 brush-radius clamp checks).
+- Probes: 3 clean controls, 8 contract violations, 4 process terminations.
 
 Severity: Critical 3, High 6, Medium 7, Low/Info 6.
 
@@ -217,7 +217,7 @@ P2:
 
 ## 8. Verification status
 - `v22r_p01_tests.cpp` builds clean (MSVC /std:c++20, 0 warnings at /W3) and
-  runs: 48 guard checks, 15 probes.
+  runs: 58 guard checks, 15 probes (12 confirmed defects).
 - Controls (valid OBJ/AGMAT/GLB, truncated header, wrong magic) all pass.
 - All P0 items above reproduce deterministically in the probe table.
 

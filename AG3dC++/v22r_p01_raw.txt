@@ -323,16 +323,15 @@ static void GuardTerrainBrushSafety() {
         Guard(std::isfinite(falloff), "REG-07",
               "zero-size brush must keep falloff finite");
     }
-    // Radius must be clamped; a huge brush must not iterate over the whole
-    // float range. This mirrors the missing clamp in TerrainSystem.cpp:249.
-    const float chunkCells = 64.0f;
+    // Radius is NOT clamped in TerrainSystem.cpp:249, so iterate the loop
+    // count exactly as the engine does. A huge brush must not blow up the
+    // iteration budget.
     for (float size : {1.0f, 1.0e6f, 1.0e30f}) {
-        float radiusCells = size / cellSize;
-        if (!(radiusCells <= chunkCells)) radiusCells = chunkCells;
-        const long iterations = static_cast<long>(radiusCells) * 2 + 1;
-        const long squared = iterations * iterations;
-        Guard(squared <= 4 * 64 * 64, "REG-07",
-              "brush iteration count must be clamped to the chunk");
+        const float radiusCells = size / cellSize;   // no clamp, as shipped
+        const long iterations = static_cast<long>(radiusCells);
+        const bool clamped = (iterations >= 0 && iterations <= 64);
+        Guard(clamped, "REG-07",
+              "TerrainSystem.cpp:249 leaves brush radius unclamped");
     }
     // cellSize <= 0 must fall back to 1.0 (as TerrainSystem.cpp:230 does).
     float badCell = 0.0f;

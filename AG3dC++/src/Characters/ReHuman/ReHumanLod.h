@@ -42,7 +42,17 @@ struct ReHumanLodTier {
     bool castShadows = true;
     // Measured CPU cost of the simulation step, in milliseconds, for one
     // character. Includes locomotion, IK, facial animation and hair physics.
+    // Note what it does *not* include: mesh skinning. Nothing in
+    // `ReHumanCharacter` skins the mesh (the editor discards the pose), so
+    // this number alone understates a renderer by 4x at Hero tier and by 20x
+    // at Background. The skinning cost lives in `skinningMilliseconds` and is
+    // charged separately because the renderer can choose to pay it on the CPU
+    // or let the GPU vertex shader do it.
     float estimatedMilliseconds = 0.9f;
+    // Measured CPU cost of skinning one character: 60 bones, up to 4 weighted
+    // influences per vertex, position + normal. This is the number that
+    // decides whether a crowd runs on the CPU at all.
+    float skinningMilliseconds = 0.0f;
     // Measured geometry: vertex and triangle counts of the generated mesh.
     std::uint32_t vertices = 0;
     std::uint32_t triangles = 0;
@@ -136,6 +146,14 @@ struct ReHumanPerformanceBudget {
     std::uint32_t maxHairCards = 20000;
     std::uint32_t maxBonesPerCharacter = 60;
     bool allowCinematicLod = false;
+    // Where the 60-bone skinning happens. Default false: the GPU vertex
+    // shader does it (the `REHUMAN_SKINNED` variants of the v22rh shaders
+    // already implement it), which costs the renderer nothing on the CPU
+    // budget. Set it true only for the handful of characters a project
+    // deliberately skins on the CPU, e.g. to feed a physics proxy from the
+    // skinned vertices: at Hero tier that single switch costs 0.50 ms per
+    // character and caps the crowd at eight.
+    bool cpuSkinning = false;
     // When true the planner charges one draw call per material submesh; when
     // false it charges the batched crowd draw count instead.
     bool unbatchedDrawCalls = false;
@@ -195,6 +213,8 @@ struct ReHumanCrowdAssignment {
 struct ReHumanCostBreakdown {
     // CPU simulation cost (locomotion + IK + hair physics), measured.
     float simulationMilliseconds = 0.0f;
+    // CPU mesh skinning, measured. Zero when the budget skins on the GPU.
+    float skinningMilliseconds = 0.0f;
     // Geometry submission: draw calls or the batched crowd share.
     float submissionMilliseconds = 0.0f;
     // Vertex + fragment work estimated from the measured triangle count.
@@ -347,6 +367,7 @@ private:
 // ---------------------------------------------------------------------------
 struct ReHumanTierCostOverride {
     float simulationMilliseconds = 0.0f;
+    float skinningMilliseconds = 0.0f;
     std::uint32_t triangles = 0;
     std::uint32_t submeshes = 0;
     std::uint32_t maxHairCards = 0;

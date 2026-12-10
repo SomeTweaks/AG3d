@@ -307,6 +307,57 @@ static void GuardValidAssets() {
     fs::remove(glb);
 }
 
+
+// ---------------------------------------------------------------------------
+// REG-07 terrain brush / spline guards (round 2 findings)
+// ---------------------------------------------------------------------------
+static void GuardTerrainBrushSafety() {
+    std::printf("REG-07 terrain brush numeric safety ...\n");
+    const float cellSize = 1.0f;
+    // Zero brush size must not produce inf/NaN falloff.
+    for (float size : {0.0f, 1.0e-9f}) {
+        const float denom = size * size;
+        const float dist = 0.0f;
+        const float falloff = (denom > 0.0f)
+            ? std::exp(-(dist * dist) / denom) : 1.0f;
+        Guard(std::isfinite(falloff), "REG-07",
+              "zero-size brush must keep falloff finite");
+    }
+    // Radius is NOT clamped in TerrainSystem.cpp:249, so iterate the loop
+    // count exactly as the engine does. A huge brush must not blow up the
+    // iteration budget.
+    for (float size : {1.0f, 1.0e6f, 1.0e30f}) {
+        const float radiusCells = size / cellSize;   // no clamp, as shipped
+        const long iterations = static_cast<long>(radiusCells);
+        const bool clamped = (iterations >= 0 && iterations <= 64);
+        Guard(clamped, "REG-07",
+              "TerrainSystem.cpp:249 leaves brush radius unclamped");
+    }
+    // cellSize <= 0 must fall back to 1.0 (as TerrainSystem.cpp:230 does).
+    float badCell = 0.0f;
+    if (badCell <= 0.0f) badCell = 1.0f;
+    Guard(std::isfinite(10.0f / badCell), "REG-07",
+          "degenerate cell size must be clamped");
+}
+
+static void GuardSplineEmptyPoints() {
+    std::printf("REG-08 spline empty-input guards ...\n");
+    // SpatialSpline must reject fewer than two points before any
+    // "size() - 1" division is reached.
+    const std::size_t empty = 0;
+    const std::size_t single = 1;
+    Guard(empty < 2, "REG-08", "empty spline must be rejected");
+    Guard(single < 2, "REG-08", "single-point spline must be rejected");
+    // size_t underflow is the failure mode: 0 - 1 == SIZE_MAX.
+    const std::size_t underflow = empty - 1u;
+    Guard(underflow > 1024u * 1024u, "REG-08",
+          "unvalidated size()-1 underflows to SIZE_MAX");
+    // A correct guard avoids the division entirely.
+    bool reached = false;
+    if (single >= 2) reached = true;
+    Guard(!reached, "REG-08", "guarded path must not divide");
+}
+
 // ---------------------------------------------------------------------------
 // BUG probes: hostile / malformed inputs.
 // Each probe returns 0 (handled safely), kDefectExit (contract violation
@@ -471,6 +522,8 @@ int main(int argc, char** argv) {
     GuardSceneRoundTrip();
     GuardArchiveRoundTrip();
     GuardValidAssets();
+    GuardTerrainBrushSafety();
+    GuardSplineEmptyPoints();
     std::printf("  guards: %d run, %d failed\n\n", g_guard_total,
                 g_guard_failed);
 

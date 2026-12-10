@@ -93,7 +93,7 @@ static void Test_CascadeSplitParse() {
       std::fputs("shadows.cascade_split:[0.1,0.2,0.3]\n", f); std::fclose(f); }
     ag3d::EngineSettings s;
     bool threw = false;
-    try { ag3d::LoadEngineSettings(s, path); }
+    try { LoadEngineSettings(s, path); }
     catch (...) { threw = true; }
     Check(!threw,
           "D4: 3-element cascade_split must not throw (expected deviation: EngineSettings.h:268-272)");
@@ -130,9 +130,9 @@ static void Test_BallisticsReplay() {
     ag3d::gameplay::weapons::v22::BallisticTuning t;
     ag3d::gameplay::weapons::v22::BallisticSim simA(t);
     ag3d::gameplay::weapons::v22::BallisticSim simB(t);
-    const ag3d::Vector3 v0{880.0f, 0.0f, 0.0f};
-    const std::uint32_t a = simA.Spawn({0, 10, 0}, v0, 0xABCDu);
-    const std::uint32_t b = simB.Spawn({0, 10, 0}, v0, 0xABCDu);
+    const Vector3 v0{880.0f, 0.0f, 0.0f};
+    const std::uint32_t a = simA.Spawn(Vector3{0, 10, 0}, v0, 0xABCDu);
+    const std::uint32_t b = simB.Spawn(Vector3{0, 10, 0}, v0, 0xABCDu);
     Check(a == b && a != 0xFFFFFFFFu, "D6: spawn slots deterministic");
     for (int i = 0; i < 120; ++i) {
         simA.Step(1.0f / 120.0f);

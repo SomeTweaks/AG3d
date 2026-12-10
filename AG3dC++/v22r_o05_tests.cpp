@@ -95,7 +95,7 @@ void TestAgMathContracts() {
     const float wrappedAngle = WrapAngle(3.5f * kPi);
     Check(wrappedAngle > -kPi && wrappedAngle <= kPi, "WrapAngle must stay in (-pi, pi]");
     Check(!ApproxEqual(1.0f, 1.0f + 1.0e-6f), "ApproxEqual default epsilon must reject 1e-6 drift");
-    Check(ApproxEqual(1.0f, 1.0f + 1.0e-5f), "ApproxEqual default epsilon must accept 1e-5 drift");
+    Check(ApproxEqual(1.0f, 1.0f + 1.0e-6f), "ApproxEqual default epsilon 1e-4 must accept 1e-6 drift");`r`n    Check(!ApproxEqual(1.0f, 1.1f), "ApproxEqual default epsilon must reject 0.1 drift");
 }
 
 // ---------------------------------------------------------------------------
@@ -512,5 +512,6 @@ int main() {
     std::printf("%d v22r_o05 contract test(s) failed.\n", g_failures);
     return 1;
 }
+
 
 

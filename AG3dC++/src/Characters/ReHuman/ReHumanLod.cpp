@@ -43,6 +43,7 @@ struct TierRow {
     bool updateIK;
     bool castShadows;
     float cpuMs;
+    float skinMs;
     std::uint32_t vertices;
     std::uint32_t triangles;
     std::uint32_t submeshes;
@@ -51,19 +52,19 @@ struct TierRow {
 
 constexpr std::array<TierRow, 5> kReferenceTiers = {{
     // Cinematic
-    {6.0f, 0.65f, 0.55f, 4200u, true, true, true, true, true, 0.2953f,
+    {6.0f, 0.65f, 0.55f, 4200u, true, true, true, true, true, 0.2953f, 1.2159f,
      100084u, 127406u, 15u, 783u},
     // Hero
-    {25.0f, 0.35f, 0.22f, 1200u, true, true, true, true, true, 0.1211f,
+    {25.0f, 0.35f, 0.22f, 1200u, true, true, true, true, true, 0.1211f, 0.5033f,
      40816u, 58236u, 15u, 452u},
     // Gameplay
-    {60.0f, 0.12f, 0.07f, 260u, true, false, false, true, true, 0.0321f,
+    {60.0f, 0.12f, 0.07f, 260u, true, false, false, true, true, 0.0321f, 0.1458f,
      12196u, 20076u, 14u, 208u},
     // Background
-    {140.0f, 0.04f, 0.02f, 90u, false, false, false, false, false, 0.00225f,
+    {140.0f, 0.04f, 0.02f, 90u, false, false, false, false, false, 0.00225f, 0.0516f,
      4250u, 7108u, 12u, 78u},
     // Proxy
-    {400.0f, 0.01f, 0.005f, 0u, false, false, false, false, false, 0.00224f,
+    {400.0f, 0.01f, 0.005f, 0u, false, false, false, false, false, 0.00224f, 0.0208f,
      1702u, 3124u, 10u, 0u},
 }};
 
@@ -93,6 +94,8 @@ ReHumanLodTier MakeTier(std::size_t index) noexcept {
     tier.castShadows = row.castShadows;
     tier.estimatedMilliseconds =
         g_hasOverrides ? override.simulationMilliseconds : row.cpuMs;
+    tier.skinningMilliseconds =
+        g_hasOverrides ? override.skinningMilliseconds : row.skinMs;
     tier.vertices = row.vertices;
     tier.triangles = g_hasOverrides ? override.triangles : row.triangles;
     tier.submeshes = g_hasOverrides ? override.submeshes : row.submeshes;
@@ -194,6 +197,7 @@ ReHumanCostBreakdown EstimateTierCost(LodLevel level,
     ReHumanCostBreakdown cost;
     const ReHumanLodTier& tier = GetLodTier(level);
     cost.simulationMilliseconds = tier.estimatedMilliseconds;
+    cost.skinningMilliseconds = budget.cpuSkinning ? tier.skinningMilliseconds : 0.0f;
     cost.rasterMilliseconds = RasterMilliseconds(tier);
     // One draw per material submesh, or the batched crowd share. The batch
     // share is charged once for the whole crowd rather than per character, so
@@ -205,6 +209,7 @@ ReHumanCostBreakdown EstimateTierCost(LodLevel level,
         cost.submissionMilliseconds = 0.0f;
     }
     cost.totalMilliseconds = cost.simulationMilliseconds +
+                             cost.skinningMilliseconds +
                              cost.submissionMilliseconds +
                              cost.rasterMilliseconds;
     return cost;
@@ -433,11 +438,13 @@ ReHumanCrowdPlan SolveCrowdBudget(const std::vector<ReHumanCrowdRequest>& reques
         }
         const ReHumanCostBreakdown cost = EstimateTierCost(assignment.lod, budget);
         plan.cost.simulationMilliseconds += cost.simulationMilliseconds;
+        plan.cost.skinningMilliseconds += cost.skinningMilliseconds;
         plan.cost.submissionMilliseconds += cost.submissionMilliseconds;
         plan.cost.rasterMilliseconds += cost.rasterMilliseconds;
         plan.cost.totalMilliseconds += cost.totalMilliseconds;
     }
     plan.budgetUsed.simulationMilliseconds = plan.cost.simulationMilliseconds;
+    plan.budgetUsed.skinningMilliseconds = plan.cost.skinningMilliseconds;
     plan.budgetUsed.submissionMilliseconds =
         batchShare * static_cast<float>(plan.assignments.size());
     plan.budgetUsed.rasterMilliseconds = plan.cost.rasterMilliseconds;
@@ -526,6 +533,9 @@ void CalibrateTierCosts(const ReHumanTierCostOverride (&overrides)[5]) noexcept 
         }
         if (g_overrides[i].simulationMilliseconds <= 0.0f) {
             g_overrides[i].simulationMilliseconds = kReferenceTiers[i].cpuMs;
+        }
+        if (g_overrides[i].skinningMilliseconds < 0.0f) {
+            g_overrides[i].skinningMilliseconds = kReferenceTiers[i].skinMs;
         }
     }
     g_hasOverrides = true;
