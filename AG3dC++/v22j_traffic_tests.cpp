@@ -190,8 +190,8 @@ public:
         //    two parallel lanes each.
         for (std::size_t i = 0; i < count; ++i) {
             const std::size_t j = (i + 1) % count;
-            BuildRoad(i, j);
-            BuildRoad(j, i);
+            BuildRoad(static_cast<std::uint32_t>(i), static_cast<std::uint32_t>(j));
+            BuildRoad(static_cast<std::uint32_t>(j), static_cast<std::uint32_t>(i));
         }
 
         TestCity city;
