@@ -251,6 +251,135 @@ void TestAnimator() {
     Check(Near(clip.duration, 1.0f), "baked clip duration should match");
 }
 
+void TestAnimatorDeterminismAndVariation() {
+    ReHumanSkeleton skeleton;
+    skeleton.Build(MakePreset("male", 21u));
+
+    ReHumanAnimInput walk;
+    walk.forward = 1.0f;
+    walk.speed = 4.0f;
+
+    ReHumanAnimInput idleInput;
+
+    ReHumanAnimator a(&skeleton);
+    a.SetSeed(1234u);
+    a.Reset();
+    ReHumanAnimator b(&skeleton);
+    b.SetSeed(1234u);
+    b.Reset();
+    ReHumanAnimator d(&skeleton);
+    d.SetSeed(1234u);
+    d.Reset();
+    ReHumanAnimator e(&skeleton);
+    e.SetSeed(4321u);
+    e.Reset();
+
+    bool hipsDiffer = false;
+    for (int frame = 0; frame < 120; ++frame) {
+        const ReHumanPose pa = a.Step(1.0f / 60.0f, walk);
+        const ReHumanPose pb = b.Step(1.0f / 60.0f, walk);
+        for (std::size_t index = 0; index < kReHumanBoneCount; ++index) {
+            Check(pa.bones[index].rotation.x == pb.bones[index].rotation.x,
+                  "same seed must be bit-identical");
+            Check(pa.bones[index].rotation.y == pb.bones[index].rotation.y,
+                  "same seed must be bit-identical");
+            Check(pa.bones[index].rotation.z == pb.bones[index].rotation.z,
+                  "same seed must be bit-identical");
+            Check(pa.bones[index].rotation.w == pb.bones[index].rotation.w,
+                  "same seed must be bit-identical");
+            Check(pa.bones[index].translation == pb.bones[index].translation,
+                  "same seed must be bit-identical");
+            Check(IsFinite(pa.bones[index].translation), "pose translation should be finite");
+            Check(std::isfinite(pa.bones[index].rotation.x)
+                      && std::isfinite(pa.bones[index].rotation.w),
+                  "pose rotation should be finite");
+        }
+        const ReHumanPose pd = d.Step(1.0f / 60.0f, idleInput);
+        const ReHumanPose pe = e.Step(1.0f / 60.0f, idleInput);
+        if (pd.bones[BoneIndex(ReHumanBone::Hips)].translation.x
+            != pe.bones[BoneIndex(ReHumanBone::Hips)].translation.x) {
+            hipsDiffer = true;
+        }
+        Check(IsFinite(pd.bones[BoneIndex(ReHumanBone::Hips)].translation),
+              "idle pose should be finite");
+    }
+    Check(hipsDiffer, "different seeds should produce different idle sway");
+    Check(a.State() == ReHumanAnimState::Walk, "walk input should select walk");
+}
+
+void TestLookAtAndPush() {
+    ReHumanSkeleton skeleton;
+    skeleton.Build(MakePreset("male", 21u));
+
+    ReHumanAnimator plain(&skeleton);
+    plain.SetSeed(777u);
+    plain.Reset();
+    ReHumanAnimator aimed(&skeleton);
+    aimed.SetSeed(777u);
+    aimed.Reset();
+
+    ReHumanAnimInput input;
+    input.forward = 1.0f;
+    input.speed = 4.0f;
+
+    const ReHumanPose before = plain.Step(1.0f / 60.0f, input);
+    input.lookTarget = Vector3{0.0f, 0.0f, 10.0f};  // straight ahead (+Z)
+    const ReHumanPose after = aimed.Step(1.0f / 60.0f, input);
+    Check(after.bones[BoneIndex(ReHumanBone::Head)].rotation.x
+              != before.bones[BoneIndex(ReHumanBone::Head)].rotation.x,
+          "look-at target should re-aim the head");
+    Check(std::isfinite(after.bones[BoneIndex(ReHumanBone::Head)].rotation.x),
+          "look-at head rotation should be finite");
+    Check(std::isfinite(after.bones[BoneIndex(ReHumanBone::LeftEye)].rotation.z),
+          "look-at eye rotation should be finite");
+
+    // Push from the front (+Z): character braces, pose must change and stay finite.
+    input.lookTarget.reset();
+    input.push = 1.0f;
+    input.pushDirection = {0.0f, 0.0f, 1.0f};
+    const ReHumanPose pushed = plain.Step(1.0f / 60.0f, input);
+    bool differs = false;
+    for (std::size_t index = 0; index < kReHumanBoneCount; ++index) {
+        Check(IsFinite(pushed.bones[index].translation), "pushed pose should be finite");
+        if (pushed.bones[index].rotation.x != before.bones[index].rotation.x
+            || pushed.bones[index].rotation.w != before.bones[index].rotation.w) {
+            differs = true;
+        }
+    }
+    Check(differs, "push should alter the pose");
+}
+
+void TestEmotionStatesBake() {
+    ReHumanSkeleton skeleton;
+    skeleton.Build(MakePreset("female", 5u));
+    ReHumanAnimator animator(&skeleton);
+    animator.Reset();
+
+    const ReHumanAnimClip fear = animator.BakeClip(ReHumanAnimState::Fear, 1.0f, 30.0f);
+    Check(fear.frames.size() == 30, "fear clip should bake 30 frames");
+    Check(fear.name == "Fear", "fear clip should be named Fear");
+    const ReHumanAnimClip joy = animator.BakeClip(ReHumanAnimState::Joy, 1.0f, 30.0f);
+    Check(joy.name == "Joy", "joy clip should be named Joy");
+    // Fear should crouch relative to idle; joy should lift.
+    const ReHumanAnimClip idle = animator.BakeClip(ReHumanAnimState::Idle, 1.0f, 30.0f);
+    float fearMinY = 0.0f;
+    float joyMaxY = 0.0f;
+    float idleY = 0.0f;
+    for (const ReHumanPose& frame : fear.frames) {
+        fearMinY = std::min(fearMinY,
+                            frame.bones[BoneIndex(ReHumanBone::Hips)].translation.y);
+    }
+    for (const ReHumanPose& frame : joy.frames) {
+        joyMaxY = std::max(joyMaxY,
+                           frame.bones[BoneIndex(ReHumanBone::Hips)].translation.y);
+    }
+    for (const ReHumanPose& frame : idle.frames) {
+        idleY = frame.bones[BoneIndex(ReHumanBone::Hips)].translation.y;
+    }
+    Check(fearMinY < idleY - 0.01f, "fear clip should crouch the hips");
+    Check(joyMaxY > idleY + 0.005f, "joy clip should lift the hips");
+}
+
 void TestSerializer() {
     ReHumanDescriptor original = MakePreset("business_male", 0x12345678u);
     original.hasGlasses = true;
@@ -425,6 +554,9 @@ int main() {
     TestMesh();
     TestGroom();
     TestAnimator();
+    TestAnimatorDeterminismAndVariation();
+    TestLookAtAndPush();
+    TestEmotionStatesBake();
     TestSerializer();
     TestExportAndCharacter();
     TestLodAndBudget();

@@ -99,6 +99,7 @@ bool ReHumanCharacter::Build(const ReHumanDescriptor& descriptor, LodLevel lod) 
 
     m_materials = BuildMaterials(m_descriptor);
     m_animator = ReHumanAnimator(&m_skeleton);
+    m_animator.SetSeed(m_descriptor.seed);
     m_animator.Reset();
     m_hair.Initialize(m_groom, m_skeleton);
     m_chestMotion.Reset({0.0f, 0.0f, 0.0f});

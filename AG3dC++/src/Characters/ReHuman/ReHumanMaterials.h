@@ -57,6 +57,18 @@ struct ReHumanSkinMaterial {
     float tan = 0.0f;
     float redness = 0.2f;
     float ior = 1.4f;
+
+    // Advanced multi-layer SSS parameters
+    float melanin = 0.45f;          // 0..1
+    float eumelaninRatio = 0.7f;    // 0..1
+    float pheomelaninRatio = 0.3f;  // 0..1
+    float hemoglobin = 0.35f;       // 0..1
+    float carotene = 0.1f;          // 0..1
+    float epidermisThickness = 0.07f;   // mm
+    float dermisThickness = 1.2f;       // mm
+    float subcutaneousThickness = 4.0f; // mm
+    float bloodOxygenation = 0.85f;     // 0..1
+    float vellusDensity = 0.15f;        // 0..1
 };
 
 struct ReHumanEyeMaterial {
@@ -70,6 +82,11 @@ struct ReHumanEyeMaterial {
     float gloss = 0.85f;
     float ior = 1.376f;
     float irisDepth = 0.0025f;
+
+    // Advanced eye parameters
+    float scleraThickness = 0.5f;   // 0..1
+    float veinDepth = 0.5f;         // 0..1
+    float veinDensity = 0.5f;       // 0..1
 };
 
 struct ReHumanHairMaterial {
@@ -82,6 +99,13 @@ struct ReHumanHairMaterial {
     float frizz = 0.12f;
     float anisotropy = 0.7f;
     float grey = 0.0f;
+
+    // Advanced hair parameters
+    float melanin = 0.45f;
+    float eumelaninRatio = 0.8f;
+    float pheomelaninRatio = 0.2f;
+    float clumpScale = 0.5f;
+    float aoStrength = 0.5f;
 };
 
 struct ReHumanClothMaterial {
@@ -96,6 +120,14 @@ struct ReHumanClothMaterial {
     float dirt = 0.0f;
     float wetness = 0.0f;
     float thickness = 0.8f;
+
+    // Advanced cloth parameters
+    float fuzzDensity = 0.3f;
+    float fuzzLength = 0.5f;
+    float warpDensity = 1.0f;
+    float weftDensity = 1.0f;
+    float threadThickness = 0.5f;
+    float roughnessVariation = 0.15f;
 };
 
 struct ReHumanMaterialSet {

@@ -3984,4 +3984,244 @@ Plain main(), Require() aborts on failure (repo convention):
 2. Coverage. dump1.txt (52 414 lines) and dump2.txt (54 600 lines) were read in full. dump3.txt (58 269 lines) was read for the engine blocks (tests, headers, src\AI, src\Audio, src\Camera, src\Characters\ReHuman, src\Core, src\Editor, src\Gameplay headers, src\PCG, src\Physics, src\Renderer headers, src\World, tools, the v22*_tests.cpp files); the vendored imgui/imstb region (dump3 roughly 5 972-26 970) was skipped as third-party, exactly as in earlier rounds. src\Core\SceneSerializer.cpp (dump3 33 753) was not re-read this round; the round-6 verdict stands.
 3. No GPU run. No D3D12 device exists in this environment, so R7-01, R7-02 and R7-10 are derived from the recorded command sequence and the D3D12 transition rules, not from a debug-layer capture. R7-01 would be confirmed immediately by running the editor with the Debug Layer enabled and grepping for D3D12_MESSAGE_ID resource-state errors.
 4. Line-number anchors. Every EditorApp.cpp, CityRoadGridGenerator.cpp, TerrainSystem.cpp, ModelHierarchy.h, EngineSettings.h, ProjectSerializer.cpp and ReHumanLod.cpp anchor cited above was re-verified against the dump with a line-level grep; the file-relative numbers are consistent with the working tree.
-5. Nothing was fixed. No source file was modified; this round produced a report only.
+5. Nothing was fixed. No source file was modified; this round produced a report only.---
+
+# ROUND N01-SEC (2026-12-10, appended) -- fresh-eyes pass over `src\`
+
+Written by: audit subagent N01. Read-only pass; this document is the only file written.
+Scope: verification of the still-open defects in the working tree + a fresh-eyes defect hunt
+over `src\Physics`, `src\PCG`, `src\Core\Spline`, `src\World`, `src\Gameplay`, `src\Camera`,
+`src\Assets`, `src\Audio`, `src\Environment`, `src\Characters`. Nothing in `src\` was modified.
+
+## N.1 Status of previously reported defects (re-verified against the current tree)
+
+| ID | Prior report | Current status (evidence) |
+|----|--------------|---------------------------|
+| S1 | `whiteTexture` double ownership -> `0xC0000374` | **FIXED.** `EditorApp.cpp:1185-1187` now `Texture2D* whiteTexture = nullptr;` (non-owning alias, with the ownership comment at `:1185`), `:3428-3433` assigns from `CreateTexture` and reports the cached error, `:2066` `whiteTexture = nullptr;`, `:12191` reads the raw alias. `textureCache` (`:1189`) is the single owner. |
+| F-05 | OBJ/AGMAT importer memory safety | **STILL OPEN**, and worse than described (see N-02 below). `ModelImporter.cpp:46-53`, `:52`, `:125-148`. |
+| F-15 / C-3 | `LoadEngineSettings` uncaught `stof`/`stoi` | **STILL OPEN.** `EngineSettings.h:233-306`: 30+ `std::stof`/`std::stoi` calls, no `try`/`catch`, plus `:264` `val.front()` on a possibly empty value. |
+| S6 / H-02 | `InteractiveWorldMap::LoadMap` unbounded `count`/`labelLen` | **PARTIALLY FIXED, STILL OPEN.** `idLen` is now capped (`InteractiveWorldMap.cpp:98`), but `count` (`:87-89`) and `labelLen` (`:91-94`) are still unbounded, no stream-state check, and `:108` still returns `true` on a truncated file. |
+| NAV-2/NAV-3/A10-33 | `GridNav` mask / LRU / no caching | **STILL OPEN.** `GridNav.cpp:91-92`, `:296-312`, `:338-343` (see N-10). |
+| F-01..F-04, F-06..F-14, F-16..F-18 | network/script/asset | files not present in this tree (`thread.cpp`, `rson.cpp`, `bitbuffer.cpp`, `commands_*`, `HttpUpload.cpp`, `UserContentManager.cpp`, ...). Not re-verifiable here; carry forward as-is. |
+| S2, S3, S4 | `EditorApp.cpp` mip upload / decode size / frame index | Not re-verified in this round (EditorApp.cpp was not re-read); carry forward unchanged. |
+
+Line-number drift notice: `EditorApp.cpp` grew since the original audit (S1 evidence moved
+`:1170`->`:1187`, `:3398-3401`->`:3428-3433`, `:2038`->`:2066`, `:1172`->`:1189`, `:12037`->`:12191`).
+All S1 line references quoted in this document are the CURRENT ones.
+
+## N.2 New findings (not present in any prior report, verified line by line)
+
+### N-01 (MEDIUM) `BuoyancyV22` runs two independent clocks; waves can freeze while the hull integrates
+`src\Physics\Water\v22\BuoyancyV22.h:77-78,255` + `BuoyancyV22.cpp:194-224`
+- What: `Step()`/`IntegrateSubstep()` advance only `m_time` (`cpp:223`). The wave field time lives in
+  `m_surface.m_spectrum.time` and changes ONLY through `SetTime()` (`h:255`, which also overwrites
+  `m_time = t`). `GetTime()` (`h:267`) and `GetSurface().GetTime()` (`h:78`) are different numbers after
+  the first `Step()`.
+- Why it is a bug: a driver that calls `Step(dt)` (the normal integration entry point) integrates the
+  hull against a frozen wave surface; a driver that syncs waves via `SetTime(GetTime())` advances the
+  waves but silently rewinds the hull clock. Neither combination is detectable by the caller, and the
+  header promises "deterministic for a fixed time step and a fixed wave spectrum".
+- Fix: advance the wave time inside `IntegrateSubstep` (`m_surface.SetTime(m_time)` after `m_time += subDt`),
+  and make `SetTime` the only external override. Add a `WaveTime()` accessor and a regression test that
+  `Step(dt)` moves both clocks by exactly `dt`.
+
+### N-02 (MEDIUM) `WaveSurface::Evaluate` produces NaN from an unvalidated `WaveSpectrum::gravity`
+`src\Physics\Water\v22\BuoyancyV22.h:91-109`, `BuoyancyV22.cpp:28`
+- What: a wave with `wavelength > 1e-6` and `amplitude > 0` and `speed <= 0` takes the deep-water branch
+  `speed = std::sqrt(g / k) * 0.9f` (`h:108`) where `g = m_spectrum.gravity`.
+- Why it is a bug: `SetSpectrum` (`cpp:28`) validates nothing. A spectrum with `gravity == 0` or
+  `gravity < 0` (hand-edited project data, a preset that forgot the field, or a deserialized
+  `WaveSpectrum` from `ProjectSerializer`) makes `speed` NaN, hence `phase`, `position`, `normal` and
+  `velocity` NaN for every sample -> NaN buoyancy force -> NaN hull state. Only the `finite` metric
+  (`cpp:278-285`) reports it, after the damage.
+- Fix: in `SetSpectrum`, clamp/reject `gravity <= 0` (default 9.81), `wavelength <= 0`, `amplitude < 0`,
+  non-finite direction; and guard the sqrt: `speed = std::sqrt(std::max(g, 0.0f) / k) * 0.9f`.
+
+### N-03 (MEDIUM) `SpatialSpline::SegmentCount()`/`GetSegment()` disagree with the real segment count
+`src\Core\Spline\SpatialSpline.cpp:15,125-143` (+ `SpatialSpline.h:50`)
+- What: the class advertises `SegmentCount() = 2 * (points - 1)` (`:15`), but every consumer inside the
+  file uses `n - 1` segments (`Evaluate:38-45`, `Tangent:58-65`, `PointOnSegment:161-190`).
+- Why it is a bug: `GetSegment(i)` maps `i -> pidx = i/2` and only fills data for `i < m_segments/2`
+  (`:126-138`); for the upper half of the advertised range it silently writes `{0,0}`/`{0,0}`
+  (`:139-142`). A caller looping `for (i = 0; i < SegmentCount(); ++i)` therefore gets n-1 usable
+  segments, n-1 zero-length segments, and every real segment twice (both `frac` 0 and 1 return the same
+  endpoints, so the intermediate point is never exposed).
+- Fix: make `m_segments = m_points.size() - 1` and `GetSegment(i)` return `PointOnSegment(i,0)` /
+  `PointOnSegment(i,1)` (or expose `SampleSegment(i, t)`); add a golden test
+  `Evaluate(1) == points.back()` and `SegmentCount() == points-1`.
+
+### N-04 (MEDIUM) `SpatialSpline::QueryRadius` ignores `max_t` and tests the wrong quantity
+`src\Core\Spline\SpatialSpline.cpp:96-123`
+- What: the function takes `max_t` (`:98`) and never uses it, and the "tube" test compares a point ON the
+  spline (`p`, `:108`) with the segment midpoint (`:113-114`) instead of with a query point.
+- Why it is a bug: it has no input point at all, so the returned count/`out_points` describe spline
+  self-similarity, not proximity to anything; `max_t` (the documented range limiter) has no effect; and
+  `count` keeps incrementing past `out_points.size()` (`:115-118`) so callers cannot distinguish
+  "truncated" from "complete".
+- Fix: change the signature to `QueryRadius(const Vector3& point, float radius, span<Vector3> out,
+  float max_t)`, skip samples with `s > max_t`, clamp `count` to `out_points.size()` (or return
+  `std::optional`/two values: found + capacity). Until then, document it as unusable and delete it.
+
+### N-05 (MEDIUM) `PropLibrary` hardcodes the catalog size (13) in two loops and indexes without a count guard
+`src\PCG\v22c\PropLibrary.cpp:113-115,286-289` (+ `PropLibrary.h:27-61`)
+- What: `for (std::size_t t = 0; t < 13; ++t) { ... PropCatalog[t]; }` (`:113-115`) and
+  `std::size_t typeIdx = (typeHash % 13);` (`:286`) duplicate the catalog size as a literal.
+- Why it is a bug: adding a `CityStreetPropType` silently drops it from `PlacePropsAlongSpline`
+  (loop bound) while it still appears in intersections; removing one makes `PropCatalog[t]` an
+  out-of-bounds `std::array` read (`:115`, `:289`). The `static_assert` at `PropLibrary.h:58` only
+  protects against shrinking, not against the two literals drifting.
+- Fix: introduce `constexpr std::size_t kPropTypeCount = std::size(PropCatalog);` and use it in both
+  places; replace `PropCatalog[t]` with `PropCatalog.at(t)` (or a checked accessor).
+
+### N-06 (MEDIUM) `PropLibrary` lateral offset: the clearance floor overrides the road-edge cap (props land in the road)
+`src\PCG\v22c\PropLibrary.cpp:106,143-144`
+- What: `:106` computes `const float maxLat = std::min(latClearance, params.maxLateralOffset);` and never
+  uses it; the real offset is `std::max(cat.clearance, std::min(latClearance, params.maxLateralOffset))`
+  (`:143-144`).
+- Why it is a bug: when a catalog clearance exceeds the available half-width (e.g. BusShelter
+  clearance 2.5 m, `PropLibrary.h:47`, on a narrow road), the `max` promotes the prop past the road edge
+  instead of capping it -- props end up on the carriageway. `maxLat` is dead code that shows the intended
+  cap was dropped.
+- Fix: `const float lateralMag = std::min(std::max(cat.clearance, minLateral), maxLat);` (floor then
+  cap), and delete or assert the dead `maxLat` expression.
+
+### N-07 (LOW-MEDIUM) `GenerateStreetProps` truncates to 4096 before the final sort (arbitrary survivors)
+`src\PCG\v22c\PropLibrary.cpp:352-361`
+- What: `if (allProps.size() > 4096) allProps.resize(4096);` (`:352-354`) runs BEFORE the final sort
+  (`:357-361`).
+- Why it is a bug: which props survive depends on road generation order, not on the documented
+  "sort by position magnitude" criterion; the sort afterwards cannot recover them. Large cities lose a
+  deterministic-but-arbitrary subset with no diagnostic.
+- Fix: sort first, then take the first `min(size, 4096)` (or make the cap configurable and log when hit).
+
+### N-08 (MEDIUM) `src\Physics\Vehicles` + `src\Physics\Water` placeholders: wrong physics, library `std::cout`, hardcoded dt
+`src\Physics\Vehicles\VehicleHandling.cpp:11,16-17,20-21,23`, `Suspension.cpp:9-10`,
+`VehicleDamage.cpp:9-10`, `src\Physics\Water\Buoyancy.cpp:3-4`, `WaterHeight.cpp:3-4`, `WaterQuads.cpp:1-6`
+- What: `VehicleHandling::ApplyHandling` advances speed/heading with a hardcoded
+  `static const float dt = 0.016f` (`:11`), moves wheels by `sin/cos(m_turnAngle) * turnStep` where
+  `turnStep = turnRadius * dt` (`:16`, `:20-21`) -- metres-per-frame from a radius, not an angle -- and
+  writes to `std::cout` from library code (`:23`, `Suspension.cpp:10`, `VehicleDamage.cpp:10`).
+  `Buoyancy::Calculate(mass)` returns `mass * 9.81f` (`:4`), i.e. WEIGHT, not buoyancy; `WaterHeight::
+  GetHeight()` returns 0.0f; `WaterQuads.cpp` is empty.
+- Why it is a bug: this is the only "vehicle physics" in the tree and it is both non-functional and
+  actively misleading (name says buoyancy, returns weight; `Buoyancy.h:9-14` even includes
+  `WaterQuads.h` for no reason). Any caller that wires it up gets wrong forces and console spam in a
+  release build (`VehicleHandling.h` additionally has a duplicated `// Methods` comment).
+- Fix: either implement properly (dt from the caller, springs in `Suspension`, damage accumulation) or
+  mark the module `[[deprecated]]`/move it out of the build until `BuoyancyV22`-quality code replaces it.
+  Replace `std::cout` with the engine log callback; fix `Calculate` to take volume+density or rename it
+  `Weight`.
+
+### N-09 (LOW) `ActiveRagdoll`: 0/0 division in the distance solver, unchecked fixed-index writes
+`src\Physics\Ragdoll\ActiveRagdoll.cpp:235-243,438-439`
+- What: `SolveDistanceJoints` computes `const float totalMass = parent.inverseMass + child.inverseMass;`
+  (`:235`) and then `parent.position += correction * (parent.inverseMass / totalMass);` (`:242-243`).
+  `ApplyHit` writes `m_bones[Pelvis]` and `m_bones[Chest]` (`:438-439`) without checking `m_bones.size()`.
+- Why it is a bug: two consecutive mass-less bones (`inverseMass == 0`, reachable through
+  `BoneDefinition.mass == 0`) make `totalMass == 0` -> `0.0f/0.0f` -> NaN correction; the NaN guard at
+  `:299-309` then teleports the whole skeleton back to `previousPosition` (a visible pop, one wasted
+  frame) instead of degrading gracefully. The `Pelvis`/`Chest` writes are safe today (the ctor always
+  builds 13 bones) but are an OOB write the moment `BuildDefaultSkeleton` is edited.
+- Fix: `if (totalMass <= kEpsilon) continue;` before the correction, and use `Bone(Pelvis)`/`Bone(Chest)`
+  (the bounds-checked accessor) or `assert(m_bones.size() > Chest)`.
+
+### N-10 (LOW, informational) `GridNav` findings re-confirmed on the current source (no change since prior rounds)
+`src\World\Pathfinding\v22\GridNav.cpp:91-92,143-152,257-268,296-312,338-343`
+- `BuildFromMask` (`:91-92`) still returns silently on a short mask, leaving an all-obstacle grid.
+- `GridLineOfSight` (`:143-152`) samples `lround`-rounded points instead of a true DDA, so `SmoothPath`
+  (`:257-268`) can shortcut across an obstacle cell -- the documented "stays entirely within walkable
+  cells" contract is not guaranteed.
+- `PathCache` (`:296-312`) is not LRU: it evicts by minimum lifetime hit count, so a once-hot entry is
+  never evicted again.
+- `FindPath(const CityRoadGrid&, ...)` (`:338-343`) rebuilds the whole `Grid` per call and never uses
+  `PathCache`, although the header (`GridNav.h:179-180`) advertises caching.
+- Fix: raise/report on a short mask, replace the LOS sampling with DDA, add a recency clock
+  (`std::uint64_t tick`) to `CacheEntry`, and give the convenience overload a cache parameter.
+
+## N.3 Verified clean this round (recorded so they are not "fixed" into regressions)
+
+- `src\Physics\Water\v22\BuoyancyV22.cpp:65-189` (`EvaluateForces`) -- division guards, clamps,
+  zero-length/NaN handling and mass floors are correct; no OOB.
+- `src\Physics\Ragdoll\ActiveRagdoll.cpp:453-492` (`SolveTwoBoneIk`) -- reach clamping, degenerate
+  target and pole handling are correct.
+- `src\Core\SceneSerializer.cpp:700-830` -- `DecodeMeshAsset`/`DecodeTextureAsset` validate magic,
+  version, strides, byte counts against `reader.Remaining()` before allocating; no unit confusion
+  (buffers are byte arrays).
+- `src\World\Map\InteractiveWorldMap.cpp:6-28,30-61` -- icon add/remove/find/preset code is safe.
+- `src\Gameplay\v22\MissionRunner.cpp:296-304` (`PopEvent`) -- empty-queue guarded.
+- `src\Assets\ModelImporter.cpp:74-120` -- extension dispatch, name derivation and GLB error paths are
+  correct (the OBJ/AGMAT defects are the only issue in that file).
+
+## N.4 Fix plan (ordered, one PR per item)
+
+1. **P0 `ModelImporter` (F-05, still open)**: accept `v`, `v/vt`, `v//vn`, `v/vt/vn`; validate every
+   index (`1..verts.size()`, and negative relative indices) before `push_back`; reject non-triangulated
+   faces or fan-triangulate; cap `LoadAGMAT` `count` (e.g. `0 < count <= 4096`) with a clean
+   `return false`; write the count in `SaveAGMAT` so save/load actually round-trips; wrap the whole
+   loader in `try`/`catch` so a corrupt file can never throw out of `ImportModel`.
+   (`ModelImporter.cpp:46-53,52,125-160`)
+2. **P1 `EngineSettings::LoadEngineSettings`**: replace `std::stof`/`std::stoi` with a checked
+   `ParseFloat`/`ParseInt` (`from_chars` or `strtof` + range/NaN clamp), guard `val` before
+   `.front()`/`.back()`, and clamp the resulting settings into engine-valid ranges.
+   (`EngineSettings.h:233-306`, `:262-274`)
+3. **P1 `InteractiveWorldMap::LoadMap`**: bound `count` (e.g. 64 Ki icons) and `labelLen` (1 MiB, as
+   already done for `idLen`), check the stream after every read, return `false` on truncation, and
+   check that loaded positions/rotations are finite. (`InteractiveWorldMap.cpp:87-108`)
+4. **P2 `BuoyancyV22`**: N-01 (single clock) + N-02 (spectrum validation). Small, self-contained diff.
+5. **P2 `SpatialSpline`**: N-03 + N-04 (segment count / `QueryRadius`). Delete `QueryRadius` if no caller
+   exists (grep shows only `MissionRunner` uses `SpatialSpline`, and it does not call it).
+6. **P2 `PropLibrary`**: N-05 + N-06 + N-07 (named catalog count, capped lateral offset, sort-then-cap).
+7. **P3 `PropDestruction`/`Vehicles`/`Water` stubs**: N-08 -- implement or quarantine; no `std::cout` in
+   library code.
+8. **P3 `ActiveRagdoll` hardening**: N-09.
+9. **P3 `GridNav`**: N-10 (DDA line-of-sight, real LRU, mask diagnostics, cache the convenience overload).
+
+## N.5 Coverage and honesty statement
+
+Files read in full this round: `src\Physics\Ragdoll\ActiveRagdoll.{h,cpp}`,
+`src\Physics\Water\v22\BuoyancyV22.{h,cpp}`, `src\Physics\Water\{Buoyancy,WaterHeight,WaterQuads}.{h,cpp}`,
+`src\Physics\Vehicles\*.{h,cpp}`, `src\Core\Spline\SpatialSpline.{h,cpp}`,
+`src\PCG\v22c\PropLibrary.{h,cpp}`, `src\World\Pathfinding\v22\GridNav.{h,cpp}`,
+`src\World\Map\InteractiveWorldMap.{h,cpp}`, `src\Assets\ModelImporter.cpp`,
+`src\Core\EngineSettings\EngineSettings.h`, `src\Gameplay\v22\MissionRunner.cpp:270-329`,
+`src\AI\v22\TrafficVehicle.cpp:240-359`, plus targeted greps over the rest of `src\`.
+Not read in full this round (already covered by prior rounds, or read only at the grep level):
+`src\Editor\EditorApp.cpp` (13k lines, S1-S4 baseline), `src\PCG\BuildingGenerator.cpp`,
+`src\PCG\CityRoadGridGenerator.cpp`, `src\Characters\ReHuman\*`, `src\World\Streaming\*`,
+`src\World\Terrain\*`, `src\Camera\*`, `src\Audio\*`, `src\Environment\*`, `src\World\Foliage\*`,
+`src\Gameplay\*` (other than the regions above). No claim in this document is based on a file that was
+not opened.
+
+## N.6 Regression-test specification (for the new `v22r_n01_tests.cpp`)
+
+Constraint honoured: the only file this agent may write is `docs/AUDIT_v22.md`, so the test source is
+specified here instead of being emitted as a `.cpp`. Each case is a standalone `main()`-driven test in
+the existing `v22r_*_tests.cpp` style (`Check(cond, "msg")` + failure counter + `AG3D|ag3d` prefix),
+compilable with `/Fe:F:\WinTemp\v22r_n01_tests.exe`.
+
+| # | Test name | Input / setup | Expected after fix | Guards |
+|---|-----------|---------------|--------------------|--------|
+| T1 | `TestWaveClockSingleSource` | `BuoyancyV22` with a 2-sample hull; `SetTime(0)`; `Step(1.0f/60.0f)` | `GetTime()` == `GetSurface().GetTime()` == 1/60; both advance by exactly `dt` per `Step` | N-01 |
+| T2 | `TestWaveSpectrumValidation` | `WaveSpectrum` with `gravity = 0.0f` and one `speed <= 0` wave | `Evaluate(0,0)` returns a finite position/normal (no NaN); spectrum is clamped/rejected | N-02 |
+| T3 | `TestSplineSegmentCount` | spline over 5 control points | `SegmentCount() == 4`; `Evaluate(1) == points.back()`; `GetSegment(i)` for `i < 4` returns finite, non-zero endpoints; `GetSegment(4)` is rejected or clamped | N-03 |
+| T4 | `TestQueryRadiusContract` | `QueryRadius(point, radius, out, max_t)` | only samples with `s <= max_t` are returned; `count <= out.size()`; zero-length radius returns 0 | N-04 |
+| T5 | `TestPropCatalogCount` | catalog with one entry removed from the middle (compile-time only) | `static_assert` on `kPropTypeCount == std::size(PropCatalog)`; `PropCatalog.at(t)` throws instead of reading OOB | N-05 |
+| T6 | `TestPropLateralCap` | narrow road (`roadWidth = 4`), BusShelter (`clearance = 2.5`) | `abs(lateral) <= roadWidth*0.5 + minSpacing` for every placed prop | N-06 |
+| T7 | `TestPropCapOrdering` | synthetic grid yielding > 4096 props | survivors are the first 4096 by the documented sort key (deterministic, independent of road order) | N-07 |
+| T8 | `TestVehicleHandlingDt` | `VehicleHandling::ApplyHandling()` | takes `dt` as a parameter (or asserts `dt > 0`); no `std::cout`; `m_turnAngle` advances by `speed/turnRadius*dt` (units test) | N-08 |
+| T9 | `TestRagdollZeroMassJoint` | `ActiveRagdoll`, force two adjacent bones to `inverseMass = 0`, `Step(1/60)` x 120 | no NaN in any bone position; no skeleton teleport (positions continuous) | N-09 |
+| T10 | `TestRagdollFixedIndexWrites` | `ApplyHit(bone, dir, impulse, zone, pt, knockback)` on a normally built ragdoll | no OOB write (ASan clean) when `Pelvis`/`Chest` writes go through `Bone()` | N-09 |
+| T11 | `TestGridLineOfSightDda` | grid with a single obstacle cell, LOS across it from both diagonal directions | returns false from both directions (symmetric, no corner-cutting through the obstacle) | N-10 |
+| T12 | `TestPathCacheLru` | `PathCache(4)`; insert 5 distinct hashes, re-hit the oldest once, insert a 6th | the entry with the oldest *use* is evicted, not the one with the smallest lifetime hit count | N-10 |
+| T13 | `TestGridFromShortMask` | `BuildFromMask` with `(width*height/8 - 1)` bytes | returns an error / leaves the grid marked "invalid" rather than silently all-obstacle | N-10 |
+| T14 | `TestObjFaceIndices` (P0, F-05) | OBJ with `f 1/2 3/4 5/6`, `f 1//2 3//4 5//6`, `f -3 -2 -1`, `f 1 2 3 4`, and `f 0 1 2` | each face either imports correctly (uv/normal-aware) or is rejected with an error; no negative/`0xFFFFFFFF` index reaches `mesh.indices` | F-05 |
+| T15 | `TestAgmatCount` (P0, F-05) | `.agmat` header + `count = -1`, `count = 0x7FFFFFFF`, non-numeric count, truncated body | all four fail cleanly (`return false`, no exception, no huge allocation) | F-05 |
+| T16 | `TestAgmatRoundTrip` (P0, F-05) | `ImportMaterialContext` with 3 submaterials -> `SaveAGMAT` -> `LoadAGMAT` | `subMaterials.size() == 3` and all fields compare equal | F-05 |
+| T17 | `TestEngineSettingsMalformed` (P1) | settings file with `rendering.fov:abc`, `shadows.cascade_split:` (empty), `rendering.target_fps:1e9` | no exception escapes `LoadEngineSettings`; the offending keys keep their defaults or fail the load cleanly | F-15/C-3 |
+| T18 | `TestLoadMapBounds` (P1) | `.map` with `count = 0xFFFFFFFF`; `.map` with `labelLen = 0xFFFFFFFF`; truncated `.map` | no unbounded allocation; truncated file returns `false` | S6/H-02 |
+| T19 | `TestWhiteTextureOwnership` (S1 guard) | `EditorApp` Initialize -> Shutdown, and the Initialize-failure path, under ASan | no double free, no use-after-free (keeps the S1 fix from regressing) | S1 |
+
+Build command (mirrors prior rounds):
+`cl /std:c++20 /EHsc /I F:\AG3D\AG3dC++ /Fe:F:\WinTemp\v22r_n01_tests.exe F:\WinTemp\v22r_n01_tests.cpp`
+with the AG3D sources linked for the non-header-only cases (T8/T14/T15/T18 need `ModelImporter.cpp`,
+`VehicleHandling.cpp`, `InteractiveWorldMap.cpp`; T19 needs the full editor target).

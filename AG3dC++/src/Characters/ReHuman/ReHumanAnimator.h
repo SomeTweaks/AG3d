@@ -26,6 +26,8 @@ enum class ReHumanAnimState : std::uint8_t {
     TurnLeft,
     TurnRight,
     Dead,
+    Fear,     // guarded crouch reaction, driven by ReHumanAnimInput::fear
+    Joy,      // open, bouncy reaction, driven by ReHumanAnimInput::joy
     Count,
 };
 
@@ -39,11 +41,23 @@ struct ReHumanAnimInput {
     bool aiming = false;
     float lookYaw = 0.0f;      // radians
     float lookPitch = 0.0f;    // radians
+    // World-space look-at point (player, another character, ...). When set it
+    // overrides lookYaw/lookPitch and the head/eyes aim at it analytically.
+    std::optional<Vector3> lookTarget;
     float speed = 0.0f;        // metres/second
     float verticalSpeed = 0.0f;
     float turnRate = 0.0f;     // radians/second
     float speech = 0.0f;       // 0..1 jaw opening
     Vector3 wind{};
+    // Physical crowd interaction (pushes from other characters or props).
+    float push = 0.0f;         // 0..1 push intensity this frame
+    Vector3 pushDirection{};   // character-local direction the character is driven
+    float fear = 0.0f;         // 0..1 fear reaction intensity
+    float joy = 0.0f;          // 0..1 joy reaction intensity
+    // Uneven ground: world-space foot placement targets (gameplay raycasts).
+    // When set for a foot, the analytic two-bone IK plants that foot on target.
+    std::optional<Vector3> footTargetLeft;
+    std::optional<Vector3> footTargetRight;
 };
 
 struct ReHumanBonePose {
@@ -73,12 +87,18 @@ struct ReHumanAnimClip {
 // pose every frame: walk/jog/sprint, crouch, strafe, turn-in-place, jump/fall/
 // land, look-at, blinking, breathing, jaw speech and articulated fingers.
 // Feet are solved with analytic two-bone IK so the gait plants on the ground.
+// All randomness is per-character DeterministicRng seeded from the character
+// descriptor, so a crowd driven with identical inputs is bit-identical.
 class ReHumanAnimator final {
 public:
     ReHumanAnimator() = default;
     explicit ReHumanAnimator(const ReHumanSkeleton* skeleton) : m_skeleton(skeleton) {}
 
     void SetSkeleton(const ReHumanSkeleton* skeleton) noexcept { m_skeleton = skeleton; }
+    // Seed the per-character RNG. Two animators with the same seed and the same
+    // input/dt stream produce bit-identical poses (crowd determinism).
+    void SetSeed(std::uint32_t seed) noexcept { m_rng.SetState(seed); }
+    [[nodiscard]] std::uint32_t Seed() const noexcept { return m_rng.State(); }
     [[nodiscard]] const ReHumanSkeleton* Skeleton() const noexcept { return m_skeleton; }
 
     void Reset() noexcept;
@@ -110,6 +130,12 @@ private:
     void ApplyArmPose(ReHumanPose& pose, bool left, float swing, float elbow,
                       bool aiming) const;
     void ApplyFingerPose(ReHumanPose& pose, bool left, float curl) const;
+
+    ag3d::DeterministicRng m_rng;
+    float m_pushRecovery = 0.0f;
+    float m_idleOffset = 0.0f;
+    float m_idleSway = 1.0f;
+    float m_breathingRate = 1.0f;
 
     const ReHumanSkeleton* m_skeleton = nullptr;
     ReHumanPose m_pose{};

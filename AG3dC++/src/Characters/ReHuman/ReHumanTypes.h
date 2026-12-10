@@ -160,7 +160,7 @@ struct ReHumanDescriptor {
     float earAngle = 0.0f;
     float faceAsymmetry = 0.08f;
 
-    // Skin.
+    // Skin (procedural, no textures).
     Vector3 skinColor{0.72f, 0.54f, 0.43f};
     float skinRoughness = 0.48f;
     float skinOiliness = 0.35f;
@@ -174,6 +174,18 @@ struct ReHumanDescriptor {
     float tan = 0.0f;
     float skinRedness = 0.2f;
 
+    // Advanced skin params (melanin/hemoglobin/carotene for procedural color)
+    float melanin = 0.45f;          // 0..1 overall melanin concentration
+    float eumelaninRatio = 0.7f;    // 0..1 brown/black vs red melanin
+    float pheomelaninRatio = 0.3f;  // 0..1 red/yellow melanin
+    float hemoglobin = 0.35f;       // 0..1 blood oxygenation/visibility
+    float carotene = 0.1f;          // 0..1 yellow/orange tint
+    float epidermisThickness = 0.07f;   // mm
+    float dermisThickness = 1.2f;       // mm
+    float subcutaneousThickness = 4.0f; // mm
+    float bloodOxygenation = 0.85f;     // 0..1 arterial vs venous
+    float vellusDensity = 0.15f;        // 0..1 peach fuzz density
+
     // Eyes.
     Vector3 irisColor{0.16f, 0.32f, 0.22f};
     float pupilScale = 1.0f;
@@ -182,6 +194,9 @@ struct ReHumanDescriptor {
     float eyeWetness = 0.9f;
     float eyeCaustics = 0.65f;
     float eyeGloss = 0.85f;
+    float scleraThickness = 0.5f;   // 0..1
+    float veinDepth = 0.5f;         // 0..1
+    float veinDensity = 0.5f;       // 0..1
 
     // Hair and facial hair.
     HairStyle hairStyle = HairStyle::ShortCrop;
@@ -197,6 +212,13 @@ struct ReHumanDescriptor {
     float facialHairDensity = 0.55f;
     float eyebrowDensity = 0.7f;
     float eyebrowThickness = 0.5f;
+
+    // Advanced hair params
+    float hairMelanin = 0.45f;          // 0..1
+    float hairEumelaninRatio = 0.8f;    // 0..1
+    float hairPheomelaninRatio = 0.2f;  // 0..1
+    float hairClumpScale = 0.5f;        // 0..1 strand clumping
+    float hairAO = 0.5f;                // 0..1 strand self-shadowing
 
     // Clothing.
     bool clothed = true;
@@ -217,6 +239,22 @@ struct ReHumanDescriptor {
     bool hasGlasses = false;
     bool hasHat = false;
     bool hasWatch = false;
+
+    // Advanced cloth params
+    float topWeaveScale = 1.0f;
+    float bottomWeaveScale = 1.0f;
+    float topFuzzDensity = 0.3f;
+    float bottomFuzzDensity = 0.3f;
+    float topFuzzLength = 0.5f;
+    float bottomFuzzLength = 0.5f;
+    float topWarpDensity = 1.0f;
+    float bottomWarpDensity = 1.0f;
+    float topWeftDensity = 1.0f;
+    float bottomWeftDensity = 1.0f;
+    float topThreadThickness = 0.5f;
+    float bottomThreadThickness = 0.5f;
+    float topRoughnessVariation = 0.15f;
+    float bottomRoughnessVariation = 0.15f;
 
     AnatomyDetail anatomy = AnatomyDetail::Full;
 

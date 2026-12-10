@@ -138,12 +138,29 @@ void Sanitize(ReHumanDescriptor& d) noexcept {
     d.tan = Clamp01(d.tan);
     d.skinRedness = Clamp01(d.skinRedness);
 
+    // Advanced skin params
+    d.melanin = Clamp01(d.melanin);
+    d.eumelaninRatio = Clamp01(d.eumelaninRatio);
+    d.pheomelaninRatio = Clamp01(d.pheomelaninRatio);
+    d.hemoglobin = Clamp01(d.hemoglobin);
+    d.carotene = Clamp01(d.carotene);
+    d.epidermisThickness = std::clamp(d.epidermisThickness, 0.01f, 0.2f);
+    d.dermisThickness = std::clamp(d.dermisThickness, 0.1f, 5.0f);
+    d.subcutaneousThickness = std::clamp(d.subcutaneousThickness, 0.5f, 20.0f);
+    d.bloodOxygenation = Clamp01(d.bloodOxygenation);
+    d.vellusDensity = Clamp01(d.vellusDensity);
+
     d.pupilScale = std::clamp(d.pupilScale, 0.5f, 1.5f);
     d.limbalRing = Clamp01(d.limbalRing);
     d.scleraRedness = Clamp01(d.scleraRedness);
     d.eyeWetness = Clamp01(d.eyeWetness);
     d.eyeCaustics = Clamp01(d.eyeCaustics);
     d.eyeGloss = Clamp01(d.eyeGloss);
+
+    // Advanced eye params
+    d.scleraThickness = Clamp01(d.scleraThickness);
+    d.veinDepth = Clamp01(d.veinDepth);
+    d.veinDensity = Clamp01(d.veinDensity);
 
     d.hairLength = std::clamp(d.hairLength, 0.0f, 0.65f);
     d.hairDensity = Clamp01(d.hairDensity);
@@ -155,6 +172,13 @@ void Sanitize(ReHumanDescriptor& d) noexcept {
     d.facialHairDensity = Clamp01(d.facialHairDensity);
     d.eyebrowDensity = Clamp01(d.eyebrowDensity);
     d.eyebrowThickness = Clamp01(d.eyebrowThickness);
+
+    // Advanced hair params
+    d.hairMelanin = Clamp01(d.hairMelanin);
+    d.hairEumelaninRatio = Clamp01(d.hairEumelaninRatio);
+    d.hairPheomelaninRatio = Clamp01(d.hairPheomelaninRatio);
+    d.hairClumpScale = Clamp01(d.hairClumpScale);
+    d.hairAO = Clamp01(d.hairAO);
 
     if (d.hairStyle == HairStyle::Bald) {
         d.hairLength = 0.0f;
@@ -176,6 +200,22 @@ void Sanitize(ReHumanDescriptor& d) noexcept {
     d.garmentWetness = Clamp01(d.garmentWetness);
     d.teethWhiteness = Clamp01(d.teethWhiteness);
     d.teethCrowding = Clamp01(d.teethCrowding);
+
+    // Advanced cloth params
+    d.topWeaveScale = std::clamp(d.topWeaveScale, 0.1f, 5.0f);
+    d.bottomWeaveScale = std::clamp(d.bottomWeaveScale, 0.1f, 5.0f);
+    d.topFuzzDensity = Clamp01(d.topFuzzDensity);
+    d.bottomFuzzDensity = Clamp01(d.bottomFuzzDensity);
+    d.topFuzzLength = Clamp01(d.topFuzzLength);
+    d.bottomFuzzLength = Clamp01(d.bottomFuzzLength);
+    d.topWarpDensity = std::clamp(d.topWarpDensity, 0.2f, 3.0f);
+    d.bottomWarpDensity = std::clamp(d.bottomWarpDensity, 0.2f, 3.0f);
+    d.topWeftDensity = std::clamp(d.topWeftDensity, 0.2f, 3.0f);
+    d.bottomWeftDensity = std::clamp(d.bottomWeftDensity, 0.2f, 3.0f);
+    d.topThreadThickness = Clamp01(d.topThreadThickness);
+    d.bottomThreadThickness = Clamp01(d.bottomThreadThickness);
+    d.topRoughnessVariation = Clamp01(d.topRoughnessVariation);
+    d.bottomRoughnessVariation = Clamp01(d.bottomRoughnessVariation);
 }
 
 void ApplyAncestryDefaults(ReHumanDescriptor& d, bool overwrite) noexcept {
@@ -190,6 +230,14 @@ void ApplyAncestryDefaults(ReHumanDescriptor& d, bool overwrite) noexcept {
         d.irisColor = {0.09f, 0.055f, 0.03f};
         d.hairStyle = HairStyle::Curly;
         d.hairLength = 0.11f;
+        d.melanin = 0.85f;
+        d.eumelaninRatio = 0.95f;
+        d.pheomelaninRatio = 0.05f;
+        d.hemoglobin = 0.3f;
+        d.carotene = 0.05f;
+        d.hairMelanin = 0.8f;
+        d.hairEumelaninRatio = 0.9f;
+        d.hairPheomelaninRatio = 0.1f;
         break;
     case Ancestry::EastAsian:
         d.skinColor = {0.76f, 0.60f, 0.47f};
@@ -197,6 +245,14 @@ void ApplyAncestryDefaults(ReHumanDescriptor& d, bool overwrite) noexcept {
         d.irisColor = {0.10f, 0.06f, 0.035f};
         d.hairStyle = HairStyle::ShortCrop;
         d.hairLength = 0.06f;
+        d.melanin = 0.35f;
+        d.eumelaninRatio = 0.8f;
+        d.pheomelaninRatio = 0.2f;
+        d.hemoglobin = 0.25f;
+        d.carotene = 0.2f;
+        d.hairMelanin = 0.75f;
+        d.hairEumelaninRatio = 0.9f;
+        d.hairPheomelaninRatio = 0.1f;
         break;
     case Ancestry::SouthAsian:
         d.skinColor = {0.56f, 0.36f, 0.24f};
@@ -204,6 +260,14 @@ void ApplyAncestryDefaults(ReHumanDescriptor& d, bool overwrite) noexcept {
         d.irisColor = {0.13f, 0.075f, 0.035f};
         d.hairStyle = HairStyle::SidePart;
         d.hairLength = 0.07f;
+        d.melanin = 0.65f;
+        d.eumelaninRatio = 0.85f;
+        d.pheomelaninRatio = 0.15f;
+        d.hemoglobin = 0.3f;
+        d.carotene = 0.1f;
+        d.hairMelanin = 0.7f;
+        d.hairEumelaninRatio = 0.85f;
+        d.hairPheomelaninRatio = 0.15f;
         break;
     case Ancestry::European:
         d.skinColor = {0.80f, 0.63f, 0.53f};
@@ -211,6 +275,14 @@ void ApplyAncestryDefaults(ReHumanDescriptor& d, bool overwrite) noexcept {
         d.irisColor = {0.16f, 0.30f, 0.42f};
         d.hairStyle = HairStyle::ShortCrop;
         d.hairLength = 0.07f;
+        d.melanin = 0.25f;
+        d.eumelaninRatio = 0.6f;
+        d.pheomelaninRatio = 0.4f;
+        d.hemoglobin = 0.4f;
+        d.carotene = 0.15f;
+        d.hairMelanin = 0.3f;
+        d.hairEumelaninRatio = 0.5f;
+        d.hairPheomelaninRatio = 0.5f;
         break;
     case Ancestry::LatinAmerican:
         d.skinColor = {0.66f, 0.45f, 0.32f};
@@ -218,6 +290,14 @@ void ApplyAncestryDefaults(ReHumanDescriptor& d, bool overwrite) noexcept {
         d.irisColor = {0.14f, 0.09f, 0.045f};
         d.hairStyle = HairStyle::LongWavy;
         d.hairLength = 0.26f;
+        d.melanin = 0.55f;
+        d.eumelaninRatio = 0.8f;
+        d.pheomelaninRatio = 0.2f;
+        d.hemoglobin = 0.35f;
+        d.carotene = 0.12f;
+        d.hairMelanin = 0.6f;
+        d.hairEumelaninRatio = 0.8f;
+        d.hairPheomelaninRatio = 0.2f;
         break;
     case Ancestry::MiddleEastern:
         d.skinColor = {0.62f, 0.43f, 0.30f};
@@ -225,6 +305,14 @@ void ApplyAncestryDefaults(ReHumanDescriptor& d, bool overwrite) noexcept {
         d.irisColor = {0.14f, 0.085f, 0.04f};
         d.hairStyle = HairStyle::ShortCrop;
         d.hairLength = 0.07f;
+        d.melanin = 0.5f;
+        d.eumelaninRatio = 0.75f;
+        d.pheomelaninRatio = 0.25f;
+        d.hemoglobin = 0.35f;
+        d.carotene = 0.1f;
+        d.hairMelanin = 0.65f;
+        d.hairEumelaninRatio = 0.8f;
+        d.hairPheomelaninRatio = 0.2f;
         break;
     case Ancestry::Indigenous:
         d.skinColor = {0.63f, 0.40f, 0.27f};
@@ -232,11 +320,27 @@ void ApplyAncestryDefaults(ReHumanDescriptor& d, bool overwrite) noexcept {
         d.irisColor = {0.09f, 0.055f, 0.03f};
         d.hairStyle = HairStyle::LongStraight;
         d.hairLength = 0.32f;
+        d.melanin = 0.6f;
+        d.eumelaninRatio = 0.8f;
+        d.pheomelaninRatio = 0.2f;
+        d.hemoglobin = 0.3f;
+        d.carotene = 0.08f;
+        d.hairMelanin = 0.7f;
+        d.hairEumelaninRatio = 0.85f;
+        d.hairPheomelaninRatio = 0.15f;
         break;
     case Ancestry::Mixed:
         d.skinColor = {0.68f, 0.48f, 0.35f};
         d.hairColor = {0.08f, 0.055f, 0.035f};
         d.irisColor = {0.14f, 0.19f, 0.15f};
+        d.melanin = 0.45f;
+        d.eumelaninRatio = 0.7f;
+        d.pheomelaninRatio = 0.3f;
+        d.hemoglobin = 0.35f;
+        d.carotene = 0.1f;
+        d.hairMelanin = 0.45f;
+        d.hairEumelaninRatio = 0.8f;
+        d.hairPheomelaninRatio = 0.2f;
         break;
     }
 }

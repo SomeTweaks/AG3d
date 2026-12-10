@@ -39,6 +39,15 @@ void ReHumanAnimator::Reset() noexcept {
     m_clothFlutter = 0.0f;
     m_previousGrounded = true;
     m_forcedState.reset();
+
+    // Per-character deterministic variation: every crowd member seeded from the
+    // character descriptor idles, breathes and blinks slightly differently.
+    m_pushRecovery = 0.0f;
+    m_idleOffset = m_rng.NextRange(-kPi, kPi);
+    m_idleSway = m_rng.NextRange(0.85f, 1.15f);
+    m_breathingRate = m_rng.NextRange(0.85f, 1.15f);
+    m_breathingPhase = m_rng.NextRange(0.0f, kTwoPi);
+    m_blinkTimer = m_rng.NextRange(2.0f, 3.5f);
 }
 
 const char* ReHumanAnimator::StateName(ReHumanAnimState state) noexcept {
@@ -57,6 +66,8 @@ const char* ReHumanAnimator::StateName(ReHumanAnimState state) noexcept {
     case ReHumanAnimState::TurnLeft: return "TurnLeft";
     case ReHumanAnimState::TurnRight: return "TurnRight";
     case ReHumanAnimState::Dead: return "Dead";
+    case ReHumanAnimState::Fear: return "Fear";
+    case ReHumanAnimState::Joy: return "Joy";
     case ReHumanAnimState::Count: break;
     }
     return "Idle";
@@ -68,6 +79,14 @@ ReHumanAnimState ReHumanAnimator::SelectState(const ReHumanAnimInput& input) con
     }
     if (m_landTimer > 0.0f) {
         return ReHumanAnimState::Land;
+    }
+    // Strong reactions override locomotion: the character freezes into the
+    // reaction pose while the intensity is high.
+    if (input.fear > 0.5f && input.fear >= input.joy) {
+        return ReHumanAnimState::Fear;
+    }
+    if (input.joy > 0.5f) {
+        return ReHumanAnimState::Joy;
     }
     const float speed = m_speed;
     if (input.crouch) {
@@ -273,11 +292,14 @@ ReHumanPose ReHumanAnimator::StepInternal(float deltaSeconds,
     case ReHumanAnimState::StrafeRight: frequency = 1.70f; break;
     case ReHumanAnimState::TurnLeft:
     case ReHumanAnimState::TurnRight: frequency = 1.45f; break;
+    case ReHumanAnimState::Fear:
+    case ReHumanAnimState::Joy: frequency = 1.45f; break;
     case ReHumanAnimState::Land: frequency = 2.60f; break;
     default: break;
     }
     m_phase = Wrap(m_phase + dt * frequency, 1.0f);
-    m_breathingPhase = Wrap(m_breathingPhase + dt * (0.16f + m_speed * 0.018f), 1.0f);
+    m_breathingPhase = Wrap(m_breathingPhase + dt * (0.16f + m_speed * 0.018f)
+                                   * m_breathingRate, 1.0f);
 
     float blink = 0.0f;
     if (m_blinkDuration > 0.0f) {
@@ -288,7 +310,8 @@ ReHumanPose ReHumanAnimator::StepInternal(float deltaSeconds,
         m_blinkTimer -= dt;
         if (m_blinkTimer <= 0.0f) {
             m_blinkDuration = 0.12f;
-            m_blinkTimer = 2.7f + 0.6f * std::sin(m_phase * kTwoPi * 3.0f);
+            m_blinkTimer = m_rng.NextRange(2.0f, 3.5f)
+                         + 0.5f * std::sin(m_phase * kTwoPi * 3.0f);
         }
     }
 
@@ -310,24 +333,48 @@ ReHumanPose ReHumanAnimator::StepInternal(float deltaSeconds,
                      || m_state == ReHumanAnimState::StrafeLeft
                      || m_state == ReHumanAnimState::StrafeRight;
 
-    // Hips: crouch drop, gait bob, weight shift and turn lead.
-    float hipsDrop = crouchFactor * h * 0.22f;
+    const float fear = Saturate(input.fear);
+    const float joy = Saturate(input.joy);
+
+    // Push: decaying stagger from physical contact with other characters/props.
+    const float pushInput = Saturate(input.push);
+    m_pushRecovery = std::max(m_pushRecovery - dt * 4.0f, pushInput);
+    const float recoil = m_pushRecovery;
+    float lookNudge = 0.0f;
+    float armGuard = 0.0f;
+    if (recoil > 0.0f) {
+        const Vector3 d = Normalize(input.pushDirection, {0.0f, 0.0f, 1.0f});
+        armGuard = recoil * 0.30f;
+        lookNudge = recoil * d.x * 0.15f;
+        auto& hips = m_pose.bones[BoneIndex(ReHumanBone::Hips)];
+        hips.translation.z -= recoil * 0.010f * d.z;
+        hips.rotation = hips.rotation
+            * Quat::FromAxisAngle({1.0f, 0.0f, 0.0f}, recoil * 0.15f * d.z)
+            * Quat::FromAxisAngle({0.0f, 0.0f, 1.0f}, -recoil * 0.10f * d.x);
+    }
+
+    // Hips: crouch drop, gait bob, weight shift, reaction crouch, idle sway.
+    float hipsDrop = crouchFactor * h * 0.22f + fear * h * 0.08f;
     if (m_state == ReHumanAnimState::Land) {
         hipsDrop += h * 0.10f * Saturate(m_landTimer / 0.14f);
     }
     const float bob = moving ? std::sin(m_phase * kTwoPi * 2.0f) * 0.018f * speedFactor : 0.0f;
-    const float sway = moving ? phaseSin * 0.014f * speedFactor : 0.0f;
+    const float sway = moving ? phaseSin * 0.014f * speedFactor
+        : std::sin(m_phase * kTwoPi * 0.7f + m_idleOffset) * 0.006f * m_idleSway;
     m_pose.bones[BoneIndex(ReHumanBone::Hips)].translation =
-        {sway, -hipsDrop + bob, 0.0f};
+        {sway, -hipsDrop + bob + joy * 0.02f, 0.0f};
     m_pose.bones[BoneIndex(ReHumanBone::Hips)].rotation =
         Quat::FromEuler(0.0f,
                         phaseSin * 0.07f * speedFactor + input.turnRate * 0.12f,
-                        phaseSin * 0.035f * speedFactor);
+                        phaseSin * 0.035f * speedFactor
+                            + (!moving ? std::sin(m_phase * kTwoPi * 0.5f + m_idleOffset)
+                                       * 0.010f * m_idleSway : 0.0f));
 
     // Spine and chest.
     const float lean = speedFactor * 0.20f + (input.sprint ? 0.10f : 0.0f)
                      + crouchFactor * 0.28f + (input.aiming ? 0.04f : 0.0f)
-                     + (m_state == ReHumanAnimState::Land ? 0.14f : 0.0f);
+                     + (m_state == ReHumanAnimState::Land ? 0.14f : 0.0f)
+                     + fear * 0.25f - joy * 0.10f;
     const float twist = -phaseSin * 0.12f * speedFactor;
     m_pose.bones[BoneIndex(ReHumanBone::Spine01)].rotation =
         Quat::FromEuler(lean * 0.35f, twist * 0.30f, 0.0f);
@@ -338,18 +385,23 @@ ReHumanPose ReHumanAnimator::StepInternal(float deltaSeconds,
         Quat::FromEuler(lean * 0.30f + breathingPitch, twist * 0.30f, 0.0f);
     m_pose.bones[BoneIndex(ReHumanBone::Spine03)].scale = 1.0f + m_pose.breathing * 0.008f;
 
-    // Head, eyes, lids and jaw.
-    const float lookYaw = std::clamp(input.lookYaw, -1.2f, 1.2f);
-    const float lookPitch = std::clamp(input.lookPitch, -0.8f, 0.8f);
+    // Head, eyes, lids and jaw. Base aim comes from lookYaw/lookPitch plus
+    // reaction bias; the analytic look-at target (if any) overrides it below.
+    float effectiveLookYaw = std::clamp(input.lookYaw, -1.2f, 1.2f) + lookNudge;
+    float effectiveLookPitch = std::clamp(input.lookPitch, -0.8f, 0.8f)
+                             + fear * 0.20f - joy * 0.25f;
+    effectiveLookYaw = std::clamp(effectiveLookYaw, -1.2f, 1.2f);
+    effectiveLookPitch = std::clamp(effectiveLookPitch, -0.8f, 0.8f);
     m_pose.bones[BoneIndex(ReHumanBone::Neck)].rotation =
-        Quat::FromEuler(lookPitch * 0.35f, lookYaw * 0.35f, 0.0f);
+        Quat::FromEuler(effectiveLookPitch * 0.35f, effectiveLookYaw * 0.35f, 0.0f);
     m_pose.bones[BoneIndex(ReHumanBone::Head)].rotation =
-        Quat::FromEuler(lookPitch * 0.55f - lean * 0.35f, lookYaw * 0.55f, 0.0f);
+        Quat::FromEuler(effectiveLookPitch * 0.55f - lean * 0.35f, effectiveLookYaw * 0.55f, 0.0f);
     m_pose.bones[BoneIndex(ReHumanBone::Jaw)].rotation =
         Quat::FromAxisAngle({1.0f, 0.0f, 0.0f}, m_pose.jawOpen * 0.35f);
-    const Quat eyeRotation = Quat::FromEuler(lookPitch * 0.40f, lookYaw * 0.40f, 0.0f);
-    m_pose.bones[BoneIndex(ReHumanBone::LeftEye)].rotation = eyeRotation;
-    m_pose.bones[BoneIndex(ReHumanBone::RightEye)].rotation = eyeRotation;
+    const Quat baseEyeRotation = Quat::FromEuler(effectiveLookPitch * 0.40f,
+                                                 effectiveLookYaw * 0.40f, 0.0f);
+    m_pose.bones[BoneIndex(ReHumanBone::LeftEye)].rotation = baseEyeRotation;
+    m_pose.bones[BoneIndex(ReHumanBone::RightEye)].rotation = baseEyeRotation;
     m_pose.bones[BoneIndex(ReHumanBone::LeftUpperLid)].rotation =
         Quat::FromAxisAngle({1.0f, 0.0f, 0.0f}, blink * 0.80f);
     m_pose.bones[BoneIndex(ReHumanBone::RightUpperLid)].rotation =
@@ -359,19 +411,63 @@ ReHumanPose ReHumanAnimator::StepInternal(float deltaSeconds,
     m_pose.bones[BoneIndex(ReHumanBone::RightLowerLid)].rotation =
         Quat::FromAxisAngle({1.0f, 0.0f, 0.0f}, -blink * 0.25f);
 
-    // Arms and hands.
-    const float armSwing = std::sin(m_phase * kTwoPi) * (0.22f + speedFactor * 0.55f);
+    // Arms and hands: swing reduced under fear, wider under joy, elbows in
+    // when guarded (fear or push).
+    const float armSwing = std::sin(m_phase * kTwoPi) * (0.22f + speedFactor * 0.55f)
+                         * (1.0f - fear * 0.50f + joy * 0.50f);
     const float elbow = 0.18f + speedFactor * 0.55f
-                      + (input.sprint ? 0.30f : 0.0f) + crouchFactor * 0.20f;
+                      + (input.sprint ? 0.30f : 0.0f) + crouchFactor * 0.20f
+                      + fear * 0.35f + armGuard;
     ApplyArmPose(m_pose, true, armSwing, elbow, input.aiming);
     ApplyArmPose(m_pose, false, -armSwing, elbow, input.aiming);
-    const float fingerCurl = input.aiming ? 0.22f : 0.12f + speedFactor * 0.28f;
+    const float fingerCurl = input.aiming ? 0.22f
+        : 0.12f + speedFactor * 0.28f + fear * 0.25f;
     ApplyFingerPose(m_pose, true, fingerCurl);
     ApplyFingerPose(m_pose, false, fingerCurl);
+    if (fear > 0.0f) {  // guard hands up in front of the chest
+        m_pose.bones[BoneIndex(ReHumanBone::LeftHand)].rotation =
+            Quat::FromEuler(-fear * 0.30f, 0.0f, -0.05f);
+        m_pose.bones[BoneIndex(ReHumanBone::RightHand)].rotation =
+            Quat::FromEuler(-fear * 0.30f, 0.0f, 0.05f);
+    }
 
-    // Legs: analytic two-bone IK toward foot targets.
+    // World transform of the base pose (head aim is refined below).
     WorldPose world;
     BuildWorld(m_pose, world);
+
+    // --- Look-at: aim head/eyes at a world-space target (player, character) ---
+    const ReHumanBone headBone = ReHumanBone::Head;
+    const std::size_t headIndex = BoneIndex(headBone);
+    float finalLookYaw = effectiveLookYaw;
+    float finalLookPitch = effectiveLookPitch;
+    if (input.lookTarget.has_value()) {
+        const Vector3 headPos = world.positions[headIndex];
+        const Vector3 toTarget = Normalize(*input.lookTarget - headPos,
+                                           {0.0f, 0.0f, 1.0f});
+        // Direction expressed in the head's local frame.
+        const Vector3 localDir =
+            world.rotations[headIndex].Conjugate().Rotate(toTarget);
+        // Rest head direction is +Y; FromEuler(pitch, yaw, 0) yields
+        // (sin(pitch)·sin(yaw), cos(pitch), sin(pitch)·cos(yaw)).
+        const float aimPitch = std::acos(std::clamp(localDir.y, -1.0f, 1.0f));
+        const float aimYaw = std::atan2(localDir.x, localDir.z);
+        finalLookYaw = aimYaw;
+        finalLookPitch = aimPitch;
+    }
+    finalLookYaw = std::clamp(finalLookYaw, -1.2f, 1.2f);
+    finalLookPitch = std::clamp(finalLookPitch, -0.8f, 0.8f);
+    m_pose.bones[BoneIndex(ReHumanBone::Neck)].rotation =
+        Quat::FromEuler(finalLookPitch * 0.35f, finalLookYaw * 0.35f, 0.0f);
+    m_pose.bones[headIndex].rotation =
+        Quat::FromEuler(finalLookPitch * 0.55f - lean * 0.35f, finalLookYaw * 0.55f, 0.0f);
+    const Quat eyeRotation = Quat::FromEuler(finalLookPitch * 0.40f,
+                                             finalLookYaw * 0.40f, 0.0f);
+    m_pose.bones[BoneIndex(ReHumanBone::LeftEye)].rotation = eyeRotation;
+    m_pose.bones[BoneIndex(ReHumanBone::RightEye)].rotation = eyeRotation;
+
+    // Legs: analytic two-bone IK toward foot targets. When a world-space ground
+    // target is provided for a foot (gameplay raycast on uneven terrain) the IK
+    // plants that foot on it; otherwise the procedural gait target is used.
     const float stride = moving ? std::clamp(m_speed * 0.16f, 0.18f, 0.85f) : 0.0f;
     const float stepHeight = 0.08f + speedFactor * 0.10f;
     for (int sideIndex = 0; sideIndex < 2; ++sideIndex) {
@@ -380,27 +476,37 @@ ReHumanPose ReHumanAnimator::StepInternal(float deltaSeconds,
         const ReHumanBone knee = left ? ReHumanBone::LeftLowerLeg : ReHumanBone::RightLowerLeg;
         const Vector3 restFoot = m_skeleton->RestHead(foot);
         const Vector3 restKnee = m_skeleton->RestHead(knee);
+        const std::optional<Vector3>& groundTarget =
+            left ? input.footTargetLeft : input.footTargetRight;
+        const float legPhase = LegPhase(m_phase, left);
+        const float legSin = std::sin(legPhase * kTwoPi);
+        const float legCos = std::cos(legPhase * kTwoPi);
         Vector3 target = restFoot;
-        if (moving) {
-            const float legPhase = LegPhase(m_phase, left);
-            const float legSin = std::sin(legPhase * kTwoPi);
-            const float legCos = std::cos(legPhase * kTwoPi);
-            target.z += stride * legCos;
+        if (groundTarget.has_value()) {
+            target = *groundTarget;
+        } else {
+            if (moving) {
+                target.z += stride * legCos;
+                target.y += std::max(0.0f, legSin) * stepHeight;
+                target.x += input.right * 0.045f;
+            }
+            if (m_state == ReHumanAnimState::Jump) {
+                target.y += h * 0.12f;
+                target.z -= h * 0.04f;
+            } else if (m_state == ReHumanAnimState::Fall) {
+                target.y += h * 0.06f;
+                target.z += h * 0.02f;
+            } else if (m_state == ReHumanAnimState::TurnLeft
+                       || m_state == ReHumanAnimState::TurnRight) {
+                target.z += (left ? 1.0f : -1.0f) * h * 0.01f;
+            }
+            if (input.crouch) {
+                target.x += (left ? -1.0f : 1.0f) * h * 0.018f;
+            }
+        }
+        if (groundTarget.has_value() && moving) {
+            // Swing foot in an arc above the ground target before planting.
             target.y += std::max(0.0f, legSin) * stepHeight;
-            target.x += input.right * 0.045f;
-        }
-        if (m_state == ReHumanAnimState::Jump) {
-            target.y += h * 0.12f;
-            target.z -= h * 0.04f;
-        } else if (m_state == ReHumanAnimState::Fall) {
-            target.y += h * 0.06f;
-            target.z += h * 0.02f;
-        } else if (m_state == ReHumanAnimState::TurnLeft
-                   || m_state == ReHumanAnimState::TurnRight) {
-            target.z += (left ? 1.0f : -1.0f) * h * 0.01f;
-        }
-        if (input.crouch) {
-            target.x += (left ? -1.0f : 1.0f) * h * 0.018f;
         }
         const Vector3 pole{restKnee.x, restKnee.y, restKnee.z + h * 0.30f};
         SolveLegIK(m_pose, world, left, target, pole);
@@ -440,6 +546,8 @@ ReHumanAnimClip ReHumanAnimator::BakeClip(ReHumanAnimState state,
     input.crouch = state == ReHumanAnimState::CrouchIdle
                 || state == ReHumanAnimState::CrouchWalk;
     input.sprint = state == ReHumanAnimState::Sprint;
+    input.fear = state == ReHumanAnimState::Fear ? 1.0f : 0.0f;
+    input.joy = state == ReHumanAnimState::Joy ? 1.0f : 0.0f;
     switch (state) {
     case ReHumanAnimState::Walk:
         input.forward = 1.0f;

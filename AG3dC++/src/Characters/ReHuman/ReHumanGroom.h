@@ -18,6 +18,7 @@ struct ReHumanHairGuide {
     Vector4 color{0.08f, 0.06f, 0.045f, 1.0f};
     Vector3 rootNormal{0.0f, 1.0f, 0.0f};
     bool facial = false;
+    float clumpId = 0.0f;  // For strand clumping
 };
 
 struct ReHumanGroomPart {
