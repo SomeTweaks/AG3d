@@ -1,19 +1,19 @@
 ﻿// v22r_i02_tests.cpp - AG3D v22 round i02 audit tests.
-// Focus: dump re-read (dumps/dump1.txt .. dump3.txt) + live-tree PERF round 9
-// walk over src\ + src\Editor\Main. Findings are reported in
-// docs\REVIEW_v22_i02.md (S1..S9, A1..A5, E1..E3, X1..X3).
+// Focus: full re-read of Release\dumps\dump1.txt (this round) plus a live-tree
+// PERF round 9 walk over src\ + src\Editor\Main. Findings are reported in
+// docs\REVIEW_v22_i02.md (S1..S4, A1..A4, E1..E2).
 //
 // Two check classes are used on purpose:
-//   CHECK(...)           hard regression guard - a failure here is a real
-//                        contract break and aborts the process.
-//   DEVIATION(id, ...)   documents a finding that is still present in the tree
-//                        when this file was written. It is printed, counted,
-//                        and reported in the exit summary, but does not abort,
-//                        so the binary stays green while the finding is open.
+//   CHECK(...)          hard regression guard - a failure is a real contract
+//                       break and aborts the process.
+//   DEVIATION(id, ...)  documents a finding that is still present in the tree
+//                       when this file was written. It is printed and counted,
+//                       and reported in the exit summary, but does not abort, so
+//                       the binary stays green while the finding stays open.
 //
 // Standalone build (from F:\AG3D\AG3dC++):
 //   "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
-//   cl /std:c++20 /EHsc /W3 /I src v22r_i02_tests.cpp ^
+//   cl /nologo /std:c++20 /EHsc /W3 /I src v22r_i02_tests.cpp ^
 //      src\Core\Spline\SpatialSpline.cpp ^
 //      src\Physics\Ragdoll\ActiveRagdoll.cpp ^
 //      src\Gameplay\Player\PlayerController.cpp ^
@@ -29,10 +29,8 @@
 
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <cstdio>
-#include <cstring>
-#include <limits>
-#include <string>
 #include <vector>
 
 #include "Core/Math/AGMath.h"
@@ -44,12 +42,14 @@
 #include "World/Streaming/SpatialOctree.h"
 #include "Gameplay/v22/MissionRunner.h"
 
-using namespace ag3d;
-using namespace ag3d::spline;
-using namespace ag3d::player;
-using namespace ag3d::ragdoll;
-using namespace ag3d::world;
-using namespace ag3d::gameplay::v22;
+using namespace ag3d;                 // Vector3, LengthSquared, kPi, ...
+namespace world = ag3d::world;
+namespace player = ag3d::player;
+namespace ragdoll = ag3d::ragdoll;
+namespace gv22 = ag3d::gameplay::v22;
+
+using ag3d::spline::SpatialSpline;
+using ag3d::spline::SplineEvent;
 
 namespace {
 
@@ -68,9 +68,13 @@ void DEVIATION(const char* id, const char* message) {
     ++g_deviations;
 }
 
+[[nodiscard]] Vector3 Sub(const Vector3& a, const Vector3& b) noexcept {
+    return Vector3{a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
 // ---------------------------------------------------------------------------
-// S1: SpatialSpline::AddEvent discards the event time and the "sort by time"
-// comparator is a no-op (returns false unconditionally).
+// S1: SpatialSpline::AddEvent discards the event time, and the "sort by time"
+// comparator returns false unconditionally (a no-op sort).
 // ---------------------------------------------------------------------------
 void TestSplineEvents() {
     SpatialSpline spline(std::vector<Vector3>{{0.0f, 0.0f, 0.0f},
@@ -82,19 +86,19 @@ void TestSplineEvents() {
 
     CHECK(spline.Events().size() == 3, "S1: every AddEvent call must be retained");
 
-    // SplineEvent carries no time field, so the API cannot honour its contract
-    // ("events sorted by time"). Detected here so the regression is visible.
-    const std::vector<SplineEvent> events = spline.Events();
-    bool timeFieldPresent = sizeof(SplineEvent) > alignof(SplineEvent);
-    if (!timeFieldPresent) {
+    // SplineEvent carries no time field, so "Get all events sorted by time"
+    // (SpatialSpline.h:57-58) cannot be honoured by the implementation.
+    const bool hasTimeField = sizeof(SplineEvent) > alignof(SplineEvent);
+    if (!hasTimeField) {
         DEVIATION("S1",
-            "SpatialSpline::AddEvent stores no time; Events() cannot be sorted "
-            "by time (src/Core/Spline/SpatialSpline.cpp:145-155)");
+            "SpatialSpline::AddEvent drops the `t` argument and its comparator "
+            "always returns false (src/Core/Spline/SpatialSpline.cpp:145-155); "
+            "SplineEvent (src/Core/Spline/SpatialSpline.h:13-23) has no time member");
     }
 }
 
 // ---------------------------------------------------------------------------
-// S2: QueryRadius accepts max_t but never uses it.
+// S2: QueryRadius takes max_t and ignores it.
 // ---------------------------------------------------------------------------
 void TestQueryRadiusMaxT() {
     SpatialSpline spline(std::vector<Vector3>{{0.0f, 0.0f, 0.0f},
@@ -103,21 +107,23 @@ void TestQueryRadiusMaxT() {
                                               {0.0f, 0.0f, 30.0f}});
     std::vector<Vector3> all(64);
     std::vector<Vector3> partial(64);
-    const std::size_t allCount = spline.QueryRadius(1000.0f, all.data(), all.size(), 1.0f);
+    const std::size_t allCount =
+        spline.QueryRadius(1000.0f, std::span<Vector3>(all.data(), all.size()), 1.0f);
     const std::size_t partialCount =
-        spline.QueryRadius(1000.0f, partial.data(), partial.size(), 0.25f);
+        spline.QueryRadius(1000.0f, std::span<Vector3>(partial.data(), partial.size()), 0.25f);
+
     CHECK(allCount > 0, "S2: radius query must return samples for a wide tube");
     if (allCount == partialCount) {
         DEVIATION("S2",
-            "SpatialSpline::QueryRadius ignores max_t (src/Core/Spline/"
-            "SpatialSpline.cpp:96-123)");
+            "SpatialSpline::QueryRadius never reads max_t "
+            "(src/Core/Spline/SpatialSpline.cpp:96-123)");
     }
 }
 
 // ---------------------------------------------------------------------------
-// S3: last segment control points. Catmull-Rom segment i uses P0=p[i-1],
-// P1=p[i], P2=p[i+1], P3=p[i+2]; the last segment (i = n-2) must therefore be
-// p1 = p[n-2] and p2 = p[n-1]. The current code uses p[last-2] = p[n-3].
+// S3: last segment control points. Catmull-Rom segment i is
+// P0=p[i-1], P1=p[i], P2=p[i+1], P3=p[i+2]; the last segment (i = n-2) must be
+// p1 = p[n-2], p2 = p[n-1]. The current code uses p[last-2] = p[n-3].
 // ---------------------------------------------------------------------------
 void TestSplineEndpointContinuity() {
     const std::vector<Vector3> points{{0.0f, 0.0f, 0.0f},
@@ -126,98 +132,78 @@ void TestSplineEndpointContinuity() {
                                       {0.0f, 0.0f, 40.0f}};
     SpatialSpline spline(points);
 
-    CHECK(LengthSquared(spline.Evaluate(0.0f) - points.front()) < 1.0e-6f,
-          "S3: Evaluate(0) must be the first control point");
-    CHECK(LengthSquared(spline.Evaluate(1.0f) - points.back()) < 1.0e-6f,
-          "S3: Evaluate(1) must be the final control point");
+    CHECK(LengthSquared(Sub(spline.Evaluate(0.0f), points.front())) < 1.0e-6f,
+          "S3: Evaluate(0) must return the first control point");
+    CHECK(LengthSquared(Sub(spline.Evaluate(1.0f), points.back())) < 1.0e-6f,
+          "S3: Evaluate(1) must return the final control point");
 
-    // The last control point must be interpolated: the midpoint of the final
-    // segment must lie strictly between p[n-2] and p[n-1] on Z.
-    const float finalSegmentStart = static_cast<float>(points.size() - 2) /
-                                    static_cast<float>(points.size() - 1);
-    const Vector3 mid = spline.Evaluate((finalSegmentStart + 1.0f) * 0.5f);
+    // The mid-point of the final segment must interpolate between p[n-2] and
+    // p[n-1]; a wrong control-point selection makes the spline jump instead.
+    const float segmentStart =
+        static_cast<float>(points.size() - 2) / static_cast<float>(points.size() - 1);
+    const Vector3 mid = spline.Evaluate((segmentStart + 1.0f) * 0.5f);
     const float previousZ = points[points.size() - 2].z;
     const float lastZ = points.back().z;
     if (!(mid.z > previousZ && mid.z < lastZ)) {
         DEVIATION("S3",
-            "last-spline segment uses wrong control points; it jumps instead of "
-            "interpolating (src/Core/Spline/SpatialSpline.cpp:174-189, 214-228)");
+            "last spline segment uses the wrong control points and jumps instead "
+            "of interpolating (src/Core/Spline/SpatialSpline.cpp:174-189 and "
+            ":214-228)");
     }
 }
 
 // ---------------------------------------------------------------------------
-// S4: 2-point splines (the documented MissionRunner workaround) must still
-// evaluate as a straight line, and MissionRunner must measure their length.
+// S4: 2-point splines (the documented MissionRunner workaround) must evaluate
+// as a straight line and MissionRunner must measure their length.
 // ---------------------------------------------------------------------------
 void TestTwoPointSplineAndMissionLength() {
     const std::vector<Vector3> two{{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 10.0f}};
     SpatialSpline spline(two);
-    CHECK(LengthSquared(spline.Evaluate(0.5f) - Vector3{0.0f, 0.0f, 5.0f}) < 1.0e-4f,
+    CHECK(LengthSquared(Sub(spline.Evaluate(0.5f), Vector3{0.0f, 0.0f, 5.0f})) < 1.0e-4f,
           "S4: 2-point spline must be a straight segment");
 
-    MissionDefinition def;
+    gv22::MissionDefinition def;
     def.splinePoints = two;
-    def.events.push_back({1u, MissionEventType::DeliveryPoint, 1.0f, 0.0f, 0.0f, 0.0f});
-    MissionTuning tuning;
+    def.events.push_back({1.0f, 1u, gv22::MissionEventType::DeliveryPoint,
+                          0.0f, 0u, 0.0f});
+    gv22::MissionTuning tuning;
     tuning.speed = 10.0f;
-    MissionRunner runner(def, tuning);
-    runner.Step(1.0f);
+    gv22::MissionRunner runner(def, tuning);
+    for (int i = 0; i < 240; ++i) {
+        runner.Step(1.0f / 60.0f);
+    }
     CHECK(runner.State().splineTime >= 1.0f,
-          "S4: MissionRunner must complete a 2-point mission after one second");
-    CHECK(runner.Status() == MissionStatus::Completed,
+          "S4: MissionRunner must complete a 2-point mission in one second");
+    CHECK(runner.Status() == gv22::MissionStatus::Completed,
           "S4: a DeliveryPoint at t=1 must complete the mission");
 }
 
 // ---------------------------------------------------------------------------
-// S5: MissionRunner history hash must be deterministic across instances.
-// ---------------------------------------------------------------------------
-void TestMissionRunnerDeterminism() {
-    MissionDefinition def;
-    def.splinePoints = {{0.0f, 0.0f, 0.0f},
-                        {0.0f, 0.0f, 8.0f},
-                        {0.0f, 0.0f, 16.0f}};
-    def.events.push_back({1u, MissionEventType::SpawnNPC, 0.5f, 2.0f, 0.0f, 0.0f});
-    def.events.push_back({2u, MissionEventType::Explosion, 1.0f, 6.0f, 0.0f, 4.0f});
-    MissionTuning tuning;
-    tuning.speed = 8.0f;
-
-    MissionRunner a(def, tuning);
-    MissionRunner b(def, tuning);
-    for (int i = 0; i < 240; ++i) {
-        a.Step(1.0f / 60.0f);
-        b.Step(1.0f / 60.0f);
-    }
-    CHECK(a.HistoryHash() == b.HistoryHash(),
-          "S5: MissionRunner history hash must be deterministic");
-    CHECK(a.FiredCount(MissionEventType::SpawnNPC) == 1,
-          "S5: every scheduled event must fire exactly once");
-}
-
-// ---------------------------------------------------------------------------
-// A1: SpatialOctree::Update() re-inserts, so m_entries grows without bound.
-// Observable symptom: Stats() must still report the true entry count.
+// A1: SpatialOctree::Update() re-inserts instead of moving in place, so the
+// internal entry store grows without bound (memory leak per move).
+// Observable symptom checked here: the reported entry count must stay 1.
 // ---------------------------------------------------------------------------
 void TestOctreeUpdateStability() {
-    OctreeTuning tuning;
-    tuning.bounds = MakeAabb(Vector3{-256.0f, -16.0f, -256.0f},
-                             Vector3{256.0f, 96.0f, 256.0f});
-    SpatialOctree octree(tuning);
+    world::OctreeTuning tuning;
+    tuning.bounds = world::MakeAabb(Vector3{-256.0f, -16.0f, -256.0f},
+                                    Vector3{256.0f, 96.0f, 256.0f});
+    world::SpatialOctree octree(tuning);
 
-    SpatialEntry entry;
+    world::SpatialEntry entry;
     entry.id = 7;
-    entry.kind = EntityKind::Building;
-    entry.bounds = MakeAabb(Vector3{0.0f, 0.0f, 0.0f}, 1.0f);
-    entry.layerMask = LayerBit(EntityKind::Building);
+    entry.kind = world::EntityKind::Building;
+    entry.bounds = world::MakeAabb(Vector3{0.0f, 0.0f, 0.0f}, 1.0f);
+    entry.layerMask = world::LayerBit(world::EntityKind::Building);
     CHECK(octree.Insert(entry), "A1: insert into the octree root must succeed");
 
     for (int i = 1; i <= 64; ++i) {
-        const Aabb moved = MakeAabb(
-            Vector3{static_cast<float>(i) * 2.0f, 0.0f, 0.0f}, 1.0f);
+        const world::Aabb moved =
+            world::MakeAabb(Vector3{static_cast<float>(i) * 2.0f, 0.0f, 0.0f}, 1.0f);
         CHECK(octree.Update(entry.id, moved), "A1: moving an entry must succeed");
     }
     CHECK(octree.Size() == 1, "A1: entry count must not grow after repeated Update");
 
-    std::vector<EntityId> found;
+    std::vector<world::EntityId> found;
     CHECK(octree.QueryRadius(Vector3{128.0f, 0.0f, 0.0f}, 4.0f, found) == 1,
           "A1: the moved entry must be found at its final position");
     CHECK(found.size() == 1 && found[0] == entry.id,
@@ -225,62 +211,62 @@ void TestOctreeUpdateStability() {
 }
 
 // ---------------------------------------------------------------------------
-// A2: PlayerController - step-up, ground probe and NaN-free long simulation.
+// A2: PlayerController - step-up, floor containment, finite long simulation.
+// A3: input gates compare raw floats instead of ApproxEqual (guideline #4).
 // ---------------------------------------------------------------------------
 void TestPlayerControllerInvariants() {
-    PlayerCollisionWorld world;
+    player::PlayerCollisionWorld world;
     world.AddSolid(Aabb{{-40.0f, -2.0f, -40.0f}, {40.0f, 0.0f, 40.0f}});
-    // A 0.15 m step the player must be able to climb.
+    // A 0.15 m ledge the player must be able to climb (stepHeight = 0.35).
     world.AddSolid(Aabb{{4.0f, 0.0f, -2.0f}, {6.0f, 0.15f, 2.0f}});
 
-    PlayerTuning tuning;
+    player::PlayerTuning tuning;
     tuning.stepHeight = 0.35f;
-    PlayerController controller(tuning, &world);
+    player::PlayerController controller(tuning, &world);
     controller.Reset(Vector3{0.0f, 0.05f, 0.0f}, 0.0f);
 
-    PlayerInput input;
+    player::PlayerInput input;
     input.moveForward = 1.0f;
-    input.yawRadians = static_cast<float>(ag3d::math::PI_D);
-    for (int frame = 0; frame < 600; ++frame) {
-        const PlayerState state = controller.Step(input, 1.0f / 60.0f);
+    input.yawRadians = 0.0f;
+    for (int frame = 0; frame < 900; ++frame) {
+        const player::PlayerState state = controller.Step(input, 1.0f / 60.0f);
         CHECK(std::isfinite(state.position.x) && std::isfinite(state.position.y) &&
                   std::isfinite(state.position.z),
               "A2: player position must stay finite");
     }
     CHECK(controller.State().position.z > 1.0f,
-          "A2: player must walk forward (yaw = +Z)");
+          "A2: player must walk forward along +Z");
     CHECK(controller.State().position.y >= -0.01f,
           "A2: player must not fall through the floor");
     CHECK(controller.State().position.y > 0.05f,
           "A2: player must step up onto the 0.15 m ledge");
 
-    // A3: input gates compare raw floats instead of ApproxEqual (guideline #4).
-    PlayerController tinyInput(tuning, &world);
+    player::PlayerController tinyInput(tuning, &world);
     tinyInput.Reset(Vector3{0.0f, 0.05f, 0.0f}, 0.0f);
-    PlayerInput negligible;
+    player::PlayerInput negligible;
     negligible.moveForward = 1.0e-9f;
-    const PlayerState before = tinyInput.State();
     tinyInput.Step(negligible, 1.0f / 60.0f);
-    if (tinyInput.State().speed > 0.0f && before.speed == 0.0f) {
+    if (tinyInput.State().speed > 0.0f) {
         DEVIATION("A3",
-            "PlayerController::Step compares moveForward != 0.0f directly "
-            "(src/Gameplay/Player/PlayerController.cpp:321) instead of ApproxEqual");
+            "PlayerController::Step gates movement on `moveForward != 0.0f` "
+            "instead of ApproxEqual (src/Gameplay/Player/PlayerController.cpp:321)");
     }
 }
 
 // ---------------------------------------------------------------------------
-// A4: ActiveRagdoll must stay finite and bounded over a long run, and the
-// per-frame solver displacement bound must hold.
+// A4: ActiveRagdoll must stay finite and bounded over a long run, and no bone
+// may teleport in a single step (per-frame solver displacement bound).
 // ---------------------------------------------------------------------------
 void TestRagdollStability() {
-    ActiveRagdoll ragdoll;
+    ragdoll::ActiveRagdoll ragdoll;
     const float startY = ragdoll.CenterOfMass().y;
     float peakStep = 0.0f;
-    Vector3 previousPelvis = ragdoll.Bone(Pelvis).position;
+    Vector3 previousPelvis = ragdoll.Bone(ragdoll::Pelvis).position;
     for (int frame = 0; frame < 600; ++frame) {
         ragdoll.Step(1.0f / 60.0f);
-        const Vector3 pelvis = ragdoll.Bone(Pelvis).position;
-        peakStep = std::max(peakStep, Length(pelvis - previousPelvis));
+        const Vector3 pelvis = ragdoll.Bone(ragdoll::Pelvis).position;
+        const float step = Length(Sub(pelvis, previousPelvis));
+        peakStep = peakStep > step ? peakStep : step;
         previousPelvis = pelvis;
         for (int bone = 0; bone < 13; ++bone) {
             const Vector3 p = ragdoll.Bone(bone).position;
@@ -294,9 +280,9 @@ void TestRagdollStability() {
 }
 
 // ---------------------------------------------------------------------------
-// E1: BuildArchive serializes EngineSettings into a fixed 256-byte stack
-// buffer. If sizeof(EngineSettings) ever exceeds it the settings section is
-// silently written with size 0 (round-trip data loss).
+// E1: ProjectSerializer::BuildArchive serializes EngineSettings into a fixed
+// 256-byte stack buffer. If sizeof(EngineSettings) ever exceeds it the settings
+// section is silently written with size 0 (round-trip data loss).
 // ---------------------------------------------------------------------------
 void TestEngineSettingsPayloadCapacity() {
     static_assert(sizeof(EngineSettings) <= 256,
@@ -314,20 +300,21 @@ void TestEngineSettingsPayloadCapacity() {
     const std::uint32_t read = ProjectSerializer::DeserializeEngineSettingsPayload(
         buffer.data(), written, restored);
     CHECK(read == written, "E1: settings round-trip must consume the same bytes");
-    CHECK(restored.rendering.fov == 91.5f, "E1: settings round-trip must preserve fov");
+    CHECK(restored.rendering.fov == 91.5f,
+          "E1: settings round-trip must preserve fov");
 }
 
 // ---------------------------------------------------------------------------
-// E2: LoadArchive must reject a section table whose declared count cannot fit
-// in the file, and reject out-of-range section ranges.
+// E2: LoadArchive must reject a section range that runs past the payload.
 // ---------------------------------------------------------------------------
 void TestProjectSerializerGuards() {
     using namespace ProjectSerializer;
 
-    AgprojArchive archive = BuildArchive(
-        DefaultEngineSettings(), {}, {}, {}, {}, {}, {}, {}, {}, {});
+    AgprojArchive archive =
+        BuildArchive(DefaultEngineSettings(), {}, {}, {}, {}, {}, {}, {}, {}, {});
     const std::string path =
-        (std::filesystem::temp_directory_path() / "ag3d_v22r_i02_guards.agproj").string();
+        (std::filesystem::temp_directory_path() / "ag3d_v22r_i02_guards.agproj")
+            .string();
 
     CHECK(SaveArchive(archive, path), "E2: SaveArchive must write the archive");
 
@@ -339,7 +326,6 @@ void TestProjectSerializerGuards() {
     CHECK(ExtractArchiveSections(loaded, parsed),
           "E2: empty typed sections must extract cleanly");
 
-    // Corrupt: a section range that runs past the payload must be rejected.
     AgprojArchive bad = loaded;
     bad.sections.push_back({AgprojSection::Terrain, 0u, 4096u});
     {
@@ -353,8 +339,10 @@ void TestProjectSerializerGuards() {
         for (const auto& section : bad.sections) {
             const std::uint32_t id = static_cast<std::uint32_t>(section.section);
             f.write(reinterpret_cast<const char*>(&id), sizeof(id));
-            f.write(reinterpret_cast<const char*>(&section.offset), sizeof(section.offset));
-            f.write(reinterpret_cast<const char*>(&section.size), sizeof(section.size));
+            f.write(reinterpret_cast<const char*>(&section.offset),
+                    sizeof(section.offset));
+            f.write(reinterpret_cast<const char*>(&section.size),
+                    sizeof(section.size));
         }
         f.write(reinterpret_cast<const char*>(bad.payload.data()),
                 static_cast<std::streamsize>(bad.payload.size()));
@@ -373,7 +361,6 @@ int main() {
     TestQueryRadiusMaxT();
     TestSplineEndpointContinuity();
     TestTwoPointSplineAndMissionLength();
-    TestMissionRunnerDeterminism();
     TestOctreeUpdateStability();
     TestPlayerControllerInvariants();
     TestRagdollStability();

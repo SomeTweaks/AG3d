@@ -61,6 +61,9 @@ against the tree first.
 | F-16 | **LOW** | Build hygiene | `hybrid_engine.cpp` is a second `main()` that the build ships as its own executable (`add_executable(hybrid_engine hybrid_engine.cpp)`), alongside the real editor: it defines a stub `namespace ImGui`, hard-codes `dt = 0.016f` inside `AddForceAtPos`, and casts unvalidated float config to `int` substeps (`(int)g_Config.physics_substeps` → 0 → division by zero; `(int)g_Config.water_gerstner_waves` → 0) | `hybrid_engine.cpp:5472`(dump)/`:114`, `:148`, `:193`; `CMakeLists.txt:198` |
 | F-17 | **MEDIUM** | Determinism contract | Two zero-seed conventions for the "same" xorshift RNG: PCG maps `0 → 0x9E3779B9` while the engine RNG maps `0 → 0x6D2B79F5`, so the same seed yields different streams in PCG vs gameplay. Four duplicate `DeterministicRng` classes exist (`AGMath.h`, `AIMath.h`, `AtmosphereMath.h`, `GameplayMath.h`), and `ApproxEqual()` (`AGMath.h:73`) still has **zero call sites**, so determinism guideline #4 is unenforced | `src\PCG\BuildingGenerator.cpp:111-113`; `src\Core\Math\AGMath.h:73`, `:872-875` |
 | F-18 | **INFO** | Audit input | Dumps are stale (§0); the previous `docs\AUDIT_v22.md` security addendum (F-01…F-18, script VM / network / cloud) refers to `Othersource\` and `game\` trees that are **not present in these dumps** — it cannot be re-verified here | `dump2.txt:3433-3607` |
+| F-19 | **MEDIUM-HIGH** | File loader | `InteractiveWorldMap::LoadMap()` reads `count`/`labelLen` with no file-size or sanity check (→ multi-GB `resize` → uncaught `bad_alloc`), never validates a single `f.read()`, and always returns `true` — a truncated map yields uninitialised icons while the caller believes it loaded | `src\World\Map\InteractiveWorldMap.cpp:80-96` |
+| F-20 | **LOW** | Dead code / perf | `PathCache` (linear-scan lookup + full path copy + O(n) eviction) has no instantiation anywhere in `src\` | `src\World\Pathfinding\v22\GridNav.cpp:276-313` |
+| F-21 | **LOW** | Hardening | `FindValue()` returns a value pointer with no guarantee of a terminator inside the buffer; `ReadText`/`strtof` then scan unbounded | `src\Gameplay\Weapons\v22\WeaponTuningV22.cpp:210-226`, `:240-248`, `:254-265` |
 
 ---
 
@@ -253,7 +256,7 @@ cl /nologo /EHsc /std:c++20 /permissive- /I F:\AG3D\AG3dC++ /Fe:v22r_h02_tests.e
 
 1. **F-01** — clamp `_snprintf_s` returns in `EditorMain.cpp:1357/1406` (10 lines,
    removes a stack overflow in the crash path).
-2. **F-02/F-03** — validate OBJ indices and the AGMAT material count in
+2. **F-02/F-03/F-19** — validate OBJ indices, the AGMAT material count, and the map-loader count/labelLen fields in
    `src\Assets\ModelImporter.cpp:46-53`, `:146-148`.
 3. **F-05** — `static_assert(sizeof(EngineSettings) <= 256)` in
    `ProjectSerializer.cpp`, and make `BuildArchive` fail loudly instead of writing a
@@ -284,3 +287,136 @@ cl /nologo /EHsc /std:c++20 /permissive- /I F:\AG3D\AG3dC++ /Fe:v22r_h02_tests.e
   are recorded in the parent session's notes only where they add provenance.
 * No source file was modified by this review; the only files created are
   `docs\REVIEW_v22_h02.md` and `v22r_h02_tests.cpp`.
+
+---
+
+## 9. Later rounds (appendix) — file-I/O hardening and nav cache
+
+### F-19 (MEDIUM-HIGH) `InteractiveWorldMap::LoadMap()` trusts every header field
+
+```cpp
+// src\World\Map\InteractiveWorldMap.cpp:80-96
+bool InteractiveWorldMap::LoadMap(const std::string& filepath) {
+    std::ifstream f(filepath, std::ios::binary);
+    if (!f.is_open()) return false;
+    uint32_t count;
+    f.read(reinterpret_cast<char*>(&count), sizeof(count));   // no gcount() check
+    m_icons.resize(count);                                    // count unbounded
+    for (uint32_t i = 0; i < count; ++i) {
+        uint32_t labelLen;
+        f.read(reinterpret_cast<char*>(&labelLen), sizeof(labelLen));
+        m_icons[i].label.resize(labelLen);                    // labelLen unbounded
+        f.read(&m_icons[i].label[0], labelLen);
+        f.read(... type/id/position/rotation ...);             // no success checks
+    }
+    return true;                                              // always true
+}
+```
+
+Defects: (a) `count` is never validated against the file size, so a 4-byte file
+declaring `0xFFFFFFFF` icons requests a ~4 GB allocation — uncaught
+`bad_alloc`/`length_error` and a hard crash on a truncated or hostile map file;
+(b) the same for `labelLen` per icon (up to 4 GB each); (c) no `f.read()` result is
+checked, so a truncated file yields icons with uninitialised `type/id/position/rotation`
+while the function still returns `true` (integrity — the caller believes the map
+loaded); (d) `SaveMap` (`:63-77`) writes no magic/version, so there is no way to
+reject a foreign or corrupt file other than by size.
+
+**Fix plan:** cap the icon count (`count <= kMaxIcons`, and check
+`(fileSize - 4) / perIconMin >= count`), cap `labelLen` likewise, verify every
+read (`if (!f || f.gcount() != expected) { m_icons.clear(); return false; }`),
+add a `"AGMAP\x01"` magic + `u32` version to both save and load, and return the
+actual result instead of `true`.
+
+### F-20 (LOW) `PathCache` is dead code and is O(n) per operation
+
+`src\World\Pathfinding\v22\GridNav.cpp:276-313` — the cache is a linear-scan
+vector: `Lookup` (`:282-289`) is O(n) **and copies the whole path out**
+(`:286`, the comment even documents the reallocation hazard), `Insert` (`:296-312`)
+is O(n) for the duplicate scan plus O(n) `min_element` for eviction. Nothing in
+`src\` constructs a `PathCache` (verified by grep: only the class definition and
+its own methods), so it is currently unused.
+
+**Fix plan:** either delete it, or back it with
+`std::unordered_map<uint32_t, CacheEntry>` + an intrusive LRU list, and return a
+`const std::vector<...>&` instead of copying. If it is kept, clamp
+`maxEntries` at construction (the default `128` is already sane, but the
+constructor accepts any `size_t` and `reserve`s it at `:277`).
+
+### Round-by-round status
+
+| Round | Focus | Result |
+| --- | --- | --- |
+| 1 | Full dump pass (`dump1` → `dump3`) | Source inventory, 285 files mapped, stale-dump meta-finding (§0) |
+| 2 | PERF round 8 (`src\` + editor), one file per step | 9 perf items (§3) + F-11 |
+| 3 | Security round 2 (asset loaders, serializers, editor/descriptor/pacing) | F-01…F-07, §4 |
+| 4+ | Dead code, determinism, contracts, file-I/O hardening | F-08…F-18, F-19, F-20 (§5, §9); verified-fixed list (§0, §5) |
+| Tests | New `v22r_h02_tests.cpp` | 8 groups, compiled + run green (§6) |
+
+**Not covered (out of scope of this snapshot, unchanged from the previous audit
+addendum):** the network/script/cloud code referenced by
+`docs\AUDIT_v22.md` F-01…F-18 (`Othersource\`, `game\`) does not appear in
+`dump1/2/3.txt`; that addendum cannot be re-verified from these dumps and its
+findings should be treated as still open until a dump of those trees is provided.
+
+---
+
+## 10. Round 5 — text/asset parsers (final)
+
+### F-21 (LOW, hardening) `WeaponTuningV22` value scanner is not size-bounded at the value
+
+```cpp
+// src\Gameplay\Weapons\v22\WeaponTuningV22.cpp:210-226
+[[nodiscard]] const char* FindValue(const char* data, std::size_t size, const char* key) {
+    ...
+    while (lineEnd < size && data[lineEnd] != '\n' && data[lineEnd] != '\r') ++lineEnd;
+    if (lineEnd - offset > keyLength + 1u && strncmp(data + offset, key, keyLength) == 0
+        && data[offset + keyLength] == '=') {
+        return data + offset + keyLength + 1u;     // points *inside* [0,size)
+    }
+```
+```cpp
+// :240-248  ReadText
+while (value[length] != '\0' && value[length] != '\n' && value[length] != '\r') ++length;   // unbounded
+```
+```cpp
+// :254-265  ReadFloat -> std::strtof(value, &end)                                 // unbounded
+```
+
+The line scan is bounded by `size`, but the returned value pointer is **not**
+guaranteed to be followed by a `'\0'` or a newline inside the buffer. When the
+final line of a payload is `key=value` with no terminator, `ReadText` and
+`strtof` read past the end of the caller's buffer.
+
+**Fix plan:** return the value length with the pointer
+(`const char* FindValue(const char*, std::size_t, const char*, std::size_t& valueLength)`),
+or only accept a match whose line terminates inside the buffer
+(`if (lineEnd >= size) continue;`), and replace `strtof` with a bounded parse that
+also validates no trailing garbage. Currently benign: `DeserializeWeaponDef`
+(`:778`) has no `src\` call site and the tests hand it `std::string` data, which
+is NUL-terminated.
+
+### Verified-good (no action)
+
+| Area | Evidence |
+| --- | --- |
+| `WeaponTuningV22.cpp:230-250` | `ReadText` clamps `length >= outCapacity` and NUL-terminates — correctly bounded |
+| `ReHumanMesh.cpp:145-151` | OBJ-style `vi/vti/vni` indices are range-checked against the source arrays |
+| `ReHumanMesh.cpp:447-451` | `ringVertices[ring - 1]` is safe: the loop starts at `ring = 1` |
+| `ReHumanPhysics.cpp:70-136` | Verlet hair step is allocation-free and clamps non-finite results back to the rest pose |
+| `SceneSerializer.cpp:53-130`, `:534-545` | remains the reference pattern for bounded binary reads (`CanRead`/`Remaining`/`isfinite`) |
+| `EditorWorkspace.h:336-338` | `char texBuf[256]; strncpy(..., sizeof-1); texBuf[sizeof-1] = '\0';` — properly terminated |
+| `EditorWorkspace.h:517-519`, `:564-601` | drag-drop payloads copy `DataSize` bytes sized by ImGui, and the texture path is validated by `IsTextureFile` |
+| `src\` determinism | no `rand()`, `srand()`, `random_device`, `mt19937`, `time()`, `GetTickCount()` anywhere in the tree (all three dumps grepped); only `steady_clock` in the editor layer |
+
+### Closure
+
+Rounds 1-5 are complete: the source inventory (285 files) is mapped, perf and
+security rounds are done, dead code and determinism are catalogued, the two new
+asset-loader/map-loader holes (F-02/F-03/F-19) and the crash-handler overflow
+(F-01) are the actionable items, and `v22r_h02_tests.cpp` gives regression cover
+for the serializer, atmosphere, RNG and secondary-motion contracts. Remaining
+work is the ordered fix plan in §7 plus re-dumping the `Othersource\`/`game\`
+trees so the previous security addendum can be re-verified.
+
+
