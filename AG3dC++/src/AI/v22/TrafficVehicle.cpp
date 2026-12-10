@@ -26,9 +26,9 @@ template <typename T>
 }
 
 // Direction of the lane normal pointing to the right of the travel direction.
+// Matches the engine convention (Cross(up, tangent)) and the convention used
+// by the pcg city generator.
 [[nodiscard]] Vector3 RightNormal(const Vector3& tangent) noexcept {
-    // Cross(up, tangent) with up = (0,1,0) gives (tangent.z, 0, -tangent.x),
-    // which is the engine's "right" convention for a left handed Y up world.
     return Vector3{tangent.z, 0.0f, -tangent.x};
 }
 
@@ -232,30 +232,27 @@ void TrafficNetwork::Rebuild() {
     }
 
     // --- parallel lane geometry -------------------------------------------------
-    // The pcg generator emits the shared centre line for every lane of a road
-    // segment, therefore lanes are grouped by their node pair: a group is the
-    // set of parallel lanes of one road segment. The lanes of a group are
-    // spread symmetrically around the shared centre line so that vehicles of
-    // neighbouring lanes really occupy different corridors and so that a lane
-    // change is a visible manoeuvre. The separation fades out over
+    // Lanes of one group share the same centre line in the source data. They
+    // are spread symmetrically around that centre line here so that vehicles
+    // of neighbouring lanes really occupy different corridors and so that a
+    // lane change is a visible manoeuvre. The separation fades out over
     // `laneMergeDistance` at both ends of the lane, so every lane still starts
     // and ends exactly at its port node.
     for (std::size_t g = 0; g < m_groups.size(); ++g) {
         const std::vector<std::uint32_t>& members = m_groups[g];
         const std::uint32_t count = static_cast<std::uint32_t>(members.size());
-        if (count < 2) {
-            continue;
-        }
         for (std::uint32_t k = 0; k < count; ++k) {
             const std::uint32_t laneIndex = members[k];
             TrafficLane& lane = m_lanes[laneIndex];
             lane.groupIndex = k;
             lane.groupSize = count;
+            if (count < 2) {
+                continue;
+            }
             const std::vector<Vector3>& base = basePoints[laneIndex];
             if (base.size() < 2) {
                 continue;
             }
-            // Arc length of the shared centre line.
             std::vector<float> baseCumulative(base.size(), 0.0f);
             for (std::size_t p = 1; p < base.size(); ++p) {
                 baseCumulative[p] = baseCumulative[p - 1] + Length(base[p] - base[p - 1]);
@@ -264,12 +261,9 @@ void TrafficNetwork::Rebuild() {
             if (baseLength <= kTrafficEpsilon) {
                 continue;
             }
-            // Travel direction of the group (used for the right normal).
             const Vector3 travel =
                 Normalize(base.back() - base.front(), Vector3{0.0f, 0.0f, 1.0f});
             const Vector3 right = RightNormal(travel);
-            // Lane 0 keeps the shared centre line, the other lanes are spread
-            // around it.
             const float offset =
                 (static_cast<float>(k) - (static_cast<float>(count) - 1.0f) * 0.5f) *
                 m_tuning.laneSpacing;
@@ -348,20 +342,11 @@ void TrafficNetwork::Rebuild() {
             typeIndex, 0, static_cast<int>(m_tuning.roadTypeSpeedLimits.size()) - 1));
         lane.typeSpeedLimit = m_tuning.roadTypeSpeedLimits[limitIndex];
     }
-    // The group of a single lane still needs the group metadata.
-    for (std::size_t g = 0; g < m_groups.size(); ++g) {
-        for (std::size_t k = 0; k < m_groups[g].size(); ++k) {
-            TrafficLane& lane = m_lanes[m_groups[g][k]];
-            lane.group = static_cast<std::uint32_t>(g);
-            lane.groupIndex = static_cast<std::uint32_t>(k);
-            lane.groupSize = static_cast<std::uint32_t>(m_groups[g].size());
-        }
-    }
 
     // --- movement classification ------------------------------------------------
-    // A movement lane connects two ports of the same intersection, a road lane
-    // connects the outgoing port of one intersection with the incoming port of
-    // the next one.
+    // A movement lane connects an incoming port with an outgoing port of the
+    // same intersection; a road lane connects the outgoing port of one
+    // intersection with the incoming port of the next one.
     for (TrafficLane& lane : m_lanes) {
         if (lane.fromNode >= m_nodeIntersection.size() ||
             lane.toNode >= m_nodeIntersection.size()) {
@@ -667,9 +652,9 @@ void TrafficNetwork::SubStep(float deltaSeconds) {
     }
 }
 
-// Grants the intersection to the closest waiting vehicle. Ownership is
-// sticky: a vehicle keeps the intersection while it is inside the junction
-// body and only releases it once it has cleared the intersection.
+// Grants a free intersection to the waiting vehicle that is closest to the
+// stop line. Ownership is sticky: the owner keeps the intersection while it
+// drives through the junction body and releases it when it leaves.
 void TrafficNetwork::UpdateReservations() {
     for (std::size_t i = 0; i < m_intersections.size(); ++i) {
         if (m_intersectionOwner[i] != kInvalidVehicle) {
@@ -696,15 +681,14 @@ void TrafficNetwork::UpdateReservations() {
                 best = queue[q];
             }
         }
+        queue.erase(std::remove_if(queue.begin(), queue.end(),
+                                   [this, i](std::uint32_t id) {
+                                       const TrafficVehicle* vehicle = FindVehicle(id);
+                                       return vehicle == nullptr ||
+                                              vehicle->m_requestedIntersection != i;
+                                   }),
+                    queue.end());
         if (best == kInvalidVehicle) {
-            // Drop stale entries.
-            queue.erase(std::remove_if(queue.begin(), queue.end(),
-                                       [this, i](std::uint32_t id) {
-                                           const TrafficVehicle* vehicle = FindVehicle(id);
-                                           return vehicle == nullptr ||
-                                                  vehicle->m_requestedIntersection != i;
-                                       }),
-                        queue.end());
             continue;
         }
         queue.erase(std::find(queue.begin(), queue.end(), best));
@@ -724,8 +708,7 @@ float TrafficNetwork::DistanceToStopLine(const TrafficVehicle& vehicle,
     }
     const TrafficLane& lane = m_lanes[state.lane];
     if (lane.movement) {
-        // The vehicle is inside the junction body already.
-        return -1.0f;
+        return -1.0f;  // the vehicle is already inside the junction body
     }
     if (lane.endIntersection != intersection) {
         return std::numeric_limits<float>::infinity();
@@ -772,12 +755,11 @@ std::uint32_t TrafficNetwork::ReservationOf(std::uint32_t vehicleId) const noexc
     if (vehicle == nullptr) {
         return kInvalidLane;
     }
-    if (vehicle->m_requestedIntersection >= m_intersectionOwner.size()) {
+    const std::uint32_t intersection = vehicle->m_requestedIntersection;
+    if (intersection == kInvalidLane || intersection >= m_intersectionOwner.size()) {
         return kInvalidLane;
     }
-    return m_intersectionOwner[vehicle->m_requestedIntersection] == vehicleId
-               ? vehicle->m_requestedIntersection
-               : kInvalidLane;
+    return m_intersectionOwner[intersection] == vehicleId ? intersection : kInvalidLane;
 }
 
 std::uint32_t TrafficNetwork::ReservationOwner(std::uint32_t intersectionIndex) const noexcept {
@@ -918,6 +900,7 @@ float TrafficNetwork::LaneSeparation(std::uint32_t fromLane,
     return Dot(toPoint - fromPoint, right);
 }
 
+// Starts, continues and finishes lane change manoeuvres.
 void TrafficNetwork::UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo& leader) {
     TrafficVehicleState& state = vehicle.m_state;
     if (!m_tuning.enableLaneChanges) {
@@ -956,7 +939,11 @@ void TrafficNetwork::UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo&
         return;
     }
 
-    if (!leader.valid || leader.gap > m_tuning.laneChangeTriggerGap) {
+    // A lane change is only worthwhile when a slow leader blocks the vehicle.
+    if (!leader.valid) {
+        return;
+    }
+    if (leader.gap > m_tuning.laneChangeTriggerGap) {
         return;
     }
     if (state.speed < m_tuning.laneChangeMinSpeed) {
@@ -986,7 +973,7 @@ void TrafficNetwork::UpdateLaneChange(TrafficVehicle& vehicle, const LeaderInfo&
             continue;  // the lanes are not really separated, nothing to gain
         }
         const float duration = ClampValue(separation / 2.5f, m_tuning.laneChangeMinDuration,
-                                     m_tuning.laneChangeMaxDuration);
+                                          m_tuning.laneChangeMaxDuration);
         if (distanceToEnd < duration * std::max(1.0f, state.speed) + 5.0f) {
             continue;  // not enough room before the junction
         }
@@ -1004,14 +991,22 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     if (state.lane >= m_lanes.size()) {
         return;
     }
+
+    const LeaderInfo leader = FindLeader(vehicle);
+    state.gapToLeader = leader.gap;
+
+    // The lane change may switch the lane, so it runs before the geometry of
+    // this step is evaluated.
+    UpdateLaneChange(vehicle, leader);
+    if (state.lane >= m_lanes.size()) {
+        return;
+    }
+
     const TrafficLane& info = m_lanes[state.lane];
     if (info.points.size() < 2 || info.length <= kTrafficEpsilon) {
         state.speed = 0.0f;
         return;
     }
-
-    const LeaderInfo leader = FindLeader(vehicle);
-    state.gapToLeader = leader.gap;
 
     // --- speed target ----------------------------------------------------------
     float speedLimit = std::min(vehicle.m_cruiseSpeed, info.speedLimit);
@@ -1032,13 +1027,10 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     if (info.endIntersection != kInvalidLane) {
         const std::uint32_t wanted = info.endIntersection;
         state.intersection = wanted;
-        if (distanceToEnd <= m_tuning.intersectionApproachDistance) {
-            if (vehicle.m_requestedIntersection != wanted) {
-                if (vehicle.m_requestedIntersection != kInvalidLane) {
-                    ReleaseReservation(vehicle.m_id);
-                }
-                (void)RequestReservation(wanted, vehicle.m_id);
-            }
+        if (distanceToEnd <= m_tuning.intersectionApproachDistance &&
+            vehicle.m_requestedIntersection != wanted &&
+            vehicle.m_requestedIntersection == kInvalidLane) {
+            (void)RequestReservation(wanted, vehicle.m_id);
         }
         if (HasReservation(vehicle.m_id)) {
             state.hasReservation = true;
@@ -1062,8 +1054,7 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         const float desiredGap =
             m_tuning.minimumGap + m_tuning.timeHeadway * state.speed +
             state.speed * (state.speed - leader.speed) /
-                (2.0f * std::sqrt(std::max(0.01f, m_tuning.acceleration) *
-                                  std::max(0.01f, m_tuning.comfortableDeceleration)));
+                (2.0f * std::sqrt(m_tuning.acceleration * m_tuning.comfortableDeceleration));
         const float interaction = std::pow(desiredGap / gap, 2.0f);
         acceleration = m_tuning.acceleration * (freeTerm - interaction);
     } else {
@@ -1132,14 +1123,15 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
             state.laneChangeProgress = 0.0f;
             vehicle.m_lateralRate = 0.0f;
             if (wasMovement) {
-                // The junction body is left behind: release the reservation
-                // once the vehicle has cleared the intersection.
+                // The junction body is left behind: hand the intersection over
+                // to the next vehicle.
                 ReleaseReservation(vehicle.m_id);
             }
         }
     }
 
     // --- lateral controller ----------------------------------------------------------------
+    const TrafficLane& current = m_lanes[state.lane];
     const Vector3 tangent = LaneTangent(state.lane, state.distanceAlong);
     const float curvature = LaneCurvature(state.lane, state.distanceAlong);
     const Vector3 right = RightNormal(tangent);
@@ -1147,13 +1139,12 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     // the current lane to the centre line of the target lane.
     float referenceOffset = 0.0f;
     if (state.laneChanging && state.targetLane < m_lanes.size()) {
-        const TrafficLane& source = m_lanes[state.lane];
+        const TrafficLane& source = current;
         const float fraction = source.length > kTrafficEpsilon
                                    ? ClampValue(state.distanceAlong / source.length, 0.0f, 1.0f)
                                    : 0.0f;
-        referenceOffset =
-            LaneSeparation(state.lane, state.targetLane, fraction) *
-            SmoothStep01(state.laneChangeProgress);
+        referenceOffset = LaneSeparation(state.lane, state.targetLane, fraction) *
+                          SmoothStep01(state.laneChangeProgress);
     }
     const float lateralAcceleration =
         -m_tuning.lateralStiffness * vehicle.m_lateralOffset -
@@ -1161,17 +1152,15 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         m_tuning.centrifugalResidual * state.speed * state.speed * curvature;
     vehicle.m_lateralRate +=
         ClampValue(lateralAcceleration, -m_tuning.maxLateralAcceleration,
-              m_tuning.maxLateralAcceleration) * deltaSeconds;
+                   m_tuning.maxLateralAcceleration) * deltaSeconds;
     vehicle.m_lateralOffset += vehicle.m_lateralRate * deltaSeconds;
     vehicle.m_lateralOffset = ClampValue(vehicle.m_lateralOffset, -4.0f, 4.0f);
 
-    state.position = LanePoint(state.lane, state.distanceAlong) +
-                     right * (referenceOffset + vehicle.m_lateralOffset);
+    state.position =
+        LanePoint(state.lane, state.distanceAlong) + right * (referenceOffset + vehicle.m_lateralOffset);
     state.lateralError = vehicle.m_lateralOffset;
     state.yaw = YawFromDirectionXZ(tangent);
     state.forward = DirectionFromYawXZ(state.yaw);
-
-    UpdateLaneChange(vehicle, leader);
 }
 
 TrafficVehicle* TrafficNetwork::FindVehicle(std::uint32_t id) noexcept {

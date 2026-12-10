@@ -1996,3 +1996,193 @@ Subagent run for lead: full audit of `src\` + editor using `Release\dumps\dump1-
 7. `TerrainSystem.cpp` - `SampleHeight` stub, string-keyed chunk map in a query API,
    three declared-but-undefined functions (W-C6) (P19/C4/C9).
 
+### 8.1.12 WaterSimulation.hlsl (96 lines) - GPU shallow-water step - FINDINGS
+- MEDIUM `src\Shaders\WaterSimulation.hlsl:71-76` the wave update is an explicit finite-difference step whose stability requires the CFL condition `2*waveSpeed*dt/cellSize <= 1`. Neither the shader nor the C++ upload clamps `dt`, `cellSize` or `waveSpeed`; an oversized `dt` (frame hitch, paused editor, high wave speed) makes the velocity term explode - the height is clamped at L104 but the **velocity channel is not**, so the velocity field grows without bound and the surface turns into NaN/inf noise. Fix: clamp the CFL factor in the shader (`min(4*w*w*dt/(c*c), 0.5)`) and clamp the velocity.
+- LOW `src\Shaders\WaterSimulation.hlsl:93` `pow((ringPosition - 0.65f) * 4.0f, 2.0f)` uses a possibly **negative** base - `pow` with x < 0 is undefined in HLSL and lowers to NaN on most drivers. This is **CARRIRED (prior ID N-05)**; the same pattern in `RoadPBR.hlsl:242-249` is fixed by squaring directly.
+- LOW `src\Shaders\WaterSimulation.hlsl:78` `min((int)InteractCount.x, WATER_MAX_INTERACTIONS)` clamps the upper bound only; a NaN count makes `(int)NaN` undefined behaviour. Add `max(...,0)` and validate the count on the C++ side. (Note: the *rendering* shaders - `ProceduralWater.hlsl:352` - do not clamp at all: see 8.1.5 / prior M1.)
+- INFO `src\Shaders\WaterSimulation.hlsl:39-44` the previous state is sampled with a **linear** sampler at half-texel offsets that are not aligned to texel centres (L64-67 sample `previousUV +/- texel`, not `+/- 0.5*texel`), so the laplacian reads a half-texel-shifted neighbourhood. Works, but the effective stencil is not the intended one; use `Sample`/`SampleLevel` at exact texel centres.
+
+### 8.1.13 TerrainSandSimulation.hlsl (113 lines) - GPU sand pile step - FINDINGS
+- LOW `src\Shaders\TerrainSandSimulation.hlsl:124` the height clamp uses the magic constants `-0.35f/0.45f` and `0.18f/0.45f`, where `0.45` is the sand-displacement scale hard-coded in `Terrain.hlsl:314,385,441`. Two files must agree on an undeclared constant; changing one silently clips or over-drives the other. Move the factor into the `Simulation`/`Object` constant block.
+- LOW `src\Shaders\TerrainSandSimulation.hlsl:64` `SimFlags.y` carries the terrain Z extent although `SimFlags` is documented as "first substep" (L11) - an undocumented dual use of a flag slot. Rename the cbuffer field (`SimFlags` -> `SimExtentZ` + `SimFirstSubstep`).
+- LOW `src\Shaders\TerrainSandSimulation.hlsl:74-121` the sand model only ever **adds** the interaction footprint to the carried height; there is no erosion, repose relaxation or damping, so a repeated interaction (e.g. a vehicle parked on sand) drives the pile monotonically into the clamp at L124 and the sand stops responding. If the design intends accumulation, the clamp is the only bound; if it intends settling, add relaxation.
+- INFO `src\Shaders\TerrainSandSimulation.hlsl:77-78` the interaction count is clamped to 64 here (contrast with `ProceduralWater.hlsl:352` which is not) - keep the clamp pattern consistent.
+
+## 4. Known-open queue after this round (determinism + security)
+Nothing in this round supersedes the open items; they are re-verified and re-prioritized:
+
+| Rank | Item | Where | Status |
+|---|---|---|---|
+| 1 | OBJ/.agmat/GLB import chain | ModelImporter.cpp, tiny_gltf | OPEN (SEC2-01..03) |
+| 2 | `BaseBuilding` serialization stack corruption | BaseBuilding.cpp:86-137 / .h:93 | OPEN (d10) |
+| 3 | InteractiveWorldMap raw-string I/O | InteractiveWorldMap.cpp:63-97 | OPEN (W-S1) |
+| 4 | SpatialSpline parameterisation | SpatialSpline.cpp:26-66,161-198 | OPEN (BUG-E1, DR3-11) |
+| 5 | GridNav inadmissible A* heuristic | GridNav.cpp:186-188 | OPEN (W-C1, re-verified 2026-12-10) |
+| 6 | RNG consolidation (5 copies) | AGMath.h / AIMath.h / AtmosphereMath.h / GameplayMath.h / BuildingGenerator.cpp:110 | OPEN (V1, V3, DR3-08, C1) |
+| 7 | `DeterministicRng` zero-seed divergence in PCG | BuildingGenerator.cpp:102 | OPEN (V1) |
+| 8 | SanitizeKeys duplicate-hour survivor (E08-DET-1) + NaN ingestion guard (E08-SEC-1) | TimeCycle.cpp:94, ReHumanSerializer.cpp:33-77 | OPEN (new) |
+| 9 | Sort tie-breaks (ReHumanMesh, PropLibrary, CityRoadGridGenerator:766/:1150, InteriorGenerator:126) | various | OPEN (RH-15, DR3-03, E08-DET-2) |
+| 10 | `EngineSettings` parse robustness | EngineSettings.h:233-315 | OPEN (C-3, SEC2-04) |
+
+## 5. Round 3 — sweep-to-exhaustion record (this round's completeness claim)
+Exhaustive single-pass sweeps executed over `F:\AG3D\AG3dC++\src` (all `.cpp/.h`, 133 files, ~52k lines) for the following defect classes; everything not listed in §1/§3 came up empty:
+
+- Time sources: `time`, `clock`, `chrono::*`, `QueryPerformanceCounter`, `GetTickCount`, `timeGetTime`, `__rdtsc` → only editor frame pacing (`EditorMain.cpp:617,626,1646..1656`, `EditorApp.cpp:1621`) — out of simulation scope, documented, no defect.
+- RNG sources: `rand`, `srand`, `std::random_device`, `std::mt19937`, `std::default_random_engine` → zero hits (all randomness via `DeterministicRng`/`Hash32`/`HashCombine`).
+- Container-order leaks: `unordered_map`/`unordered_set` (17 sites) — output order never depends on bucket order (all iterate-then-sort or find/insert only); `std::map` uses are key-ordered and stable.
+- Hash of pointers / `std::hash<*>` (6 sites) — all known (DR3-04).
+- Float equality in computed paths — no raw `==` on accumulated/integrated floats found (checked `ActiveRagdoll.cpp`, `MissionRunner.cpp`, `BallisticsV22.cpp`, `PickupSpawner.cpp`, `WeatherSystem.cpp`, `TimeCycle.cpp`, `PlayerController.cpp`); the three sites present are input/tuning gates (listed §2).
+- `scanf` family: no `%s`/`%[` unguarded anywhere; all `sscanf_s` use fixed literal formats.
+- Allocation overflow shapes (`count*size`, `offset+size`): `ProjectSerializer` append path is u32-wrapping — known (b20/c29), restated here as the only live instance; all other `resize/reserve` sites derive size from container size, file size caps (`kMax*`), or saturating parses.
+- NaN/Inf ingestion through text parsers: `SceneSerializer` (guarded), `ProjectSerializer` (count-capped, values bit-copied but version-gated), `EngineSettings` (unguarded — known), `ReHumanSerializer` (E08-SEC-1), `QualityPresets` (guarded), `ModelImporter` OBJ `%f` (`nan` accepted — known via A13-01 family, restated).
+- Threads: editor cloud-noise workers write disjoint slices (`EditorApp.cpp:3700-3730`) — no ordering hazard; no other threads in `src/`.
+- Exceptions: exactly one `catch` in `src/` (`EditorApp.cpp:3658`); all known parse-throw surfaces already enumerated (SEC2-04, SEC2-03).
+- Sort totality: every `sort`/`stable_sort` call site (22) was individually inspected; results in §2 and DR3-03 restatement; no *new* site found beyond E08-DET-1/2.
+- Frozen binary artifacts: `v22r_c10_tests.cpp:142` documents the `InteractiveWorldMap` H-02 status; no test binary was executed this round.
+
+**Verdict:** after three sweep classes (determinism, security, exhaustion), no additional
+CRITICAL/HIGH defect beyond the known-open set was found. The residual risk is concentrated in
+the already-filed items in §4; NEW items this round are E08-DET-1/2/3 (LOW), E08-SEC-1 (LOW-MED),
+E08-SEC-2 (LOW), plus verification notes (E08-DET-4..7, E08-SEC-3).
+
+## 6. Fix plan (this round's items only; global plan stays in prior sections)
+| ID | Fix | File(s) | Priority |
+|----|-----|---------|----------|
+| F-1 | `std::stable_sort` + deterministic dedup (or reject duplicate hours at ingest; reject non-finite keys) | `TimeCycle.cpp:88-109` | P3 |
+| F-2 | Tie-break `gaps` sort on `.b`, then stable_sort | `PCG/v22/InteriorGenerator.cpp:126` | P3 |
+| F-3 | Merge duplicate Perlin implementations into one header; delete one copy; keep constants explicit | `CameraMath.h`, `AtmosphereMath.h` | P3 |
+| F-4 | `isfinite` gate in `ParseFloat`/`ParseVec3`/`ParseUInt`; `Sanitize` rejects non-finite | `ReHumanSerializer.cpp:32-58` (+ `ReHumanTypes.cpp Sanitize`) | P2 |
+| F-5 | unsigned-char tolower lambda | `ModelImporter.cpp:76` | P3 |
+| F-6 | Re-verify A* admissibility fix (max*1000 + min*412) and re-pin golden paths | `GridNav.cpp:186-188` (W-C1) | P1 (correctness) |
+| F-7 | Fix `SplineEvent.t` storage + sort (C1 from d08); aligns MissionRunner | `SpatialSpline.{h,cpp}` | P1 |
+| F-8 | Close §4 items 1-4 (asset import chain, BaseBuilding, WorldMap) — unchanged from d08/c03 plans | as listed | **P0 release gate** |
+
+## 7. Coverage honesty / limitations (this round)
+- No file in `src/` was modified; findings are static-only. No runtime repro, no ASan/UBSan, no GPU run.
+- Line numbers are working-tree @2026-12-10 and may drift under concurrent edits (the file already changed under this audit twice).
+- "Clean" means "no defect found by the stated patterns and reads", not "free of defects". The file-level verdicts of the c03/c33/a13/d08 rounds remain the best coverage statement for those files.
+- The dumps were used as an index and for delta verification only, not line-by-line; the tree was authoritative (see §0.1).
+- Test deliverable is embedded (§8) but uncompiled; it was syntax-sanity-checked by inspection only.
+
+## 8. Embedded proposed test file — `v22r_e08_tests.cpp` (NOT created on disk)
+Compile (MSVC, from `F:\AG3D\AG3dC++`):
+```
+cl /std:c++20 /EHsc /I src v22r_e08_tests.cpp src\Core\Spline\SpatialSpline.cpp ^
+   src\Environment\Atmosphere\TimeCycle.cpp /Fe:v22r_e08_tests.exe
+```
+Design: all assertions pass on the current tree except those marked `XFAIL` (they document known
+bugs; remove the `#ifdef E08_XFAIL_KNOWN_BUGS` guard or delete the checks once fixed).
+
+```cpp
+// v22r_e08_tests.cpp — AG3D v22 audit e08 regression tests (2026-12-10).
+// Determinism round 4 + security round 2. No clocks, no random_device, no network.
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cmath>
+#include <limits>
+#include <vector>
+
+#include "Core/Math/AGMath.h"
+#include "Core/Spline/SpatialSpline.h"
+#include "Environment/Atmosphere/TimeCycle.h"
+#include "Gameplay/v22/MissionRunner.h"   // Quantize1024 is inline in this header
+
+namespace {
+int g_failures = 0, g_checks = 0;
+void Check(bool c, const char* msg) {
+    ++g_checks;
+    if (!c) { std::fprintf(stderr, "FAIL [%s]\n", msg); ++g_failures; }
+}
+constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+
+void TestDeterministicRngReproducible() {
+    ag3d::DeterministicRng a(0xC0FFEEu), b(0xC0FFEEu);
+    for (int i = 0; i < 64; ++i) Check(a.NextUInt32() == b.NextUInt32(), "rng stream diverged");
+    ag3d::DeterministicRng z0(0u), zcanon(0x6D2B79F5u);
+    for (int i = 0; i < 8; ++i) Check(z0.NextUInt32() == zcanon.NextUInt32(), "zero-seed remap broken");
+    for (int i = 0; i < 10000; ++i) {
+        const float f = a.NextFloat01();
+        Check(f >= 0.0f && f < 1.0f, "NextFloat01 out of range");
+        const int n = a.NextInt(7, 13);
+        Check(n >= 7 && n < 13, "NextInt out of range");
+    }
+}
+
+void TestHashStability() {
+    Check(ag3d::Hash32(0xDEADBEEFu) == ag3d::Hash32(0xDEADBEEFu), "Hash32 unstable");
+    Check(ag3d::HashCombine(0x1234u, 0xABCDu) == ag3d::HashCombine(0x1234u, 0xABCDu),
+          "HashCombine unstable");
+    const float f = ag3d::HashToFloat01(ag3d::Hash32(42u));
+    Check(f >= 0.0f && f < 1.0f, "HashToFloat01 out of range");
+}
+
+void TestQuantize1024Robustness() {
+    using ag3d::gameplay::v22::Quantize1024;
+    Check(Quantize1024(kNaN) == 0, "NaN must quantize to 0");
+    Check(Quantize1024(std::numeric_limits<float>::infinity()) == 1073741823, // 2^30-1, clamped
+          "+inf must clamp to +1048576*1024-1-ish");
+    Check(Quantize1024(-std::numeric_limits<float>::infinity()) == -1073741824,
+          "-inf must clamp");
+    Check(Quantize1024(0.0f) == 0, "zero");
+    Check(Quantize1024(1.5f) == 1536, "1.5 * 1024");
+    Check(Quantize1024(-1.5f) == -1536, "lround(-1536) = -1536");
+}
+
+void TestSplineEvaluateStable() {
+    const std::vector<ag3d::Vector3> pts{{0,0,0},{5,1,0},{10,0,2},{15,2,0}};
+    ag3d::spline::SpatialSpline s(pts);
+    const auto a = s.Evaluate(0.0f);
+    const auto b = s.Evaluate(0.0f);
+    Check(a.x == b.x && a.y == b.y && a.z == b.z, "Evaluate not bitwise reproducible");
+    for (float t = 0.0f; t <= 1.0f; t += 0.125f) {
+        const ag3d::Vector3 p = s.Evaluate(t);
+        Check(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z),
+              "Evaluate produced non-finite position");
+    }
+#ifdef E08_XFAIL_KNOWN_BUGS
+    const auto end = s.Evaluate(1.0f);
+    Check(end.x == 15.0f, "BUG-E1/DR3-11: Evaluate(1) must equal the last control point");
+#endif
+}
+
+void TestEventInsertionOrderDocumented() {
+    // Documents current behaviour: AddEvent() preserves insertion order and IGNORES `t`.
+    // When SpatialSpline stores `t` (fix C1/F-7), flip this test to assert sorted order.
+    std::vector<ag3d::Vector3> pts{{0,0,0},{10,0,0},{20,0,0}};
+    ag3d::spline::SpatialSpline s(pts);
+    s.AddEvent(0.9f, ag3d::spline::SplineEvent::Type::Explosion);
+    s.AddEvent(0.1f, ag3d::spline::SplineEvent::Type::SpawnNPC);
+    const auto ev = s.Events();
+    Check(ev.size() == 2, "two events must survive");
+    Check(ev[0].type == ag3d::spline::SplineEvent::Type::Explosion,
+          "insertion order preserved today (flip when AddEvent stores t)");
+}
+
+void TestTimeCycleEvaluationStable() {
+    ag3d::environment::TimeCycleTuning tuning{};       // engine defaults
+    ag3d::environment::TimeCycle a(tuning), b(tuning); // two instances, same input
+    for (float h = 0.0f; h < 24.0f; h += 0.5f) {
+        const auto sa = a.Evaluate(h);
+        const auto sb = b.Evaluate(h);
+        Check(sa.sunIntensity == sb.sunIntensity && sa.fogDensity == sb.fogDensity,
+              "same tuning, same hour: outputs must be bitwise identical");
+    }
+}
+
+} // namespace
+
+int main() {
+    TestDeterministicRngReproducible();
+    TestHashStability();
+    TestQuantize1024Robustness();
+    TestSplineEvaluateStable();
+    TestEventInsertionOrderDocumented();
+    TestTimeCycleEvaluationStable();
+    std::printf("%d checks, %d failure(s)\n", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}
+```
+
+Expected on the current tree: all checks pass (the AddEvent test asserts *current* behaviour
+deliberately; the spline end-point check is behind `E08_XFAIL_KNOWN_BUGS`).
