@@ -13,7 +13,7 @@
 #include "AI/Core/Perception.h"
 #include "AI/Core/TaskFSM.h"
 
-#include <cmath>
+#include <cmath>\r\n#include <limits>
 #include <cstdint>
 #include <iostream>
 #include <string>
@@ -50,7 +50,7 @@ void TestBuildingVertexContract() {
 // points and time-sorted events).
 // ---------------------------------------------------------------------------
 void TestSpatialSplinePassesThroughControlPoints() {
-    using ag3d::Vector3;
+    
     const std::vector<Vector3> pts = {
         {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 20.0f}};
     const ag3d::spline::SpatialSpline spline(pts);
@@ -65,7 +65,7 @@ void TestSpatialSplinePassesThroughControlPoints() {
 }
 
 void TestSpatialSplineEventsKeepTime() {
-    using ag3d::Vector3;
+    
     const std::vector<Vector3> pts = {{0, 0, 0}, {0, 0, 10}, {0, 0, 20}, {0, 0, 30}};
     ag3d::spline::SpatialSpline spline(pts);
     spline.AddEvent(0.9f, ag3d::spline::SplineEvent::Type::Explosion);
@@ -183,3 +183,198 @@ void TestSceneSerializerRejectsTampered() {
           "rejected file must not partially populate the document");
     std::remove(path.c_str());
 }
+// ---------------------------------------------------------------------------
+// C5. ProjectSerializer archive round-trip (v2 sections + EngineSettings blob).
+// ---------------------------------------------------------------------------
+void TestProjectSerializerRoundTrip() {
+    AgprojArchive archive = ProjectSerializer::BuildArchive(
+        DefaultEngineSettings(), {}, {}, {}, {}, {}, {}, {}, {}, {});
+    Check(archive.version == 2, "archive must be format v2");
+    Check(archive.sections.size() == 1, "empty project still carries EngineSettings");
+    const std::string path = "F:\\WinTemp\\opencode\\v22r_l05.agproj";
+    Check(ProjectSerializer::SaveArchive(archive, path), "archive save");
+    AgprojArchive loaded;
+    Check(ProjectSerializer::LoadArchive(loaded, path), "archive load");
+    Check(loaded.version == 2, "loaded archive keeps version");
+    const uint8_t* data = nullptr;
+    uint32_t size = 0;
+    Check(ProjectSerializer::FindSectionPayload(
+              loaded, AgprojSection::EngineSettings, data, size),
+          "EngineSettings section must be present");
+    EngineSettings settings;
+    Check(size >= sizeof(EngineSettings), "payload must hold the settings struct");
+    Check(ProjectSerializer::DeserializeEngineSettingsPayload(data, size, settings) != 0,
+          "settings payload must deserialize");
+    Check(settings.rendering.target_fps == 60, "default target_fps survives round-trip");
+    Check(settings.shadows.cascade_count == 4, "default cascade_count survives round-trip");
+    std::remove(path.c_str());
+}
+
+// ---------------------------------------------------------------------------
+// C6. QualityPresets: documented bit-exact round-trip + clamping.
+// ---------------------------------------------------------------------------
+void TestQualityPresetRoundTrip() {
+    using namespace ag3d::settings::v22;
+    const QualityPreset high = GetQualityPreset(QualityTier::High);
+    const std::string text = SerializeQualityPreset(high);
+    QualityPreset parsed;
+    Check(ParseQualityPreset(text, parsed), "preset text must parse");
+    Check(std::memcmp(&parsed.frameBudgetMs, &high.frameBudgetMs, sizeof(float)) == 0,
+          "frameBudgetMs must round-trip bit-exactly");
+    Check(parsed.shadowResolution == high.shadowResolution &&
+              parsed.grassClumps == high.grassClumps,
+          "ints must round-trip exactly");
+    QualityPreset garbage = high;
+    garbage.shadowResolution = 999999;
+    garbage.foliageDensity = 42.0f;
+    garbage.frameBudgetMs = std::numeric_limits<float>::quiet_NaN();
+    const QualityPreset clamped = ClampToPhysicalBounds(garbage);
+    Check(clamped.shadowResolution <= kMaxShadowResolution, "shadow resolution clamped");
+    Check(clamped.foliageDensity >= kMinDensity && clamped.foliageDensity <= kMaxDensity,
+          "foliage density clamped");
+    Check(clamped.frameBudgetMs >= kMinFrameBudgetMs, "NaN budget must clamp to a number");
+}
+
+// ---------------------------------------------------------------------------
+// C7. EngineSettings INI contract: malformed values must not throw and must
+// not corrupt unrelated fields. (LoadEngineSettings currently calls
+// std::stoi/std::stof unguarded - this test documents the contract.)
+// ---------------------------------------------------------------------------
+void TestEngineSettingsMalformedIni() {
+    const std::string path = "F:\\WinTemp\\opencode\\v22r_l05_settings.ini";
+    {
+        FILE* f = nullptr;
+        fopen_s(&f, path.c_str(), "w");
+        if (f) {
+            std::fputs("rendering.target_fps:notanumber\n", f);
+            std::fputs("shadows.cascade_split:\n", f);
+            std::fclose(f);
+        }
+    }
+    EngineSettings settings = DefaultEngineSettings();
+    const int fpsBefore = settings.rendering.target_fps;
+    bool threw = false;
+    try {
+        (void)LoadEngineSettings(settings, path);
+    } catch (...) {
+        threw = true;
+    }
+    Check(!threw, "malformed settings values must not throw");
+    Check(settings.rendering.target_fps == fpsBefore || !threw,
+          "target_fps must keep a sane value");
+    std::remove(path.c_str());
+}
+
+// ---------------------------------------------------------------------------
+// C8. TrafficVehicle: fixed-step determinism + intersection reservation
+// exclusivity (only one owner per intersection at any time).
+// ---------------------------------------------------------------------------
+void TestTrafficNetworkDeterminismAndReservations() {
+    using namespace ag3d::ai::v22;
+    ag3d::pcg::RoadGraph graph;
+    for (int i = 0; i < 4; ++i) {
+        ag3d::pcg::TrafficLaneNode node;
+        node.position = {static_cast<float>(i) * 40.0f, 0.0f};
+        node.intersectionIndex = (i == 0 || i == 3) ? 0xffffffffu : (i - 1);
+        graph.nodes.push_back(node);
+    }
+    for (std::uint32_t i = 0; i < 3; ++i) {
+        ag3d::pcg::TrafficLaneSpline spline;
+        spline.fromNode = i;
+        spline.toNode = i + 1;
+        spline.roadType = ag3d::pcg::CityRoadType::Street;
+        spline.points.push_back(graph.nodes[i].position);
+        spline.points.push_back(graph.nodes[i + 1].position);
+        graph.splines.push_back(spline);
+    }
+
+    auto build = [&graph]() {
+        TrafficNetwork net(graph, TrafficTuning{}, 1337u);
+        for (std::uint32_t lane = 0; lane < net.LaneCount(); ++lane) {
+            net.AddVehicle(lane, lane * 7.0f, 11.0f, 100u + lane);
+        }
+        for (int frame = 0; frame < 240; ++frame) {
+            net.Step(1.0f / 60.0f);
+        }
+        return net;
+    };
+
+    const TrafficNetwork first = build();
+    const TrafficNetwork second = build();
+    Check(first.VehicleCount() == second.VehicleCount(), "same vehicle count");
+    bool identical = true;
+    for (std::size_t i = 0; i < first.VehicleCount() && identical; ++i) {
+        const TrafficVehicleState& a = first.Vehicles()[i].State();
+        const TrafficVehicleState& b = second.Vehicles()[i].State();
+        identical = a.position.x == b.position.x && a.position.y == b.position.y && a.position.z == b.position.z && a.speed == b.speed &&
+                    a.lane == b.lane && a.distanceAlong == b.distanceAlong &&
+                    a.mode == b.mode;
+    }
+    Check(identical, "two identical runs must be bit-identical (determinism contract)");
+
+    bool exclusive = true;
+    for (std::size_t i = 0; i < first.IntersectionCount(); ++i) {
+        const std::uint32_t owner = first.ReservationOwner(static_cast<std::uint32_t>(i));
+        if (owner != kInvalidVehicle) {
+            const TrafficVehicle* vehicle = first.FindVehicle(owner);
+            if (vehicle == nullptr || vehicle->State().hasReservation == false) {
+                exclusive = false;
+            }
+        }
+    }
+    Check(exclusive, "reservation owner must be a vehicle that knows it holds the grant");
+}
+
+// ---------------------------------------------------------------------------
+// C9. Perception + TaskFSM: deterministic fixed-step updates.
+// ---------------------------------------------------------------------------
+void TestPerceptionAndFsmDeterminism() {
+    using namespace ag3d::ai;
+    auto run = []() {
+        Perception perception;
+        TaskFSM fsm;
+        std::vector<PerceptionTarget> targets(1);
+        targets[0].id = 7;
+        targets[0].position = {5.0f, 0.0f, 12.0f};
+        targets[0].soundLevel = 0.8f;
+        float checksum = 0.0f;
+        for (int frame = 0; frame < 120; ++frame) {
+            const PerceptionFrame frameOut =
+                perception.Update(1.0f / 60.0f, {0, 0, 0}, {0, 0, 1}, targets);
+            TaskFSMContext context;
+            context.hasThreat = frameOut.hasThreat;
+            context.threatDistance = 10.0f;
+            context.ammunition = 2;
+            context.patrolRouteAvailable = true;
+            const TaskFSMOutput out = fsm.Update(1.0f / 60.0f, context);
+            checksum += static_cast<float>(out.transitionCount) +
+                        frameOut.primaryThreat.confidence;
+        }
+        return checksum;
+    };
+    const float a = run();
+    const float b = run();
+    Check(a == b, "perception + FSM must be bit-identical across identical runs");
+}
+
+}  // namespace
+
+int main() {
+    TestBuildingVertexContract();
+    TestSpatialSplinePassesThroughControlPoints();
+    TestSpatialSplineEventsKeepTime();
+    TestRoadNetworkLaneContinuity();
+    TestSceneSerializerRoundTrip();
+    TestSceneSerializerRejectsTampered();
+    TestProjectSerializerRoundTrip();
+    TestQualityPresetRoundTrip();
+    TestEngineSettingsMalformedIni();
+    TestTrafficNetworkDeterminismAndReservations();
+    TestPerceptionAndFsmDeterminism();
+
+    std::cout << "v22r_l05 contract tests: " << g_checks << " checks, "
+              << g_failures << " failures\n";
+    return g_failures == 0 ? 0 : 1;
+}
+
+

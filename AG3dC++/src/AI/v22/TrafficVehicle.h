@@ -252,6 +252,7 @@ private:
     float m_reservationHoldTime = 0.0f;  // seconds the junction is held
     std::uint32_t m_heldIntersection = kInvalidLane;     // owned junction
     std::uint32_t m_requestedIntersection = kInvalidLane; // queued junction
+    std::uint32_t m_releaseIntersection = kInvalidLane;   // junction being left
     std::uint32_t m_laneNumber = 0;  // lane number continuity across junctions
     std::array<std::uint8_t, 3> m_turnPreference{
         static_cast<std::uint8_t>(TrafficTurnKind::Straight),

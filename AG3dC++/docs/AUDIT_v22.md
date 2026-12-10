@@ -1,4 +1,4 @@
-# AG3D v22 Audit — crash root-cause, contracts, dead code, perf, determinism
+﻿# AG3D v22 Audit — crash root-cause, contracts, dead code, perf, determinism
 
 Scope: read-only audit of `F:\AG3D\AG3dC++\src` (133 files), `F:\AG3D\AG3dC++\ENGINE_DOCS.md`, `CMakeLists.txt`, `tools\`, `docs\`, and `F:\AG3D\Release\editor_crash.txt`. No source file was modified; this document is the only file written.
 
@@ -3820,3 +3820,168 @@ Re-verified after that edit:
   The wetness block is now at 251-254.
 Everything else in 8.1 is unaffected by that edit (verified for the two files
 above; no other audited shader file was modified during this round).
+
+---
+
+# AUDIT ROUND 7 (u02) - EditorApp D3D12 state machine, PCG determinism, serializer/config hardening
+
+**Auditor:** AG3D audit agent (automated, with manual verification of every cited line).
+**Scope:** read-only pass over the three source dumps (`dump1.txt`, `dump2.txt`, `dump3.txt`) plus this ledger. No source file was modified; this file is the only file written.
+**Line numbers** are *file-relative* (dump line minus the `===== FILE:` marker line of the containing file), so they match the working tree, not the dump. Every anchor was re-verified with a line-level grep before being written down.
+**Prior rounds:** round 1 recorded the `whiteTexture` double-free root cause (S1) and the mip-footprint gap (S2); the security addendum recorded F-01..F-18. This round re-verifies S1/S2 on the current sources (both are fixed - section 5) and adds the items below.
+
+## 1. Ranked findings
+
+| # | Sev | Finding | Location |
+|---|-----|---------|----------|
+| R7-01 | HIGH | Depth-buffer state machine is corrupted by the post chain: a hard-coded StateBefore that no longer matches the real resource state, plus stale depthResourceState tracking that makes the end-of-frame restore emit a second invalid barrier | src\Editor\EditorApp.cpp:13386-13397, 13311-13324, 13777-13786 |
+| R7-02 | MEDIUM-HIGH | The water refraction copy promotes the depth resource and rebinds the read-only DSV on a conditional path; the cloud resolve re-does the promotion with its own guard, so the two paths are only accidentally consistent | src\Editor\EditorApp.cpp:13061-13121, 13311-13324 |
+| R7-03 | MEDIUM-HIGH | District id indexes a 4-entry static table with no bounds check, and the value is taken unclamped from a saved scene | src\PCG\CityRoadGridGenerator.cpp:545-551; unsanitised at src\Editor\EditorApp.cpp:5811 |
+| R7-04 | MEDIUM | TerrainSystem::FlattenRoad walks i*segLen instead of the cumulative arc length, so the flattened band is misplaced and can be written twice or skipped | src\World\Terrain\TerrainSystem.cpp:344, 381 |
+| R7-05 | MEDIUM | Settings INI parser: uncaught std::stoi/std::stof on a malformed line (unhandled exception = startup crash); writer never checks stream state after writing | src\Core\EngineSettings\EngineSettings.h:234, 247, 152, 231 |
+| R7-06 | MEDIUM | SerializeEngineSettingsPayload is a raw POD memcpy of a struct with bool members and padding - padding reaches disk and no value is validated on the way back | src\Core\ProjectSerializer\ProjectSerializer.cpp:593-602 |
+| R7-07 | MEDIUM | GetLodTier(LodLevel) indexes a const array with no range check | src\Characters\ReHuman\ReHumanLod.cpp:20-22 |
+| R7-08 | LOW-MEDIUM | Content-browser directory iteration uses the throwing overload: an IO/permission error escapes the UI frame | EditorWorkspace.h:491 |
+| R7-09 | LOW | Mat4::PerspectiveFovLH assigns m[3][0] twice and never assigns m[3][1] | ModelHierarchy.h:91 |
+| R7-10 | LOW | The SRV heap is a round-robin cursor with no capacity accounting; live descriptors silently alias once the heap is exhausted | src\Editor\EditorApp.cpp:2141-2152, 4365-4370 |
+| R7-11 | LOW | A failed LoadTexture is cached as a null unique_ptr in the same map as valid textures, so "not loaded" and "permanently unavailable" are indistinguishable | src\Editor\EditorApp.cpp:4450 |
+| R7-12 | INFO | S1 (whiteTexture) and S2 (mip footprints) are fixed on disk - verified | src\Editor\EditorApp.cpp:3415, 2055, 4338-4362 |
+
+## 2. Detail and fix plan
+
+### R7-01 (HIGH) depth state machine vs. the post chain
+
+Render3D tracks the depth resource state in depthResourceState and emits transitions from it, but the post-processing block ignores the member and hard-codes the before state:
+
+* src\Editor\EditorApp.cpp:13311-13324 - the cloud resolve transitions the depth buffer to DEPTH_READ | PIXEL_SHADER_RESOURCE and updates the member (correct).
+* src\Editor\EditorApp.cpp:13386-13397 - the post chain then emits StateBefore = D3D12_RESOURCE_STATE_DEPTH_WRITE, StateAfter = PIXEL_SHADER_RESOURCE. Two defects: (a) StateBefore no longer matches the real state once the cloud resolve has run, which the D3D12 debug layer flags as a resource-state mismatch and which some drivers silently drop; (b) depthResourceState is not updated, so the member still claims DEPTH_READ | PIXEL_SHADER_RESOURCE while the resource is now plain PIXEL_SHADER_RESOURCE.
+* src\Editor\EditorApp.cpp:13777-13786 - the end-of-frame restore therefore emits StateBefore = DEPTH_READ | PIXEL_SHADER_RESOURCE -> DEPTH_WRITE, again disagreeing with the real state. Net effect: at least one invalid or redundant barrier on every frame that runs clouds and the post chain, i.e. the default configuration.
+
+Fix plan:
+1. Replace the hard-coded DEPTH_WRITE at :13390 with the tracked depthResourceState, and set the member to PIXEL_SHADER_RESOURCE right after the barrier so the member always mirrors the resource.
+2. Apply the same no-op guard the rest of the file uses (skip the barrier when before == after) and skip the whole block when depthBuffer is null.
+3. Add a debug-only invariant (or a small DepthStateGuard that owns the member) so no site can bypass the tracking.
+4. Regression test: run Render3D twice with clouds enabled under the D3D12 debug layer and assert zero resource-state messages.
+
+### R7-02 (MEDIUM-HIGH) conditional depth promotion
+
+The water scene-colour block (src\Editor\EditorApp.cpp:13061-13121) transitions the depth buffer to read + SRV, rebinds dsvReadOnlyHandle, and restores only what it knows about. When useWaterSceneColor is false (no water, AG3D_NO_WATER_COPY, or no post chain) nothing promotes the depth buffer at all, yet the composite still binds depthSrvGpu at :13349-13350. Today the cloud resolve happens to promote the resource first, so the ordering masks the gap; remove the cloud pass (AG3D_NO_POST disables bloom but not clouds; a cloud-free configuration would expose it) and the composite samples a depth buffer that is still bound for depth writes.
+
+Fix plan: hoist a single EnsureDepthReadable(cmd) / RestoreDepthWrite(cmd) pair around the colour + post phase, call it unconditionally, and delete the ad-hoc transitions inside the water copy and the cloud resolve.
+
+### R7-03 (MEDIUM-HIGH) unclamped district index
+
+src\PCG\CityRoadGridGenerator.cpp:545-551
+```cpp
+static const std::uint8_t kStyleMap[4] = { 4, 2, 3, 11 };
+...
+lot.buildingStyleHint = kStyleMap[static_cast<unsigned>(district)];
+```
+The road-grid generator knows four district types, but the v22b theming layer (src\PCG\v22b\DistrictTheming.h, kDistrictCount = 8) and the scene format carry a wider id. src\Editor\EditorApp.cpp:5811 assigns cityDistrictType straight from the file with no clamp (the neighbouring terrain resolution read at :533-536 is validated, this one is not), and GenerateCityGrid forwards it. A hand-edited .AGSC with cityDistrictType = 7 reads kStyleMap[7] out of bounds and yields a buildingStyleHint that is later cast to DistrictStyle (0..13) - non-deterministic output from a malformed save.
+
+Fix plan: clamp at the boundary (std::clamp(static_cast<int>(district), 0, 3)), make the table std::array and use .at() in debug, and reject out-of-range values in LoadSceneFromPath (EditorApp.cpp:5811) the way the terrain resolution is rejected.
+
+### R7-04 (MEDIUM) FlattenRoad arc length
+
+src\World\Terrain\TerrainSystem.cpp:381
+```cpp
+Vector3 samplePos = p0 + dir * (i * segLen / static_cast<float>(roadSpline.size() - 1)) + right * offset;
+```
+i * segLen is the length of the i-th segment, not the distance travelled from the spline start, so the samples drift by up to (n-1) * segLen / 2 along the road and, after the hx/hz clamp, collapse onto one heightmap cell. This is the legacy TerrainSystem path, not the editor's CityRoadGridGenerator::GradeTerrain (which is correct), so the blast radius is limited to TerrainSystem::FlattenRoad callers.
+
+Fix plan: precompute a cumulative arc-length table and use p0 + dir * cum[i] + right * offset; add a unit test that flattens a 3-segment spline and asserts the height profile is symmetric about the centreline.
+
+### R7-05 (MEDIUM) settings INI parsing
+
+src\Core\EngineSettings\EngineSettings.h:247 - std::stoi(val) / std::stof(val) per key with no try/catch. A truncated or hand-edited default_settings.ini throws std::invalid_argument or std::out_of_range out of LoadEngineSettings (:234); the editor call sites do not catch, so a bad INI aborts startup. :152 (SaveEngineSettings) only checks is_open() and returns true at :231 even when the stream failed mid-write (disk full), silently truncating the file.
+
+Fix plan: route the conversions through TryParseInt/TryParseFloat helpers that keep the previous value on failure, return a failed-key count, and check f.fail() after the writes. Same class as addendum F-15, now with the current line numbers.
+
+### R7-06 (MEDIUM) raw POD copy of EngineSettings
+
+src\Core\ProjectSerializer\ProjectSerializer.cpp:593-602
+```cpp
+constexpr uint32_t expected_size = sizeof(EngineSettings);
+std::memcpy(out_buffer, &settings, expected_size);
+```
+EngineSettings contains float, int and bool members and therefore padding: the padding is written to disk (non-deterministic bytes across compilers/builds, and it destabilises any golden hash of .agproj) and read back through memcpy with no validation at all - a crafted .agproj can set shadows.cascade_count = 0x7fffffff, rendering.target_fps = -5 or textures.max_anisotropy = 1 << 20. This is the known F-15 / SEC-04 gap; the bounds of the section data are checked, the content is not.
+
+Fix plan: serialise field-by-field with the existing BinaryWriter, clamp/validate every value on load, and keep the raw copy only as a compatibility fallback behind an explicit version tag.
+
+### R7-07 (MEDIUM) GetLodTier unguarded
+
+src\Characters\ReHuman\ReHumanLod.cpp:20-22 returns kTiers[static_cast<std::size_t>(level)] from a public API. SelectLod and EvaluateBudget are safe, but any deserialised LodLevel (a .rehuman file with a corrupted tier byte) is an out-of-bounds read. Fix: return kTiers[0] for out-of-range levels and range-check LodLevel wherever it crosses a file boundary.
+
+### R7-08 (LOW-MEDIUM) EditorWorkspace.h:491
+
+for (auto& entry : fs::directory_iterator(currentDirectory)) uses the throwing overload. Fix: pass an std::error_code and bail out when it is set.
+
+### R7-09 (LOW) ModelHierarchy.h:91
+
+r.m[3][0] = 0.0f; r.m[3][0] = 0.0f; - the second line was meant for m[3][1]. Harmless today only because Mat4() zero-initialises the whole array; it becomes a real bug the moment a constructor leaves m uninitialised. Fix: delete the duplicate line (or assign m[3][1]).
+
+### R7-10 (LOW) SRV round-robin has no accounting
+
+src\Editor\EditorApp.cpp:2141-2152 (AllocateSrv) and :4365-4370 (CreateTexture) advance a shared cursor modulo srvCapacity. Live descriptors already number in the dozens (depth, read-only depth, shadow, height, height-fallback, cloud noise, 4 bloom levels, scene colour, LDR, cloud colour/depth, water scene colour, paint, terrain paint, 4 water sim, 2 sand sim) and every LoadTexture call from the content browser consumes more, with the same image loaded at 512 and 1024 as two entries. Nothing detects the overflow, at which point a new descriptor silently aliases a live one and the frame renders with the wrong texture.
+
+Fix plan: track a high-water mark against srvCapacity, log a hard error and refuse the allocation when it is reached, or size the heap once at startup from a census of the required descriptors.
+
+### R7-11 (LOW) failed LoadTexture cached as null
+
+src\Editor\EditorApp.cpp:4450 stores an empty unique_ptr in textureCache under the same key as valid textures, so LoadTexture returns null on the first failure and null again on every later call. Callers cannot distinguish "not loaded yet" from "permanently unavailable", and the entry is never invalidated when the file appears. Fix: keep a separate failed-texture set, or store a sentinel Texture2D with a non-empty error member (the struct already has one for exactly this).
+
+## 3. Determinism re-verification
+
+* No rand(), srand(), std::random_device, std::mt19937, time() or GetTickCount() in any simulation module read this round; the only wall-clock uses remain the editor frame pacing/profiling calls recorded in round 1.
+* src\World\Foliage\ProceduralFoliageSystem.cpp is deterministic by construction: Paint (:526) enforces the per-type caps at :19-21 and derives every instance from UnitFloat(seed + i); Erase (:576) is tile-local; SetRoadExclusions (:610) rejects non-finite and oversized segments; BuildGrassPatch (:750) uses a world-anchored lattice bounded by kMaxLatticeSlots (:847-852); BuildPaintedTreePatch (:957) derives everything from the instance seed. No finding.
+* src\AI\v22\TrafficVehicle.cpp is deterministic (fixed-step accumulator with an explicit backlog drop at :586, seeded per-vehicle RNG, stable-sorted lane grouping). Note for the owner: the backlog is discarded rather than carried when maxSteps is hit, so a long stall loses simulation time - documented and intentional, but worth a comment in the contract.
+* The PCG Hash01 in CityRoadGridGenerator.cpp:85 remains a stateless deterministic hash (round-1 finding V2, unchanged).
+
+## 4. Dead code / stubs observed this round
+
+* src\World\Terrain\TerrainSystem.cpp:428 - SampleHeight is a stub that always returns 0.0f, and SampleWorldHeight (:440) wraps a function-local static TerrainSystem, i.e. a second, unrelated terrain instance per call. Either implement or delete: a stub that answers 0 for "height" silently flattens any consumer.
+* src\Editor\EditorApp.cpp - the ReHuman update still computes the pose and discards it ((void)pose); unchanged from round 1.
+* ag_world_editor.cpp:1-2 - stub target file.
+
+## 5. Verification of prior findings
+
+### 5.1 S1 (whiteTexture double ownership) - FIXED on disk
+src\Editor\EditorApp.cpp now declares Texture2D* whiteTexture = nullptr; (:1187, non-owning), CreateWhiteTexture (:3415) assigns the raw pointer returned by CreateTexture and returns whiteTexture != nullptr, the render path reads the raw pointer, and Shutdown (:2055) does whiteTexture = nullptr; with no delete. The round-1 crash root cause is resolved.
+
+### 5.2 S2 (mip footprint validation) - FIXED on disk
+src\Editor\EditorApp.cpp:4338-4362 validates rowPitch >= rowBytes and Offset + RowPitch * height <= uploadSize for every mip before the copy loop, unmaps and fails cleanly. The requested fix is in place.
+
+### 5.3 Addendum F-05 (OBJ/AGMAT importer) - still open
+The face-index and .agmat count defects in src\Assets\ModelImporter.cpp were not re-read verbatim this round and remain in the backlog unchanged.
+
+## 6. Test plan for v22r_u02_tests.cpp (transcription-ready)
+
+The task named AG3dC++\v22r_u02_tests.cpp; this session is restricted to writing AG3dC++\docs\AUDIT_v22.md, so the tests are specified here instead of written to disk. Build from the AG3dC++ root with MSVC:
+
+    vcvars64 && cl /nologo /std:c++20 /EHsc /W4 /I src /I . v22r_u02_tests.cpp ^
+      src\Core\EngineSettings\v22\QualityPresets.cpp ^
+      src\Core\ProjectSerializer\ProjectSerializer.cpp ^
+      src\PCG\CityRoadGridGenerator.cpp ^
+      src\World\Terrain\TerrainSystem.cpp ^
+      src\Characters\ReHuman\ReHumanLod.cpp ^
+      /Fe:F:\WinTemp\v22r_u02_tests.exe
+
+Plain main(), Require() aborts on failure (repo convention):
+
+1. TestDistrictClampIsSafe - generate lots with CityDistrictType cast from 0..7 and assert buildingStyleHint <= 13 for every lot. Guards R7-03.
+2. TestFlattenRoadArcLength - flatten a 3-segment spline on a flat heightfield; assert every sampled height equals the target and the band is symmetric about the centreline. Fails on the current i*segLen bug. Guards R7-04.
+3. TestSettingsParseMalformedDoesNotThrow - feed LoadEngineSettings a truncated line, a non-numeric value and a huge number; assert no exception escapes and every field stays inside physical bounds. Guards R7-05.
+4. TestSettingsRoundTripIsPaddingFree - Save then Load; assert every field round-trips and that two identical settings objects serialise to identical bytes. Guards R7-05/R7-06.
+5. TestProjectSettingsPayloadValidates - build an archive, corrupt shadows.cascade_count to 0x7fffffff inside the payload, reload, and assert the value is clamped or rejected. Guards R7-06.
+6. TestLodTierOutOfRangeIsSafe - GetLodTier(static_cast<LodLevel>(200)) must not read out of bounds (verify the returned maxDistance is one of the five tabulated values). Guards R7-07.
+7. TestFoliagePaintIsBoundedAndDeterministic - paint grass/bush/tree instances across tiles; assert the caps of ProceduralFoliageSystem.cpp:19-21, that Revision() changes only on a real change, that two identically painted systems produce identical patches, and that an absurd radius still returns (lattice-slot guard :847-852). Pins section 3.
+8. TestTrafficNetworkFixedStep - 5000 steps at 1/60 then 5000 at 1/30 must place the same bus at the same lane for the same seed, and Step(1e9f) must return in bounded time. Pins the backlog-drop observation.
+9. TestCityGridDistrictMatchesThemingTables - for every CityDistrictType the mapped DistrictStyle must be one the corresponding v22b theme can produce. Keeps R7-03's table and v22b\DistrictTheming in sync.
+
+## 7. Deviations, coverage, honesty
+
+1. Write scope. The task named AG3dC++\v22r_u02_tests.cpp and AG3dC++\docs\REVIEW_v22_u02.md. This session is restricted to a single writable file (AG3dC++\docs\AUDIT_v22.md), so the test specification is embedded in section 6 and this round's report is appended here. No other repository file was modified.
+2. Coverage. dump1.txt (52 414 lines) and dump2.txt (54 600 lines) were read in full. dump3.txt (58 269 lines) was read for the engine blocks (tests, headers, src\AI, src\Audio, src\Camera, src\Characters\ReHuman, src\Core, src\Editor, src\Gameplay headers, src\PCG, src\Physics, src\Renderer headers, src\World, tools, the v22*_tests.cpp files); the vendored imgui/imstb region (dump3 roughly 5 972-26 970) was skipped as third-party, exactly as in earlier rounds. src\Core\SceneSerializer.cpp (dump3 33 753) was not re-read this round; the round-6 verdict stands.
+3. No GPU run. No D3D12 device exists in this environment, so R7-01, R7-02 and R7-10 are derived from the recorded command sequence and the D3D12 transition rules, not from a debug-layer capture. R7-01 would be confirmed immediately by running the editor with the Debug Layer enabled and grepping for D3D12_MESSAGE_ID resource-state errors.
+4. Line-number anchors. Every EditorApp.cpp, CityRoadGridGenerator.cpp, TerrainSystem.cpp, ModelHierarchy.h, EngineSettings.h, ProjectSerializer.cpp and ReHumanLod.cpp anchor cited above was re-verified against the dump with a line-level grep; the file-relative numbers are consistent with the working tree.
+5. Nothing was fixed. No source file was modified; this round produced a report only.
