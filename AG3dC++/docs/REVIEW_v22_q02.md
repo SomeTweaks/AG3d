@@ -74,7 +74,6 @@ on spawn (`:209`).
 
 ---
 
-2. Round 2 — security
 
 ### P7 — `src\Editor\EditorApp.cpp:11733-11757` (per frame, per ReHuman entity)
 The full ReHuman animation pose (bone transforms, breathing, blink, jaw, hair
@@ -234,6 +233,10 @@ Hard-codes a 16.667 ms budget and labels results "60 fps" while the release
 contract is 33.3 ms / 30 FPS on Series S (AUDIT_v22.md §2). Over-restrictive,
 not a breach. **Fix:** parameterize per platform tier.
 
+### C8 — API overstatement in dead code
+`hybrid_engine.cpp:5438-5442` ("AutoLOD") and `:5453-5459` ("AssetManager")
+return stub data with names that imply full features (see S1).
+
 ### C9 - compiler-verified dead code that corroborates S7 / GAMEPLAY_v22.md 7
 
 A `/W4 /permissive-` build of the round's link line flags, in tree code:
@@ -248,10 +251,6 @@ A `/W4 /permissive-` build of the round's link line flags, in tree code:
 These are exactly the "unused locals / unreferenced parameters" items
 `docs\GAMEPLAY_v22.md` 7.3 asks the owning agents to clean up; they are still
 present. Fix them together with the S7 / 7 work, not as a separate pass.
-### C8 — API overstatement in dead code
-`hybrid_engine.cpp:5438-5442` ("AutoLOD") and `:5453-5459` ("AssetManager")
-return stub data with names that imply full features (see S1).
-
 ---
 
 ## 4. Tests added this round
@@ -264,11 +263,12 @@ Build + run (F:\AG3D\AG3dC++, MSVC vcvars64):
 ```bat
 cl /nologo /std:c++20 /EHsc /W3 /I src v22r_q02_tests.cpp ^
    src\Core\Spline\SpatialSpline.cpp ModelHierarchy.cpp WaterSimulation.cpp LPPE.cpp ^
+   src\Gameplay\Building\BaseBuilding.cpp ^
    /Fe:F:\WinTemp\v22r_q02\v22r_q02_tests.exe
 F:\WinTemp\v22r_q02\v22r_q02_tests.exe
 ```
 
-Coverage (111 checks):
+Coverage (114 checks):
 
 | Group | Pins |
 |---|---|
@@ -279,7 +279,6 @@ Coverage (111 checks):
 | `TestWaterSimulationContract` | emit gate, gravity, dt clamp, bit-determinism, 4096-source cap, AddSource validation |
 | `TestLppeSelectLevelValidation` | near/far LOD monotonicity + 4 invalid-input rejections + build-settings validation + empty hierarchy |
 
-
 | `TestBaseBuildingSaveLoad` | `BaseSaveData::pieceData[i]` capacity vs the pack format (**DEFECT** — stack overflow, see S7); truncated-file acceptance (**DEFECT**); 128-piece array capacity |
 
 Result (both `/Od` and `/O2`): `v22r_q02: 114 checks, 0 FAIL, 3 DEFECT`, exit 0.
@@ -289,14 +288,6 @@ The three DEFECTs are:
 2. `BaseSaveData::pieceData[i]` is 16 bytes but the packer writes 5 words +
    a 30-byte name (S7) — flips once the format is sized correctly;
 3. `LoadBase` accepts a truncated file as a valid empty base (S7).
-
-Link line used:
-
-```bat
-cl /nologo /std:c++20 /EHsc /W3 /I src v22r_q02_tests.cpp ^
-   src\Core\Spline\SpatialSpline.cpp ModelHierarchy.cpp WaterSimulation.cpp LPPE.cpp ^
-   src\Gameplay\Building\BaseBuilding.cpp /Fe:F:\WinTemp\v22r_q02\v22r_q02_tests.exe
-```
 
 ---
 
@@ -322,6 +313,7 @@ cl /nologo /std:c++20 /EHsc /W3 /I src v22r_q02_tests.cpp ^
 
 No source file was modified by this review; the only files written are
 AG3dC++\v22r_q02_tests.cpp and this report.
+
 ---
 
 ## 6. Round 4 — coverage of the remaining `src\` tree (swept)
