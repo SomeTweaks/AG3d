@@ -254,13 +254,14 @@ void TrafficNetwork::Rebuild() {
     }
 
     // --- parallel lane geometry -------------------------------------------------
-    // Lanes of one group share the same centre line in the source data (the pcg
-    // generator emits the identical polyline for every lane of a road segment).
-    // They are spread symmetrically around that centre line here so that
-    // vehicles of neighbouring lanes really occupy different corridors and so
-    // that a lane change is a visible manoeuvre. The separation fades out over
-    // `laneMergeDistance` at both ends of the lane, so every lane still starts
-    // and ends exactly at its port node.
+    // The pcg generator emits the identical polyline for every lane of a road
+    // segment, therefore lanes are grouped by their node pair: a group is the
+    // set of parallel lanes of one road segment. They are spread around that
+    // shared centre line here so that vehicles of neighbouring lanes really
+    // occupy different corridors and so that a lane change is a visible
+    // manoeuvre. The spread fades out over `laneMergeDistance` at both ends of
+    // the lane, so that every lane still starts and ends exactly at its port
+    // node and the lanes merge into the junction.
     for (std::size_t g = 0; g < m_groups.size(); ++g) {
         const std::uint32_t count = static_cast<std::uint32_t>(m_groups[g].size());
         for (std::uint32_t k = 0; k < count; ++k) {
@@ -720,7 +721,8 @@ void TrafficNetwork::ResolveContacts() {
                 continue;
             }
             // Two vehicles that drive on different lanes only share the road
-            // surface, they never collide: skip them.
+            // surface near a merge point, they never collide head on. Only
+            // vehicles that follow the very same lane are separated here.
             if (a.m_state.lane != b.m_state.lane) {
                 continue;
             }
@@ -1139,12 +1141,7 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     if (info.endIntersection != kInvalidLane) {
         const std::uint32_t wanted = info.endIntersection;
         state.intersection = wanted;
-        // The stop line has to sit in front of the merge zone in which the
-        // parallel lanes of the approach still occupy their own corridor,
-        // otherwise a yielding vehicle would block its neighbours.
-        const float stopOffset =
-            std::max(m_tuning.intersectionStopOffset, m_tuning.laneMergeDistance);
-        stopDistance = std::max(0.0f, distanceToEnd - stopOffset);
+        stopDistance = std::max(0.0f, distanceToEnd - m_tuning.intersectionStopOffset);
         if (distanceToEnd <= m_tuning.intersectionApproachDistance &&
             vehicle.m_requestedIntersection == kInvalidLane &&
             vehicle.m_heldIntersection == kInvalidLane) {

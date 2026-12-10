@@ -331,3 +331,368 @@ of **2.50 m** (driven by the `BusShelter` clearance of 2.5 m).
 
 **Fix:** clamp the result to `params.maxLateralOffset` as well, or document
 that `maxLateralOffset` is advisory and rename it.
+
+---
+
+### B04-DT1 (MEDIUM, API): `ApplyProfileToDistrict` ignores its `district` argument and dilutes the profile skew
+
+`CityStyleProfile.cpp:230-251`. The function signature takes a `district`
+argument (`:233`) and uses it only to salt the RNG (`:236`). The returned
+theme starts as a wholesale copy of the base theme (`:240`
+`DistrictTheme out = baseTheme;`) and `out.district` is **never** assigned, so
+the result still carries the *base* theme's district.
+
+**Measured:** `ApplyProfileToDistrict(base=MidtownShops, profile=NightCity,
+seed=5, district=Beachfront)` returns `out.district == MidtownShops (1)`, not
+`Beachfront (5)`. Any caller that themes per district and then reads
+`theme.district` gets the wrong label back.
+
+Second, same function: the archetype skew is multiplied by
+`profile.variationStrength` (`:246`):
+
+```cpp
+float w = baseTheme.archetypeWeights[s] +
+          profile.archetypeSkew[s] * profile.variationStrength;
+```
+
+`variationStrength` is documented as "0..1 **seed perturbation**"
+(`CityStyleProfile.h:49`), i.e. how much per-seed jitter to apply to the
+densities. Using it to scale the profile's **defining signature** means a
+profile whose whole point is its archetype mix barely applies it: NightCity
+declares a `+0.25` skew toward `ModernBalconyHighRise` but, with
+`variationStrength = 0.20`, only `+0.05` reaches the weights before
+renormalisation - **20 % of the intended signature**.
+
+**Fix:** set `out.district = district;` after the copy, and apply the
+archetype skew at full strength, using `variationStrength` only for the
+density jitter it is documented for.
+
+---
+
+### B04-DT2 (MEDIUM, API): `ProfileByName` cannot express a miss
+
+`CityStyleProfile.cpp:164-172` returns a function-local `static const
+StyleProfile invalid = {};` on a name miss. That default object has
+`id == StyleProfileId::MiamiVice (0)` and an **empty** `name`.
+
+The header documents the opposite contract
+(`CityStyleProfile.h:52-54`): "ByName returns the first profile whose name
+matches; **id() == kStyleProfileCount (invalid) on miss**." But
+`StyleProfileId` has no invalid enumerator, and `kStyleProfileCount` (3) does
+not fit the enum, so the documented sentinel is unreachable. `ProfileByName`
+also has no `name` accessor other than the member itself, and a caller
+checking `profile.id == kStyleProfileCount` gets a compile error / false.
+
+Note the sibling API in the same module does it correctly:
+`DistrictByName` returns `static_cast<DistrictType>(kDistrictCount)`
+(`DistrictTheming.cpp:79`), a value the enum type can hold.
+
+**Measured:** `ProfileByName("no-such-profile")` -> `id = 0` (MiamiVice),
+`name = ""`.
+
+**Impact:** a typo in a profile name silently selects **MiamiVice**, whose
+own id is indistinguishable from a legitimate MiamiVice request. Only the
+empty `name` distinguishes them, and nothing checks it.
+
+**Fix:** either add an `Invalid` enumerator to `StyleProfileId` (and return
+it), or return `std::optional<StyleProfile>`, or give `ProfileByName` a
+`bool`-returning sibling (`TryProfileByName`).
+
+---
+
+### B04-IN1 (MEDIUM, robustness): `InteriorGenerator` accepts a NaN footprint and emits NaN geometry
+
+`InteriorGenerator.cpp:279-296` clamps every parameter but never checks
+finiteness. `std::clamp(NaN, 8.0f, 200.0f)` returns **NaN** (the comparisons
+are false), so the clamp does not sanitise anything.
+
+**Measured:** `footprintWidth = NaN` -> 5 rooms with non-finite bounds and a
+non-finite mesh. `CityRoadGridGenerator::Generate` rejects a NaN boundary
+point outright (`:1731-1736`), so the two PCG entry points behave
+inconsistently.
+
+**Fix:** reject or sanitise non-finite parameters the same way
+`CityRoadGridGenerator::Generate` does (return an empty layout or clamp NaN
+to the default before the range clamp).
+
+---
+
+### B04-BR1 (MEDIUM, geometry): the bridge approach ramps do not join the main span
+
+Two independent discontinuities at the ramp/span joints in
+`BridgeGenerator.cpp:235-268`:
+
+**(a) Lateral frame flip.** The main span's lateral axis is
+`latMain = LateralOf(chord)` (`:207`), while the ramps use
+`lat0 = LateralOf(fwd0)` / `lat1 = LateralOf(fwd1)` derived from the
+*authored yaws* (`:209`, `:211`). `fwd0`/`fwd1` are the road headings at the
+endpoints and are **independent** of the chord direction - nothing checks
+that they agree. With the shipped defaults (`start = {0,6,0}`,
+`end = {60,7,0}`, `startYaw = endYaw = 0`) the chord runs along **+X**
+(yaw 1.5708 rad) while the ramp heading is **+Z** (yaw 0): the lateral
+vectors are **90 degrees apart**.
+
+**Measured:** `dot(lat0, latMain) == 0.0` -> a 90 degree mismatch, and
+**2024** LOD0 vertices end up off the chord line. `LateralOf` is
+`Normalize({fwd.z, 0, -fwd.x})` (`:133-135`), so the two frames are not even
+mirrored - they are unrelated.
+
+**(b) Vertical step.** The ramp station heights use
+`fy = y0 * (1 + s / rampStartLength)` (`:239`), sampled at
+`s = -L + L*j/nR0` for `j in [0, nR0)` (`:236-238`). The last ramp station
+therefore sits at `s = -L/nR0`, i.e. **one segment short of** `s = 0`, while
+the main span's first station is at `s = 0` with height `y0`. The join is a
+discontinuity.
+
+**Measured (defaults):** last ramp station `fy = 5.667` vs the main span's
+first station `fy = 6.000` -> a **0.333 m** vertical step, plus the 90 degree
+lateral flip. The same step appears at the end joint (0.350 m).
+
+**Note:** the header claims the deck is "watertight" and that "Approach ramps
+descend linearly to grade 0" (`BridgeGenerator.h:6-10`); `docs/PCG_v22C.md`
+repeats "the deck is watertight across the ramp/span joints". Neither holds.
+
+**Fix:** derive the ramp lateral frame from the chord (or from the authored
+yaw, but then *also* use that yaw for the main span so the two agree), sample
+the ramp so its last station lands exactly on `s = 0` / `s = length`, and
+assert that `startYaw` / `endYaw` are consistent with the chord - or default
+them from the chord when the caller leaves them at zero.
+
+---
+
+### B04-BR2 (LOW, API): `BridgeResult::params` echoes the clamped deck but the mesh still uses the caller's endpoint heights
+
+`BridgeGenerator.cpp:166-173` clamps the endpoints into `res.s0` / `res.s1`
+(`res.s0[1] = std::max(res.s0[1], 0.0f)`), but `res.params = p` (`:167`)
+stores the **unclamped** `p`, and `DeckY` / `SampleCenterline` read
+`startHeight` / `endHeight` (`:144`, `:148`) which are set from the clamped
+values (`:186-190`) - so the public query API and the public `params` field
+disagree whenever the caller passed a negative endpoint height.
+
+**Impact:** low (negative bridge endpoints are nonsense input anyway), but the
+two public representations of the same deck must not diverge. This is fixed
+by the same validation pass as R2-BR1.
+
+---
+
+### B04-SF1 (LOW, contract): `StreetFurniture` (v22) has no global output cap
+
+`StreetFurniture.cpp:21-151` bounds each spline with
+`maxPropsPerSpline` (`:79`) but never bounds the total across splines, so a
+caller passing many splines gets an unbounded vector. The v22c
+`PropLibrary` does bound the total (4096, `PropLibrary.cpp:349-351`), and the
+v21/v22 `CityRoadGridGenerator` bounds `streetProps` at 4096
+(`CityRoadGridGenerator.cpp:40`, `:1300`). The v22 module is the odd one out.
+Carried over from R2-SF1; still open.
+
+---
+
+### B04-RG1 (LOW, regression-guard drift): the b19 probes for R2-PL2 / R2-PL1 no longer match the defects
+
+`v22r_b19_tests.cpp:543-560` (R2-PL2) asserts
+`pr.position[0] > 5.0f + spacingJitter + 0.1f` on the bent spline
+`{(0,0), (5,0), (5,10)}`. The actual defect displaces the prop along **Z**
+(segment 0 runs along X), so the X-coordinate stays at `5.0f` (the lateral
+offset is added in X) and the predicate is false. The probe only happens to
+fire because the *lateral* offset happens to exceed 5.0 in X on that
+particular road width - it measures the wrong axis.
+
+`v22r_b19_tests.cpp:562-574` (R2-PL1) asserts `palms <= 1`, but the defect
+was fixed in-tree during this round (`PropLibrary.cpp:123-127` now uses
+`std::ceil`), so the probe no longer describes a live defect.
+
+**Fix:** replace the R2-PL2 probe with the B04-PL2 form used in
+`v22r_b04_tests.cpp` (assert `position[2] < 0` for props with
+`arcLength < arc[1]`), and delete or convert the R2-PL1 probe now that the
+defect is fixed.
+
+---
+
+## Fixed in-tree during this round (verified, no action needed)
+
+| ID | Status | Evidence |
+|----|--------|----------|
+| R2-DT2 - `SelectArchetype` distribution bias | **FIXED** | `DistrictTheming.cpp:265-299` now draws a single uniform and walks the cumulative sum. Measured over 200 000 draws: every archetype's observed frequency matches its weight to within 0.1 pp (was 21 % observed for a 5 % weight). |
+| R2-AG1 - AGSC v4 reader rejects v22 `DistrictStyle` 4..13 | **FIXED** | `58a9e8f`. Test 8 saves and reloads a `style = 13` scene successfully. |
+| R2-PL1 - catalog `weight < 1` collapses a type to a single prop | **FIXED** | `PropLibrary.cpp:123-127` now scales with `std::ceil`. Measured: PalmTree 36, BusShelter 43, CafeUmbrella 40 on a 400 m spline. |
+
+## Carried over from b19 and still open
+
+R2-CR1 (lane dividers on the centreline - re-verified live), R2-CR3
+(`RebuildNetworkMetadata` leaves stale `roadMarkings` - note this is the
+*opposite* of B04-CR3: the header says roadMarkings should be cleared like
+streetProps; the code clears streetProps but not roadMarkings, so roadMarkings
+survive with stale indices), R2-CR4 (no coordinate-magnitude cap),
+R2-BR1 (NaN bridge endpoints), R2-IN1 (small-footprint stairs outside the
+envelope), R2-B1 (Release-blind tier-taper assert), R2-B2 (PCG's private RNG),
+R2-B3 (unchecked `BuildingGenerator` accessors), R2-SF1 (no global cap in
+StreetFurniture).
+
+---
+
+## Security review (round 2)
+
+**Trust model.** The PCG modules take no untrusted file or network input
+directly. The reachable hostile inputs are the **city boundary polygon** and
+the **road authoring data**, both drawn/edited in the editor and persisted to
+AGSC. The relevant threat is a malformed or hostile `.AGSC` / boundary that
+makes the generator allocate unbounded memory, spin forever, or write out of
+bounds.
+
+**Checked and found safe:**
+
+* `CityRoadGridGenerator::Generate` validates finiteness of every boundary
+  point (`:1731-1736`), the point count (<= 4096, `:1727-1739`), the polygon
+  area (>= 100 m^2, `:1770`), self-intersection (`:1771`, `IsSimplePolygon`),
+  the district enum (`:1780`) and every setting (`:1775-1780`). Degenerate
+  inputs are rejected with a non-empty error string - verified live for
+  2-point, NaN and district-99 boundaries.
+* `GradeTerrain` validates the resolution (>= 2), the heightfield size and
+  every height (`:1927-1936`), and the road data (`:1937-1944`); it writes
+  only inside the heightfield (`heights[z * resolution + x]`, `:2014-2015`).
+* `RebuildNetworkMetadata` re-validates every road before use (`:1634-1641`)
+  and returns `false` on bad data; the editor handles that (`EditorApp.cpp`
+  `:6562`, `:6667`, `:6741`).
+* `SceneSerializer` is a separate module and was reviewed in the b19 round;
+  it bounds every count and validates floats on load.
+* No `rand()`, `time()`, `std::random_device`, file I/O, network I/O, pointer
+  arithmetic or raw allocation appears anywhere in `src/PCG/**`.
+
+**Security-relevant issues in PCG (ranked):**
+
+1. **B04-CR2 (HIGH, memory exhaustion)** - a single user-drawn 4 km boundary
+   produces 945 000 road markings (~30 MB) against a documented 16 384 bound.
+   The generator trusts the boundary's *extent* even though it validates its
+   finiteness and count. This is the PCG-side half of R2-CR4 (no
+   coordinate-magnitude cap): combined, a boundary with a 1e30 coordinate or
+   simply a very large city is a **local DoS** in the editor and a **scene-file
+   bloat** vector if the boundary is authored by an untrusted party. The
+   documented bounds in the header are the contract the renderer will size
+   buffers against, so exceeding them is a correctness bug with a
+   denial-of-service flavour.
+2. **R2-CR4 (MEDIUM, DoS)** - still open: `Generate` accepts finite-but-huge
+   coordinates and `makeLines` (`:1826-1850`) then iterates
+   `(max - min) / blockSpacing` times.
+3. **B04-IN1 (MEDIUM, NaN propagation)** - a NaN footprint reaches the mesh
+   as NaN vertices. NaN in a vertex buffer is not a memory-safety issue on
+   D3D12 (it is a float payload), but it silently corrupts the rendered
+   geometry and can defeat any later finiteness filter.
+4. **R2-BR1 (LOW)** - NaN bridge endpoints emit NaN vertices.
+5. **B04-CR3 (HIGH, integrity)** - the street-dressing wipe is a data-loss
+   issue in the editor's save/reload path rather than a memory-safety one.
+
+No memory-safety defect (out-of-bounds read/write, use-after-free, integer
+overflow on a hostile length, unchecked allocation) was found in `src/PCG/**`
+in this round.
+
+---
+
+## Exhaustion summary (rounds 3+)
+
+* Round 1 (b19) found 16 defects; round 2 (b04) adds **12** new ones
+  (B04-CR1..CR4, PL1..PL4, DT1, DT2, IN1, BR1, BR2, SF1 - with SF1 and
+  RG1 carried over).
+* Three b19 findings were **fixed in-tree** during this round and are now
+  verified green (R2-DT2, R2-AG1, R2-PL1).
+* Two b19 regression probes no longer describe live defects and need
+  updating (B04-RG1).
+* Every module under `src/PCG/**` has now been read end-to-end in at least one
+  round. The remaining open items are all **localised, small, and have a
+  named fix**; none of them require a redesign.
+* The two highest-impact items (B04-CR1 misplaced markings, B04-CR3 wiped
+  street dressing) are both in the *integration* of correct-looking parts
+  rather than in the parts themselves - they only reproduce when the
+  generator is driven with a non-degenerate boundary, which the existing
+  regression suites never do.
+
+---
+
+## Test suite - `AG3dC++/v22r_b04_tests.cpp` (new file)
+
+Plain `main()` + `Require()`, standalone (MSVC 2022, x64):
+
+```
+cd F:\AG3D
+call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
+cl /nologo /std:c++20 /EHsc /O2 /W3 /I AG3dC++ /I AG3dC++\src ^
+   AG3dC++\v22r_b04_tests.cpp ^
+   AG3dC++\src\PCG\BuildingGenerator.cpp ^
+   AG3dC++\src\PCG\CityRoadGridGenerator.cpp ^
+   AG3dC++\src\PCG\v22\BridgeGenerator.cpp ^
+   AG3dC++\src\PCG\v22\InteriorGenerator.cpp ^
+   AG3dC++\src\PCG\v22\StreetFurniture.cpp ^
+   AG3dC++\src\PCG\v22b\CityStyleProfile.cpp ^
+   AG3dC++\src\PCG\v22b\DistrictTheming.cpp ^
+   AG3dC++\src\PCG\v22c\PropLibrary.cpp ^
+   AG3dC++\src\Core\SceneSerializer.cpp /Fe:v22r_b04_tests.exe
+v22r_b04_tests.exe
+```
+
+**Result on the current tree: `known bugs still present: 16`,
+`v22r_b04_tests: all assertions passed`** (exit code 0; the KnownIssue probes
+report without failing the run).
+
+Coverage:
+
+1. **BuildingGenerator** - 48-byte vertex `static_assert` for
+   `BuildingVertex` / `InteriorVertex` / `BridgeVertex`; seed determinism via
+   an FNV-1a mesh hash; CW-front winding on all three LODs; finiteness;
+   **monotonic tier taper across all 14 styles** (upper footprint subset of
+   the lower, non-degenerate).
+2. **CityRoadGridGenerator** - generation, determinism of the marking array
+   (FNV-1a), the 16384 marking cap and the 4096 prop cap; **B04-CR1** (all
+   crosswalks / stop lines / fillet arcs must not sit at the grid origin -
+   probed with a city offset to 1000..1400 and a 0.7 rad rotation so a
+   "stuck at the origin" defect cannot hide); **B04-CR2** (cap on a 4 km
+   city); **B04-CR3** (street props survive a rebuild); R2-CR1 (lane
+   dividers off the centreline); degenerate-boundary rejection (2-point, NaN,
+   district 99); `GradeTerrain` validation.
+3. **BridgeGenerator** - endpoint height reproduction, LOD0 > LOD1 density,
+   CW-front winding, finiteness; **B04-BR1** (ramp heading vs chord yaw;
+   ramp-to-span vertical step); R2-BR1 (NaN endpoint probe).
+4. **InteriorGenerator** - room count, stairs/elevator presence, CW-front
+   winding, per-floor door-graph BFS connectivity, seed determinism, floor 0
+   at y = 0; R2-IN1 (small-footprint stairs inside the envelope).
+5. **StreetFurniture (v22)** - props generated, finiteness, per-spline
+   `maxPropsPerSpline`, traffic light at the flagged end, no props inside the
+   intersection clearance zone.
+6. **PropLibrary (v22c)** - **B04-PL1** (per-spline cap), **B04-PL2**
+   (no backwards extrapolation - Z-axis form), **B04-PL3** (per-spline side
+   alternation, side-agnostic), **B04-PL4** (`maxLateralOffset` honoured),
+   global 4096 cap.
+7. **v22b theming** - table and profile validation, weight sum, archetype
+   distribution vs the table (R2-DT2 regression), **B04-DT1** (district echo
+   and skew strength), **B04-DT2** (profile-name miss sentinel), selection
+   determinism, case-insensitive lookup, `DistrictByName` invalid sentinel.
+8. **AGSC** - a v22-style building (`style = 13`) saves and reloads (R2-AG1
+   regression).
+
+---
+
+## Priority fix plan
+
+1. **B04-CR1** - add the intersection offset before `ToWorld` in
+   `AddIntersectionDetail` (`:612-617`, `:649-654`, `:693-710`). One-line
+   changes in three places; the largest visible win in the PCG tree.
+2. **B04-CR3** - expose a public street-dressing rebuild and call it after
+   every `RebuildNetworkMetadata`, or stop clearing `streetProps` and repair
+   their indices instead. Restores the entire v21/v22 street-dressing
+   feature after save/reload and manual road edits.
+3. **B04-CR2** - add the `kMaximumRoadMarkings` guard to the five push sites
+   in `AddIntersectionDetail` (`:623`, `:659`, `:681`, `:701`, `:717`) and
+   move the call after `AddRoadSegmentMarkings`.
+4. **B04-PL1 / B04-PL2 / B04-PL3 / B04-PL4** - one shared per-spline
+   counter; `lo = 0` + clamped `t` in `PointAtArcLength`; fold `splineIndex`
+   into `SideForType`; clamp the lateral offset to `maxLateralOffset`.
+5. **B04-DT1 / B04-DT2** - set `out.district = district` and apply the
+   archetype skew at full strength; give `ProfileByName` a reachable miss
+   sentinel (or a `TryProfileByName`).
+6. **B04-BR1 / B04-BR2 / B04-IN1** - derive the bridge's ramp frame from the
+   chord (or validate the authored yaws against it), land the last ramp
+   station exactly on the span joint, validate `BridgeParams` for finiteness,
+   and sanitise non-finite `InteriorParams`.
+7. **B04-CR4** - compute the lot building hint in the lot's oriented frame.
+8. **B04-RG1** - refresh the stale b19 probes (R2-PL2's axis, R2-PL1's
+   now-fixed defect).
+9. **R2-CR4 / R2-CR1 / R2-CR3 / R2-B2 / R2-B1 / R2-B3 / R2-SF1** - carried
+   over from b19; unchanged priority.

@@ -189,7 +189,6 @@ std::vector<std::filesystem::path> ShaderFiles(const Tree& tree) {
     return files;
 }
 
-}  // namespace
 // ---------------------------------------------------------------------------
 // R4-01: PostProcess.hlsl ReconstructViewPos() returns WORLD space, but the
 // SSAO consumer reads it as VIEW space.

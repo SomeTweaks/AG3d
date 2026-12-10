@@ -21,6 +21,20 @@
       "raw_text": "я дома 19 09 101226",
       "expected_duration_min": null,
       "actual_duration_min": 194.3
+    },
+    {
+      "timestamp": "2026-12-10 19:57:10",
+      "event_type": "away",
+      "raw_text": "я иду кушать сейчас 19:52",
+      "expected_duration_min": null,
+      "actual_duration_min": null
+    },
+    {
+      "timestamp": "2026-12-10 19:57:10",
+      "event_type": "break",
+      "raw_text": "я иду срать 19:53 щас",
+      "expected_duration_min": null,
+      "actual_duration_min": null
     }
   ]
 }
