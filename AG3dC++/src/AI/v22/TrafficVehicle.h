@@ -248,8 +248,9 @@ private:
     float m_lateralError = 0.0f;     // signed cross track error [m]
     float m_lateralRate = 0.0f;      // d(cross track error)/dt
     float m_changeDuration = 1.0f;
-    float m_exitDistance = 0.0f;     // distance travelled since leaving I
     float m_reservationHoldTime = 0.0f;  // seconds the junction is held
+    Vector3 m_releaseCenter{};           // centre of the junction being left
+    float m_releaseRadius = 0.0f;        // radius of the junction being left
     std::uint32_t m_heldIntersection = kInvalidLane;     // owned junction
     std::uint32_t m_requestedIntersection = kInvalidLane; // queued junction
     std::uint32_t m_releaseIntersection = kInvalidLane;   // junction being left

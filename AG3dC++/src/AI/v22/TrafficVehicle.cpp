@@ -1210,10 +1210,11 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
             state.laneChangeProgress = 0.0f;
             vehicle.m_lateralRate = 0.0f;
             if (wasMovement) {
-                // The junction body is left behind: hand the intersection over
-                // to the next vehicle.
+                // The junction body is left behind: keep the reservation until
+                // the vehicle has physically cleared the junction.
                 vehicle.m_releaseIntersection = info.intersection;
-                vehicle.m_exitDistance = 0.0f;
+                vehicle.m_releaseCenter = m_intersections[info.intersection].center;
+                vehicle.m_releaseRadius = m_intersections[info.intersection].radius;
             }
         }
     }
@@ -1238,10 +1239,12 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
     state.forward = DirectionFromYawXZ(state.yaw);
 
     // --- intersection release ------------------------------------------------------
-    // The reservation is held until the vehicle has cleared the junction body.
+    // The reservation is held until the vehicle has physically cleared the
+    // junction, so that crossing traffic cannot be hit by the vehicle that
+    // just left the junction body.
     if (vehicle.m_releaseIntersection != kInvalidLane) {
-        vehicle.m_exitDistance += advance;
-        if (vehicle.m_exitDistance >= m_tuning.intersectionClearDistance) {
+        const float distance = Length(state.position - vehicle.m_releaseCenter);
+        if (distance > vehicle.m_releaseRadius + m_tuning.intersectionClearDistance) {
             ReleaseReservation(vehicle.m_id);
             vehicle.m_releaseIntersection = kInvalidLane;
         }
