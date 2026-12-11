@@ -167,7 +167,13 @@ const StyleProfile& ProfileByName(std::string_view name) noexcept {
         if (Eqi(name, p.name))
             return p;
     }
-    static const StyleProfile invalid = {};
+    // Miss must return the documented invalid sentinel (id == kStyleProfileCount),
+    // not the zero-initialized default whose id is MiamiVice.
+    static const StyleProfile invalid = [] {
+        StyleProfile p;
+        p.id = static_cast<StyleProfileId>(kStyleProfileCount);
+        return p;
+    }();
     return invalid;
 }
 
