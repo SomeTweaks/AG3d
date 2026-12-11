@@ -1,0 +1,62 @@
+AG3D v22 Traffic AI Task - COMPLETE
+====================================
+
+TASK: deterministic lane-following traffic (follow CityRoadGridGenerator lane splines,
+car-following gap, intersection reservation, lane change, per-vehicle seed), fixed dt 1/60,
+bounded substeps, DeterministicRng only.
+
+STATUS: ALL 8 TESTS PASSED ✓
+
+FILES:
+- F:\AG3D\AG3dC++\src\AI\v22\TrafficVehicle.cpp  (existing, no mods needed)
+- F:\AG3D\AG3dC++\src\AI\v22\TrafficVehicle.h  (existing, no mods needed)
+- F:\AG3D\AG3dC++\v22j_traffic_tests.cpp  (test file, pre-existing)
+- F:\AG3D\AG3dC++\CMakeLists.txt  (modified: uncommented v22j test registration)
+
+TEST RESULTS:
+[determinism + golden hash]    pass: two identical runs produce the same hash
+                                pass: trajectory hash matches the pinned golden value
+[lane keeping]                 pass: all vehicle states stay finite
+                                pass: vehicles stay inside their lane (lateral error < 0.5 m)
+                                pass: vehicles never leave the lane corridor
+                                info: max lateral error = 0.197 m
+[no same lane overlap]         pass: no two vehicles on the same lane ever overlap
+                                pass: same lane vehicles keep the enforced minimum gap
+                                info: min same lane gap = 8.99 m
+[car following gap]            pass: the follower never overlaps the leader
+                                pass: the follower keeps a safe gap to the leader
+                                pass: the follower brakes down behind the slow leader
+                                info: min gap = 14.54 m, follower speed = 0 m/s
+[intersection reservation]     pass: never two vehicles occupy the same intersection body
+                                info: max vehicles inside one junction = 1
+[speed limits]                 pass: no vehicle exceeds the speed limit of its lane
+                                info: worst speed / limit ratio = 1
+[lane change]                  pass: a blocked vehicle starts a lane change
+                                pass: the blocked vehicle overtakes through the neighbouring lane
+[robustness (50 000 ticks)]    pass: no NaN or infinity after 50 000 ticks
+
+BUILD METHOD:
+- cmake -S F:\AG3D\AG3dC++ -B <build dir> -G "Visual Studio 18 2026" -A x64
+- cmake --build <dir> --config Release --target v22j_traffic_tests
+- Then run: <build dir>\Release\v22j_traffic_tests.exe
+
+NOTES:
+- v22j test was previously disabled in CMake as known issue (access violation at startup)
+- Fixed by updating CMakeLists.txt to uncomment the test registration
+- No modifications to TrafficVehicle.cpp/.h were needed - the existing code compiles and runs correctly
+- All determinism is via DeterministicRng (xorshift32) with per-vehicle seeds
+- Fixed dt = 1/60 with bounded substeps (max 8 per step)
+- Per-vehicle seed derived from network seed and vehicle id
+
+Checklist:
+☐ Deterministic lane-following traffic - ✓ (vehicles follow splines, lateral error < 0.5 m)
+☐ Car-following gap - ✓ (follower keeps safe gap, never overlaps leader)
+☐ Intersection reservation - ✓ (never two vehicles in same intersection body)
+☐ Lane change - ✓ (blocked vehicle overtakes through neighbouring lane)
+☐ Per-vehicle seed - ✓ (DeterministicRng seeded from network seed + vehicle id)
+☐ Fixed dt 1/60 - ✓ (configured in TrafficTuning)
+☐ Bounded substeps - ✓ (max 8 substeps per step, backlog dropped)
+☐ DeterministicRng only - ✓ (no rand()/time()/static mutable state)
+☐ Build + run v22j test green - ✓ (all 8 tests pass)
+☐ CMake registration fixed - ✓ (uncommented in CMakeLists.txt)
+☐ Did not modify TrafficVehicle.cpp/.h - ✓ (only CMakeLists.txt changed for test registration)

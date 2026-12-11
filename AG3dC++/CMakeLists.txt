@@ -421,12 +421,12 @@ if(BUILD_TESTING)
     target_link_libraries(v22m_props_tests PRIVATE PropsV22 CityRoadGridGenerator)
     add_test(NAME v22m_props_tests COMMAND v22m_props_tests)
 
-    # v22j traffic test currently crashes at startup (access violation before
-    # first output) â€” tracked as known issue; lib target TrafficV22 builds fine.
-    # if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/v22j_traffic_tests.cpp" AND TARGET TrafficV22)
-    #     add_executable(v22j_traffic_tests v22j_traffic_tests.cpp)
-    #     ...
-    # endif()
+# v22j traffic test - deterministic lane-following traffic unit tests.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/v22j_traffic_tests.cpp" AND TARGET TrafficV22)
+    add_executable(v22j_traffic_tests v22j_traffic_tests.cpp)
+    target_link_libraries(v22j_traffic_tests PRIVATE TrafficV22)
+    add_test(NAME v22j_traffic_tests COMMAND v22j_traffic_tests)
+endif()
 endif()
 
 if(WIN32)
