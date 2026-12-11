@@ -1142,10 +1142,16 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         const std::uint32_t wanted = info.endIntersection;
         state.intersection = wanted;
         stopDistance = std::max(0.0f, distanceToEnd - m_tuning.intersectionStopOffset);
-        if (distanceToEnd <= m_tuning.intersectionApproachDistance &&
-            vehicle.m_requestedIntersection == kInvalidLane &&
-            vehicle.m_heldIntersection == kInvalidLane) {
-            (void)RequestReservation(wanted, vehicle.m_id);
+        if (distanceToEnd <= m_tuning.intersectionApproachDistance) {
+            if (vehicle.m_requestedIntersection != wanted &&
+                vehicle.m_requestedIntersection != kInvalidLane) {
+                // The route changed: drop the stale request.
+                vehicle.m_requestedIntersection = kInvalidLane;
+            }
+            if (vehicle.m_requestedIntersection == kInvalidLane &&
+                vehicle.m_heldIntersection == kInvalidLane) {
+                (void)RequestReservation(wanted, vehicle.m_id);
+            }
         }
         if (vehicle.m_heldIntersection == wanted) {
             state.hasReservation = true;
@@ -1163,6 +1169,8 @@ void TrafficNetwork::UpdateVehicle(TrafficVehicle& vehicle, float deltaSeconds) 
         state.intersection = kInvalidLane;
         state.hasReservation = false;
         if (vehicle.m_requestedIntersection != kInvalidLane) {
+            // The junction was passed without the reservation (the vehicle
+            // changed its route): drop the stale request.
             vehicle.m_requestedIntersection = kInvalidLane;
         }
     }

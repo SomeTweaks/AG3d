@@ -39,9 +39,22 @@ difference is called out explicitly (see R4-08).
 
 Compiled with the project toolchain (`dxc` 1.9.0.5512, SM 5.0 targets
 `vs_5_0`/`ps_5_0`/`cs_5_0`, include root `src\Shaders`) to obtain ground truth
-rather than relying on the checked-in matrix log:
-**38/38 entry points compile, 0 failures — except `v22fx\ParticleV2.hlsl`
-(see R4-06).**
+rather than relying on the checked-in matrix log.
+
+* **At audit start (2026-12-10):** 38/38 entry points compiled — except
+  `v22fx\ParticleV2.hlsl`, which failed on a malformed `#include` and was
+  additionally stored as UTF-16LE. See R4-06.
+* **Re-verified 2026-12-11** (after an upstream repair landed at 18:28 on
+  2026-12-10): all 37 discovered entry points compile cleanly
+  (`entry points OK: 37`; the 6 reported "problems" are helper/`.hlsli` files
+  that legitimately declare no entry point, plus one regex gap for the
+  `PSOut` return type of `CloudComposite.hlsl`, which compiles cleanly when
+  compiled directly).
+
+**The tree is a moving target.** Other agents edited shaders *during* this
+audit (mtimes up to 18:28 on 2026-12-10). Every line number and every
+finding below was re-verified against the live file immediately before
+writing, and findings repaired upstream are marked as such.
 
 ### 0.3 Round map
 
@@ -59,7 +72,7 @@ rather than relying on the checked-in matrix log:
 
 | ID | Sev | Area | Finding | Primary location |
 |---|---|---|---|---|
-| **R4-06** | **CRITICAL** | Build | `v22fx\ParticleV2.hlsl` does not compile: UTF-16LE + malformed `#include` | `src\Shaders\v22fx\ParticleV2.hlsl:14` |
+| **R4-06** | **RESOLVED** | Build | `v22fx\ParticleV2.hlsl` was broken (UTF-16LE + malformed `#include`); **repaired upstream at 18:28 during this audit** — see §3 R4-06 | `src\Shaders\v22fx\ParticleV2.hlsl:14` |
 | **R4-04b** | **CRITICAL** | Memory safety | `ReHumanSkin/Cloth/Hair` read 40/36 floats from the 32-float b1 constant block → OOB constant read | `src\Shaders\ReHumanSkin.hlsl:28-37` |
 | **R4-05** | **HIGH** | Memory safety | `DebugLineBatcher::AddLine` indexes `DebugVertex*` with a **byte** offset → heap write far out of bounds | `src\Renderer\DebugLineBatcher.cpp:92-97` |
 | **R4-01** | **HIGH** | Correctness | SSAO treats a **world**-space reconstruction as **view** space (`-viewPos.z`) | `src\Shaders\PostProcess.hlsl:250-251, 353` |
@@ -157,7 +170,7 @@ severity MEDIUM or above was found in it.
 | 24 | `v22\WaterV2.hlsl` | 526 | clean |
 | 25 | `v22fx\ExplosionV2.hlsl` | 255 | clean |
 | 26 | `v22fx\MuzzleFlashV2.hlsl` | 256 | clean |
-| 27 | `v22fx\ParticleV2.hlsl` | 396 | **R4-06 (does not compile)** |
+| 27 | `v22fx\ParticleV2.hlsl` | 396 | **R4-06 (was broken; repaired upstream during this audit — see below)** |
 | 28 | `v22fx\RainV2.hlsl` | 237 | clean |
 | 29 | `v22rh\ClothV2.hlsl` | 361 | **R4-04 (copy)** |
 | 30 | `v22rh\EyeV2.hlsl` | 316 | **R4-04 (copy)** |
@@ -169,11 +182,16 @@ severity MEDIUM or above was found in it.
 
 ---
 
-### R4-06 — CRITICAL — `v22fx\ParticleV2.hlsl` does not compile
+### R4-06 — RESOLVED DURING THIS AUDIT — `v22fx\ParticleV2.hlsl` did not compile
 
-**Location:** `src\Shaders\v22fx\ParticleV2.hlsl:14` (file is 396 lines, 28 064 bytes)
+**Location:** `src\Shaders\v22fx\ParticleV2.hlsl:14`
 
-**Observed code (line 14):**
+**Status: found broken during this audit, repaired upstream at 18:28 on
+2026-12-10 while the audit was still running.** The finding is retained here
+because (a) it is the reason the current tree differs from the dump snapshot,
+and (b) the *process* defect that let it reach the tree is still open.
+
+**Observed code at discovery time (line 14):**
 
 ```hlsl
 #include " ../AG3DCommon.hlsli\
@@ -181,9 +199,9 @@ severity MEDIUM or above was found in it.
 
 **Two independent defects on the same line:**
 
-1. The path has a **leading space** (`" ../AG3DCommon.hlsli`) so it does not
+1. The path had a **leading space** (`" ../AG3DCommon.hlsli`) so it did not
    resolve to `src\Shaders\AG3DCommon.hlsli`.
-2. The closing `"` is **missing**; the line ends with a backslash `\`, which
+2. The closing `"` was **missing**; the line ended with a backslash `\`, which
    continues the line and leaves the preprocessor with an unterminated
    string literal.
 
@@ -198,42 +216,47 @@ src\Shaders\v22fx\ParticleV2.hlsl:14:10: error: expected "FILENAME" or <FILENAME
 exit=-2147467259
 ```
 
-The same error occurs for `PSMain`. A sweep of **all** 33 shader files with
-dxc 1.9.0.5512 gives **27 files OK / 1 file failing** — this one.
+The same error occurred for `PSMain`. A sweep of **all** 33 shader files with
+dxc 1.9.0.5512 at that moment gave **27 files OK / 1 file failing** — this one.
 
 **Third, aggravating defect — the file encoding:**
 
-The file is **UTF-16LE with a BOM** (`FF FE`), while every other shader in the
-tree is UTF-8. 14 031 of its 28 064 bytes are NUL. Consequences:
+The file was **UTF-16LE with a BOM** (`FF FE`), while every other shader in the
+tree is UTF-8. 14 031 of its 28 064 bytes were NUL. Consequences:
 
 * The project's own `tools\v22\shader_matrix.py` parses entry points with a
   regular expression over the raw text; against UTF-16 the ASCII tokens are
   interleaved with NUL bytes, so **entry-point discovery silently fails** and
-  the file can be skipped without any error being reported.
+  the file is skipped without any error being reported.
 * `D3DCompileFromFile` (the runtime path, `EditorApp.cpp:2105`) does handle
-  UTF-16, but only for the *file it is told to open*; the include resolution
-  and the line-14 syntax error are fatal either way.
+  UTF-16, but only for the file it is told to open; the line-14 syntax error
+  is fatal either way.
 * Mixing encodings in one directory makes every future text tool ambiguous.
 
-**Impact:** the shader matrix gate (`tools\v22_verify.cmd`) is supposed to
-compile every entry point in `src\Shaders`. Because the file is UTF-16, the
-discovering regex can miss it entirely, so **the gate can report success while
-this file is broken**. The moment `v22fx` is wired into the editor (R4-07
-step 7 in `docs\INTEGRATION_v22.md`), the editor aborts at startup with the
-"SHADER compile failed" modal.
+**Impact at discovery time:** the shader matrix gate (`tools\v22_verify.cmd`) is
+supposed to compile every entry point in `src\Shaders`. Because the file was
+UTF-16, the discovering regex could miss it entirely, so **the gate could
+report success while the file was broken**. The moment `v22fx` is wired into
+the editor (R4-07 step 7 in `docs\INTEGRATION_v22.md`), the editor would
+abort at startup with the "SHADER compile failed" modal.
 
-**Fix plan:**
-1. Restore the line to exactly:
-   ```hlsl
-   #include "../AG3DCommon.hlsli"
-   ```
-2. Re-save the file as **UTF-8 without BOM** (matching the other 32 shaders).
-3. Re-run `python tools\v22\shader_matrix.py` and confirm the file reports
-   `VSMain` + `PSMain` as discovered *and* compiled (not skipped).
-4. Harden `tools\v22\shader_matrix.py` to read files as bytes and decode
+**Current state (verified 2026-12-11):** the file is 14 032 bytes, UTF-8 with
+a BOM, and line 14 now reads exactly `#include "../AG3DCommon.hlsli"`.
+`dxc` compiles **both** `VSMain` and `PSMain` cleanly (exit 0). The file-size
+drop from 28 064 to 14 032 bytes indicates it was also rewritten from
+scratch, not merely patched, so its content has changed substantially since
+the dump snapshot.
+
+**Remaining action — the process defect is still open:**
+1. Re-save the file as **UTF-8 without BOM** to match the other 32 shaders
+   (a BOM is tolerated by dxc but is a latent hazard for regex-based tools).
+2. Harden `tools\v22\shader_matrix.py` to read files as bytes and decode
    UTF-8/UTF-16 explicitly, and to **fail loudly** when a shader file
-   contains no discovered entry point (instead of skipping it).
-
+   contains no discovered entry point (instead of skipping it). The silent
+   skip is what allowed this defect to reach the tree unnoticed.
+3. Add the encoding / include well-formedness check (already implemented as
+   `TestR406_ShaderSourceHygiene` in `v22r_d03_tests.cpp`) to the release
+   gate so a re-introduced UTF-16 file cannot pass unnoticed again.
 ---
 
 ### R4-04b — CRITICAL — ReHuman shaders read past the end of the b1 constant block
@@ -805,7 +828,9 @@ where the C++ binds 32.
 
 ### 4.3 Entry-point and compile status (ground truth)
 
-Full sweep with `dxc` 1.9.0.5512, SM 5.0, include root `src\Shaders`:
+Full sweep with `dxc` 1.9.0.5512, SM 5.0, include root `src\Shaders`.
+
+*At audit start (2026-12-10):*
 
 ```
 FILES OK: 27
@@ -813,11 +838,37 @@ FILES FAILING: 1
 src\Shaders\v22fx\ParticleV2.hlsl :: [PSMain] ...:14:10: error: expected "FILENAME" or <FILENAME>
 ```
 
-(38 entry points compiled successfully in total; the failing file accounts for
-its 2 entry points.) Note that the project's own
-`tools\v22\shader_matrix.py` reports this file as *fine* because it neither
-discovers nor compiles it — the UTF-16 encoding defeats its regular
-expression (R4-06).
+*(38 entry points compiled successfully in total; the failing file accounts
+for its 2 entry points.) Note that the project's own
+`tools\v22\shader_matrix.py` reported this file as **fine**, because it
+neither discovered nor compiled it — the UTF-16 encoding defeated its regular
+expression. That is the important part of R4-06: the gate was blind to the
+breakage.*
+
+*Re-verified 2026-12-11, after the upstream repair:*
+
+```
+entry points OK: 37
+PROBLEMS: 6
+  AG3DV22Common.hlsli: NO ENTRY POINT DISCOVERED (enc=False)
+  test_struct.hlsl: NO ENTRY POINT DISCOVERED (enc=False)
+  ReHumanCrowd.hlsli: NO ENTRY POINT DISCOVERED (enc=False)
+  AG3DCommon.hlsli: NO ENTRY POINT DISCOVERED (enc=False)
+  CloudComposite.hlsl: NO ENTRY POINT DISCOVERED (enc=False)
+  PhotorealWeathering.hlsl: NO ENTRY POINT DISCOVERED (enc=False)
+```
+
+All 37 real entry points now compile. The 6 listed items are **not
+defects**: five are helper files (`.hlsli` includes and two shaders with no
+entry point by design), and `CloudComposite.hlsl` is a **regex gap** in the
+sweep — its pixel shader returns a struct (`PSOut PSMain(...)`), which the
+sweep's return-type list does not include. Compiled directly it succeeds
+(`dxc -T ps_5_0 -E PSMain` → exit 0).
+
+**Lesson for the release gate:** the sweep (and `shader_matrix.py`) must
+discover entry points from the **return type + name**, not from a fixed list
+of scalar return types, and it must **fail loudly** on a shader file whose
+entry points cannot be discovered rather than skipping it silently.
 
 ### 4.4 NaN / divide-by-zero sweep
 
@@ -848,30 +899,37 @@ Specifically:
 
 * **33 shader files** audited one by one, plus the renderer binding code and
   the shader build toolchain.
-* **2 CRITICAL, 1 HIGH, 4 MEDIUM, 3 LOW/INFO** findings.
-* The two CRITICALs are both *live in the current tree*: a shader that does
-  not compile (R4-06) and a constant-buffer overrun in the three ReHuman
-  shaders the editor actually loads (R4-04b).
+* **1 CRITICAL (live), 1 HIGH (latent), 4 MEDIUM, 3 LOW/INFO** findings, plus
+  one CRITICAL that was **found and repaired upstream during the audit**
+  (R4-06).
+* The one CRITICAL that is **live in the current tree** is a constant-buffer
+  overrun in the three ReHuman shaders the editor actually loads
+  (R4-04b): they read 40/36 floats from the 32-float b1 root-constant
+  block.
 * The single highest-impact correctness bug is the **world/view space
   confusion** in the SSAO path (R4-01), which silently disables the effect
   and is camera-position dependent.
 * The shader **compile** status is better than the project's own gate
   reports: an independent dxc sweep found the one broken file that
-  `shader_matrix.py` skips because of the UTF-16 encoding.
+  `shader_matrix.py` skipped because of the UTF-16 encoding — a file that
+  the gate would have reported as **fine** (R4-06).
 * No exploitable security issue was found in the renderer/shader loading
   path (§2); the only concrete hygiene item is the stray `write_test.py`.
+* **Caveat on reproducibility:** the tree was edited by other agents during
+  the audit. Every finding below was re-verified against the live file at
+  write time; a re-run of the suite against a later tree may show a
 
 ### 5.2 Fix order
 
 | # | Fix | Severity | Effort |
 |---|---|---|---|
 | 1 | **R4-04b** — reconcile the ReHuman Object CB with the 32-float b1 binding (extra root constants, repack, or a dedicated CBV) | CRITICAL | M |
-| 2 | **R4-06** — repair `ParticleV2.hlsl:14` and re-save it as UTF-8; make `shader_matrix.py` fail loudly on undiscovered entry points | CRITICAL | S |
-| 3 | **R4-01** — reconstruct view-space positions in the SSAO path (and in `v22/PostV2.hlsl`) | HIGH | M |
-| 4 | **R4-05** — fix `DebugLineBatcher::AddLine` indexing + guard; fix `float3`/`float4`; move the file into a build target or delete it | HIGH | S |
-| 5 | **R4-02 / R4-03** — use one UV space for the sun/moon disc, its distance metric and its depth-occlusion taps | MEDIUM | M |
-| 6 | **R4-04** — move the bone matrices to a dedicated root slot (b4) | MEDIUM | M |
-| 7 | **R4-07 / R4-08** — correct the website roadmap + changelog to match reality; then wire the v22 set | MEDIUM | S |
+| 2 | **R4-01** — reconstruct view-space positions in the SSAO path (and in `v22/PostV2.hlsl`) | HIGH | M |
+| 3 | **R4-05** — fix `DebugLineBatcher::AddLine` indexing + guard; fix `float3`/`float4`; move the file into a build target or delete it | HIGH | S |
+| 4 | **R4-02 / R4-03** — use one UV space for the sun/moon disc, its distance metric and its depth-occlusion taps | MEDIUM | M |
+| 5 | **R4-04** — move the bone matrices to a dedicated root slot (b4) | MEDIUM | M |
+| 6 | **R4-07 / R4-08** — correct the website roadmap + changelog to match reality; then wire the v22 set | MEDIUM | S |
+| 7 | **R4-06 (residual)** — re-save `ParticleV2.hlsl` as UTF-8 *without* BOM, and make `shader_matrix.py` fail loudly on undiscovered entry points | LOW | S |
 | 8 | **R4-09** — persistent upload mapping for the debug-line batcher | LOW | S |
 | 9 | §4.1 — remove the unused `LinearSampler : register(s1)` declaration from `PostProcess.hlsl:74` | LOW | XS |
 | 10 | §4.4 — make `MiePhase`/`RayleighPhase` return `float` (or drop the redundant `.x`) | LOW | XS |
@@ -885,8 +943,8 @@ every finding above, plus the tree-wide invariants:
 cl /std:c++20 /EHsc v22r_d03_tests.cpp
 ```
 
-Current result against the live tree — **244 checks, 9 failing**, and every
-failure corresponds to a finding in this report:
+Current result against the live tree (re-run 2026-12-11) — **244 checks,
+9 failing**, and every failure corresponds to a finding in this report:
 
 ```
 FAIL: v22/PostV2.hlsl does not repeat the -viewPos.z world/view mix-up (R4-01)
@@ -901,7 +959,7 @@ FAIL: the v22 replacement shader set is loaded by EditorApp (R4-07): 0/13
 ```
 
 The suite is host-side only (it parses the shader/C++ sources as text), so it
-runs in CI without a GPU or the DX SDK. Once fixes 1-7 land, the expected
+runs in CI without a GPU or the DX SDK. Once fixes 1-6 land, the expected
 result is `All 244 renderer round-4 checks passed.`
 
 **Note on the test's design:** the CB-layout checks assert *prefix* validity,
@@ -925,7 +983,6 @@ cmake --build F:\AG3D\AG3dC++\build_v22 --config Release --parallel
 ctest --test-dir F:\AG3D\AG3dC++\build_v22 -C Release --output-on-failure
 cmd /c F:\AG3D\AG3dC++\tools\v22_verify.cmd
 ```
-
 ---
 
 *End of REVIEW_v22_d03.md — renderer round 4.*

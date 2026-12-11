@@ -151,6 +151,10 @@ struct ObjectCB {
     XMFLOAT4 extra;
     XMFLOAT4 extra2;
     XMFLOAT4 extra3;
+    // ReHuman materials read up to Extra5 (40 floats total); without these
+    // the shader read past the 32 uploaded root constants (OOB constant read).
+    XMFLOAT4 extra4;
+    XMFLOAT4 extra5;
 };
 
 // Objects intersecting the water surface. Uploaded once per frame in an
@@ -2682,7 +2686,7 @@ bool EditorApp::Impl::CreatePipelines() {
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     parameters[2].Constants.ShaderRegister = 1;
     parameters[2].Constants.RegisterSpace = 0;
-    parameters[2].Constants.Num32BitValues = 32;
+    parameters[2].Constants.Num32BitValues = 40;  // ObjectCB = 10 x float4 (ReHuman reads Extra5)
     parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
     parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
@@ -12178,7 +12182,8 @@ void EditorApp::Impl::Render3D(ID3D12GraphicsCommandList* cmd,
         object.extra = extra;
         object.extra2 = extra2;
         object.extra3 = extra3;
-        cmd->SetGraphicsRoot32BitConstants(2, 32, &object, 0);
+        // extra4/extra5 stay zeroed; ReHuman materials read them but tolerate 0.
+        cmd->SetGraphicsRoot32BitConstants(2, 40, &object, 0);
     };
 
     // Same, but reuses a prebuilt world matrix (see Entity::world).
@@ -12191,7 +12196,7 @@ void EditorApp::Impl::Render3D(ID3D12GraphicsCommandList* cmd,
         object.extra = extra;
         object.extra2 = extra2;
         object.extra3 = extra3;
-        cmd->SetGraphicsRoot32BitConstants(2, 32, &object, 0);
+        cmd->SetGraphicsRoot32BitConstants(2, 40, &object, 0);
     };
 
     Texture2D* white = whiteTexture;
